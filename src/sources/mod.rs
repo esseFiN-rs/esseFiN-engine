@@ -696,7 +696,8 @@ pub struct Arrived {
     /// It is the copy that was asked for, and not the song's own file.
     pub converted: bool,
     /// A copy was asked for and was no use, so the song's own file was
-    /// fetched after it.
+    /// fetched after it. A program does well to remember that for the song
+    /// and not ask for a copy of it again, or it is fetched twice each time.
     pub fell_back: bool,
 }
 
@@ -719,6 +720,12 @@ impl Arrived {
     /// roughly so for AAC. Where nothing can be told (a song of unknown
     /// length, no length said) the copy is taken to be whole. The song's own
     /// file is played as it is.
+    ///
+    /// The engine does not ask this by itself, since the answer needs the
+    /// audio opened: the program does, with [`crate::player::Audio::total`],
+    /// before it plays what [`song`] gave it. Where the answer is no, it does
+    /// not play the copy, removes it from the song cache if it went there,
+    /// and asks for the song's own file from then on.
     pub fn whole(&self, says: Option<std::time::Duration>, secs: u32) -> bool {
         if !self.converted || secs == 0 {
             return true;
@@ -908,7 +915,8 @@ fn mend_mp3_tag(bytes: &mut Vec<u8>) -> bool {
 /// into memory.
 ///
 /// A copy that does not come, or is no audio, gives way to the song's own
-/// file. The cache is kept under its size by removing the songs played
+/// file. One that comes and stops short is not caught here: the program
+/// finds it with [`Arrived::whole`]. The cache is kept under its size by removing the songs played
 /// longest ago; `keep` names files that must stay (the ones playing or about
 /// to).
 pub fn song(

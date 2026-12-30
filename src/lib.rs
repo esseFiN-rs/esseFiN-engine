@@ -16,6 +16,11 @@
 //!   the engine's version. On a phone also [`config::set_dirs`], with the
 //!   folders the system gives the app, and [`program::set_device`]. Each is
 //!   called once; its own documentation says what a late call does.
+//! - **Check a converted copy before playing it.** Where a server was asked
+//!   for a copy of a song in another format, [`sources::song`] hands over
+//!   what came, and a copy whose converter stopped part-way opens like a
+//!   whole one. [`sources::Arrived::whole`] tells, once the audio is open;
+//!   what to do then is said there.
 //! - **On Android, initialise `ndk-context`** with the Java VM and the app's
 //!   context before [`player::Player::open`]. cpal asks for them as it opens
 //!   an output, and panics where there are none. Android 8.0 (API 26) is the

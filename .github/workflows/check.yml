@@ -50,6 +50,12 @@ jobs:
       - name: Test
         run: cargo test --locked
 
+      # The Opus decoder is a crate of its own in vendor/, with tests the
+      # line above does not run. On the Mac they run on the kind of
+      # processor phones have, for which the decoder has code of its own.
+      - name: Test the Opus decoder by itself
+        run: cargo test --manifest-path vendor/symphh-opus/Cargo.toml
+
   android:
     name: Compile for Android
     runs-on: ubuntu-22.04

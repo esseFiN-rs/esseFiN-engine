@@ -88,6 +88,13 @@ cargo test
 The tests read Japanese with the real IPADIC dictionary, so the first run
 downloads it. They need no sound card, no keychain and no server.
 
+The Opus decoder kept in `vendor/symphh-opus` has tests of its own, which the
+command above does not run:
+
+```bash
+cargo test --manifest-path vendor/symphh-opus/Cargo.toml
+```
+
 ## Licence
 
 GNU General Public License, version 3. See [LICENSE](LICENSE).
