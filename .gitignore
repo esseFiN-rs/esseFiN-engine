@@ -1,1 +1,3 @@
-/target
+# Build output, here and under any crate kept in vendor/.
+target/
+/vendor/*/Cargo.lock
