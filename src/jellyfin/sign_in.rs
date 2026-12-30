@@ -401,7 +401,7 @@ impl SignIn {
 
     /// A client of its own for each attempt: one that comes too late cannot leave its token in
     /// another's.
-    fn client(&self, server: &ServerInfo) -> Option<Client> {
+    pub fn client(&self, server: &ServerInfo) -> Option<Client> {
         connection::client_for(&self.0.device, server.address()?).ok()
     }
 

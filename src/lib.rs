@@ -3,6 +3,9 @@
 //! Each service has a handle that can be cloned and sent, a snapshot of what is true now that can
 //! be watched, and events for what happens once. None of them knows which toolkit draws it.
 
+/// Jellyfin's own interface: what it sends, and the client that asks for it.
+pub use jellyfin_api as api;
+
 pub mod jellyfin;
 pub mod program;
 pub mod runtime;
