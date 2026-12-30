@@ -210,7 +210,7 @@ impl Manager {
     }
 
     pub(super) fn step_volume(&self, by: f64, may_boost: bool) {
-        self.player.set_volume(media_rules::volume::step(self.player.volume(), by, self.volume_max(), may_boost));
+        self.player.set_volume(media_rules::volume::step(self.player.volume_now(), by, self.volume_max(), may_boost));
     }
 
     pub fn toggle_mute(&self) {

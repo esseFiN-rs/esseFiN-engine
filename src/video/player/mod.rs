@@ -18,6 +18,7 @@ mod seeks;
 mod skips;
 mod sleep;
 mod snapshot;
+mod start;
 mod thread;
 mod tracks;
 mod visit;
@@ -28,7 +29,6 @@ use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use jellyfin_api::generated::api::GetItemParams;
 use jellyfin_api::models::{BaseItemDto, SessionInfoDto};
 use mpv::{Mpv, Node};
 use tokio::sync::{broadcast, mpsc as channel, oneshot, watch};
@@ -190,6 +190,17 @@ impl Player {
         self.plays(move |d| d.play_id(id, options));
     }
 
+    /// Music that goes with an item.
+    pub fn play_mix(&self, id: String) {
+        self.plays(move |d| d.play_mix(id));
+    }
+
+    /// Those of the server, else those of the web, in the player or the browser
+    /// ([`Wants::Browser`]).
+    pub fn play_trailers(&self, item: BaseItemDto) {
+        self.plays(move |d| d.play_trailers(&item));
+    }
+
     /// Puts items into the queue: `next` after what plays, else at the end.
     pub fn queue(&self, items: Vec<BaseItemDto>, next: bool) {
         self.plays(move |d| d.ctx.playback.queue(items, next));
@@ -262,9 +273,14 @@ impl Player {
         self.by_hand(|d| d.change_track(true));
     }
 
-    /// The start of what plays, or the item before.
+    /// The item before. Of music the start of the song first, when it is a few seconds in.
     pub fn previous_track(&self) {
         self.by_hand(|d| d.change_track(false));
+    }
+
+    /// The item before, wherever this one is (a double click in the music bar).
+    pub fn previous_item(&self) {
+        self.by_hand(|d| d.ctx.playback.previous_track(false));
     }
 
     pub fn next_chapter(&self) {
@@ -291,6 +307,15 @@ impl Player {
     /// One step up (1) or down (-1). `held`: the key is held down; it stops at 100.
     pub fn step_volume(&self, direction: i32, held: bool) {
         self.by_hand(move |d| if direction > 0 { d.ctx.playback.volume_up(!held) } else { d.ctx.playback.volume_down() });
+    }
+
+    /// One notch of the wheel. A turn stops at 100; the next one, after a rest, goes above.
+    pub fn turn_volume(&self, up: bool) {
+        self.by_hand(move |d| d.turn_volume(up));
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        self.by_hand(move |d| d.ctx.core.set_muted(muted));
     }
 
     pub fn toggle_mute(&self) {
@@ -322,6 +347,12 @@ impl Player {
 
     pub fn set_second_subtitle(&self, index: i32) {
         self.by_hand(move |d| d.set_second_subtitle(index));
+    }
+
+    /// Whether a file can be added as subtitles, by its name: to say so while it is held over the
+    /// window.
+    pub fn takes_subtitles(name: &str) -> bool {
+        tracks::takes(name)
     }
 
     /// A subtitle file of this computer for what plays.
@@ -568,9 +599,4 @@ impl Player {
         let (done, wait) = mpsc::sync_channel(1);
         self.work.send(Work::Close(done)).is_err() || wait.recv_timeout(limit) != Err(mpsc::RecvTimeoutError::Timeout)
     }
-}
-
-/// The item of an id, for [`Player::play_id`].
-async fn item_of(api: jellyfin_api::Client, id: String) -> jellyfin_api::Result<BaseItemDto> {
-    api.get_item(&id, &GetItemParams { user_id: api.user_id() }).await
 }

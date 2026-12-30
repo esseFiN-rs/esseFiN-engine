@@ -17,9 +17,10 @@ impl Desk {
         // held key does them once.
         match key {
             P::PlayPause => return self.play_pause(true),
-            P::LockTouch | P::MiniPlayer | P::SaveFrame | P::SaveFramePlain | P::CopyFrame if held => return,
+            P::FindSubtitles | P::LockTouch | P::MiniPlayer | P::SaveFrame | P::SaveFramePlain | P::CopyFrame if held => return,
             P::LockTouch => return wants(Wants::LockTouch),
             P::MiniPlayer => return wants(Wants::MiniPlayer),
+            P::FindSubtitles => return wants(Wants::FindSubtitles),
             P::SaveFrame => return self.take_frame(true, Target::File),
             P::SaveFramePlain => return self.take_frame(false, Target::File),
             P::CopyFrame => return self.take_frame(true, Target::Clipboard),

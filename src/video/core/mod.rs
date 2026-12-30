@@ -841,6 +841,10 @@ impl Core {
     pub fn volume(&self) -> f64 {
         self.inner.borrow().volume
     }
+    /// The same, asked of mpv: right also in the moment after it was set (a wheel that turns fast).
+    pub fn volume_now(&self) -> f64 {
+        self.mpv.get_f64("volume").unwrap_or_else(|_| self.volume())
+    }
     /// The highest volume (percent): mpv's `volume-max` ("Maximum volume", or mpv.conf's).
     pub fn volume_max(&self) -> f64 {
         self.inner.borrow().volume_max

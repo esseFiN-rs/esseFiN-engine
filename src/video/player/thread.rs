@@ -194,3 +194,89 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
     desk.learn_keys();
     vec![server, learn]
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use fake_server::film::Film;
+    use fake_server::{Answer, Rule, SERVER_ID, TOKEN, USER_ID};
+    use jellyfin_api::models::{BaseItemDto, BaseItemKind, MediaType};
+    use serde_json::json;
+
+    use super::*;
+    use crate::jellyfin::connection::{ConnectionMode, ServerInfo};
+    use crate::jellyfin::session::save_server;
+    use crate::jellyfin::sign_in::{self, SignIn, SignInState};
+    use crate::jellyfin::tokens::{MemoryTokens, TokenStore};
+    use crate::settings::storage::Storage;
+    use crate::text::Texts;
+    use crate::video::player::snapshot::Asks;
+    use crate::video::stage::{tell, until};
+
+    async fn signed_in(addr: std::net::SocketAddr) -> Arc<Session> {
+        let (storage, tokens) = (Storage::in_memory(), Arc::new(MemoryTokens::default()));
+        let address = Some(format!("http://{addr}"));
+        let mode = Some(ConnectionMode::Manual);
+        save_server(&storage, ServerInfo { id: SERVER_ID.into(), manual_address: address, last_connection_mode: mode, user_id: Some(USER_ID.into()), access_token: Some(TOKEN.into()), ..Default::default() });
+        tokens.set(SERVER_ID, TOKEN).unwrap();
+        let device = jellyfin_api::DeviceInfo { client: "esseFiN".into(), device: "test".into(), device_id: "t".into(), version: "0".into() };
+        let s = SignIn::with(storage, tokens, device, sign_in::Options { look_for_servers: false, ..Default::default() });
+        let mut watch = s.watch();
+        s.start();
+        let state = watch.wait_for(|s| matches!(s, SignInState::SignedIn(_))).await.unwrap().clone();
+        let SignInState::SignedIn(session) = state else { unreachable!() };
+        session
+    }
+
+    /// Here and not with the other stories, because it takes an hour of watching.
+    #[test]
+    fn somebody_who_sleeps_is_asked() {
+        let Some(an_hour_ago) = Instant::now().checked_sub(Duration::from_secs(3601)) else {
+            eprintln!("skipped, this computer has not run for an hour");
+            return;
+        };
+        tell(async || {
+            let fake = fake_server::start(0).await;
+            let session = signed_in(fake.addr).await;
+            session.settings.set_still_watching_prompt("short");
+            let film = Film::new(1);
+            let episodes: Vec<_> = (1..=4)
+                .map(|n: u32| {
+                    let id = format!("{n:032x}");
+                    let source = json!({ "Id": id, "Protocol": "Http", "IsRemote": true, "Path": film.url, "SupportsDirectPlay": true, "MediaStreams": [{ "Index": 0, "Type": "Video" }] });
+                    let info = json!({ "MediaSources": [source], "PlaySessionId": "s" });
+                    fake.rule(Rule { path: format!("/Items/{id}/PlaybackInfo"), answer: Answer::Json(info), ..Default::default() });
+                    let kind = (Some(BaseItemKind::Episode), Some(MediaType::Video));
+                    BaseItemDto { id: Some(id), r#type: kind.0, media_type: kind.1, run_time_ticks: Some(10_000_000), ..Default::default() }
+                })
+                .collect();
+            let folder = std::env::temp_dir().join(format!("essefin-asks-{}", std::process::id()));
+            let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default() };
+            let mpv = [("vo", "null"), ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec();
+            let texts: &'static Texts = Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))));
+            let options = Options { settings: DesktopSettings::in_memory(), cache: folder.join("cache"), folder: folder.clone(), pictures: None, texts, drawn: false, display: None, name: "test".into(), mpv };
+            let desk = open(&session, options, &shared).unwrap();
+            let starts = || fake.seen().iter().filter(|r| r.path == "/Sessions/Playing").count();
+            let asked = || desk.shown(|s| s.question.clone()).filter(|q| q.asks == Asks::StillWatching);
+
+            desk.play(episodes, Default::default());
+            until("the first", || starts() == 1).await;
+            assert!(asked().is_none());
+            desk.ctx.playback.watching_since(an_hour_ago);
+            until("the question", || asked().is_some()).await;
+            assert_eq!(starts(), 2, "two ran by themselves, the third waits");
+            let q = asked().unwrap();
+            assert_eq!((q.text.as_str(), q.yes.as_str(), q.no.as_deref()), ("Are you still watching?", "Continue watching", Some("Stop watching")));
+            desk.answer(q.id, true);
+            until("the third", || starts() == 3).await;
+            assert!(asked().is_none());
+
+            desk.shut_down().await;
+            shared.keys.set(None);
+            shared.place.close();
+            desk.ctx.core.clone().quit().await;
+            let _ = std::fs::remove_dir_all(folder);
+        });
+    }
+}

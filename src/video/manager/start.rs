@@ -223,6 +223,11 @@ impl Manager {
         true
     }
 
+    #[cfg(test)]
+    pub fn watching_since(&self, at: std::time::Instant) {
+        self.inner.borrow_mut().still_watching.began(at);
+    }
+
     /// The answer to [`PlaybackEvent::StillWatching`].
     pub fn still_watching(&self, yes: bool) {
         let question = self.inner.borrow_mut().question.take();

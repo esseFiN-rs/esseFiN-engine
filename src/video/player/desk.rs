@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use jellyfin_api::models::{BaseItemDto, BaseItemKind, MediaStreamType, MediaType, PlayMethod};
+use media_rules::volume::Wheel;
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
@@ -18,12 +19,12 @@ use super::probe::Probe;
 use super::skips::SkipChain;
 use super::snapshot::*;
 use super::visit::Visit;
-use super::{Keys, failed, item_of, rules, sleep, tracks};
+use super::{Keys, failed, rules, sleep, tracks};
 use crate::jellyfin::images;
 use crate::jellyfin::items;
 use crate::text::format;
 use crate::video::core::{CoreEvent, LoadGate, PlaybackState, Task, every, later};
-use crate::video::manager::{NowPlaying, PlayOptions, PlaybackEvent, Removed};
+use crate::video::manager::{NowPlaying, PlaybackEvent, Removed};
 use crate::video::reporting::secs_to_ticks;
 use crate::video::user_mpv::UserMpv;
 use crate::video::world::World;
@@ -102,6 +103,7 @@ pub struct Desk {
     /// The screen, when its rate can follow the video.
     pub(super) display: Option<Box<dyn Display>>,
     keys: Arc<Keys>,
+    pub(super) wheel: RefCell<Wheel>,
     /// An entry of the queue that was just taken out.
     removed: RefCell<Option<Removed>>,
     /// When the place to draw went last, and mpv's number of the video track that was drawn.
@@ -151,6 +153,7 @@ impl Desk {
             jobs: Default::default(),
             display,
             keys,
+            wheel: RefCell::default(),
             removed: Default::default(),
             place_went: Cell::default(),
             video_track: Cell::default(),
@@ -274,7 +277,10 @@ impl Desk {
     fn on_core(self: &Rc<Self>, ev: &CoreEvent) {
         match ev {
             // The mode follows the shape of the decoded video (PLAY-101).
-            CoreEvent::VideoAspect(_) => self.ctx.core.apply_aspect(&self.setting()),
+            CoreEvent::VideoAspect(shape) => {
+                self.ctx.core.apply_aspect(&self.setting());
+                self.show(|s| s.shape = Some(*shape).filter(|a| a.is_finite() && *a > 0.0));
+            }
             CoreEvent::PlaybackRestart => {
                 // (The main track was chosen before: the numbers of both are known.)
                 self.ctx.restore_second_line();
@@ -928,26 +934,7 @@ impl Desk {
         self.tell(PlayerEvent::Level(Level { icon, percent, slider: percent as f32 / 100.0, mark: -1.0, dimmed: false }));
     }
 
-    // ------------------------------------------------------------------------------ playing
-
-    pub fn play(&self, items: Vec<BaseItemDto>, options: PlayOptions) {
-        self.end_skips();
-        self.ctx.playback.play(items, options);
-    }
-
-    pub fn play_id(self: &Rc<Self>, id: String, options: PlayOptions) {
-        let (d, api) = (self.clone(), self.ctx.session.client.clone());
-        tokio::task::spawn_local(async move {
-            match tokio::spawn(item_of(api, id)).await {
-                Ok(Ok(item)) => d.play(vec![item], options),
-                Ok(Err(e)) => {
-                    log::warn!("play: {e}");
-                    d.tell(PlayerEvent::Failed(d.tr("PlaybackErrorNoCompatibleStream")));
-                }
-                Err(_) => {}
-            }
-        });
-    }
+    // ------------------------------------------------------------------------------ the queue
 
     pub fn remove_entry(&self, id: &str) {
         *self.removed.borrow_mut() = self.ctx.playback.remove_for_undo(id);
@@ -957,6 +944,13 @@ impl Desk {
         if let Some(r) = self.removed.take() {
             self.ctx.playback.undo_remove(r);
         }
+    }
+
+    /// One notch of the wheel. Turning on through 100 stops there; a turn that starts there goes on.
+    pub fn turn_volume(&self, up: bool) {
+        let pb = &self.ctx.playback;
+        let may_boost = self.wheel.borrow_mut().notch(self.ctx.core.volume_now(), Instant::now());
+        if up { pb.volume_up(may_boost) } else { pb.volume_down() }
     }
 
     /// Which keys the user's bindings and scripts want by now.

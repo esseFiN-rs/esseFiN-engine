@@ -17,7 +17,7 @@ use essefin_engine::video::user_mpv::forward::Key;
 use essefin_engine::video::user_mpv::keys::KeyMods;
 use fake_server::film::How;
 use fake_server::{TOKEN, USER_ID};
-use jellyfin_api::models::PlayMethod;
+use jellyfin_api::models::{BaseItemDto, PlayMethod};
 use serde_json::json;
 use tokio::time::sleep;
 
@@ -253,6 +253,8 @@ fn the_users_own_mpv_folder_counts() {
         assert!(s.player.key_down(key("j"), false));
         s.event("a skip", |e| matches!(e, PlayerEvent::Skipped { back: true, .. })).await;
         assert!(!s.player.key_down(key("z"), false));
+        assert!(s.player.key_down(key("u"), false));
+        s.event("the search for subtitles", |e| *e == PlayerEvent::Wants(Wants::FindSubtitles)).await;
     });
 }
 
@@ -327,5 +329,107 @@ fn a_mark_from_elsewhere_shows() {
         }
         s.fake.push(json!({ "MessageType": "UserDataChanged", "Data": { "UserId": USER_ID, "UserDataList": [{ "ItemId": film.id, "IsFavorite": true }] } }));
         s.until("the heart", |p| p.playing.as_ref().is_some_and(|p| p.favorite)).await;
+    });
+}
+
+#[test]
+fn the_wheel_stops_at_a_hundred() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        assert_eq!(s.now().shape, Some(1.0));
+        s.player.set_volume(97.0);
+        s.until("97", |p| p.volume.percent == 97.0).await;
+        for _ in 0..5 {
+            s.player.turn_volume(true);
+        }
+        s.until("100", |p| p.volume.percent == 100.0).await;
+        sleep(Duration::from_millis(500)).await;
+        assert_eq!(s.now().volume.percent, 100.0);
+        s.player.turn_volume(true);
+        s.until("more, after a rest", |p| p.volume.percent > 100.0).await;
+        s.player.set_muted(true);
+        s.until("silence", |p| p.volume.muted).await;
+    });
+}
+
+#[test]
+fn the_queue_goes_on_and_back() {
+    tell(async |s| {
+        // (Slow enough to see the covers.)
+        s.delay.set(Duration::from_millis(200));
+        let films: Vec<_> = (1..=3).map(|n| s.film(n, 60).0).collect();
+        s.player.play(films[..2].to_vec(), PlayOptions::default());
+        s.plays(&films[0]).await;
+        s.player.queue(vec![films[2].clone()], false);
+        s.until("three", |p| p.queue.items.len() == 3).await;
+        s.player.next_track();
+        // The next one's name and cover show at once.
+        s.until("its cover", |p| p.cover.as_ref().is_some_and(|c| c.item == films[1].id)).await;
+        s.plays(&films[1]).await;
+        s.player.previous_track();
+        s.plays(&films[0]).await;
+        let last = s.now().queue.items[2].playlist_item_id.clone();
+        s.player.move_entry(last.clone(), 1);
+        s.until("it moved", |p| p.queue.items[1].playlist_item_id == last).await;
+        s.player.remove_entry(last.clone());
+        s.until("it is out", |p| p.queue.items.len() == 2).await;
+        s.player.undo_remove();
+        s.until("it is back", |p| p.queue.items.len() == 3 && p.queue.items[1].playlist_item_id == last).await;
+        s.player.play_entry(last, 100_000_000);
+        s.until("the third from 10 s", |p| p.playing.as_ref().is_some_and(|p| p.item.id == films[2].id) && s.at() >= 10.0).await;
+        s.player.stop();
+        s.until("the end", |p| !p.open && p.queue.items.is_empty()).await;
+    });
+}
+
+#[test]
+fn trailers_and_mixes_ask_the_server() {
+    tell(async |s| {
+        let (trailer, _file) = s.film(2, 60);
+        let film = |local: i32, web: &[&str]| {
+            let web: Vec<_> = web.iter().map(|u| json!({ "Url": u })).collect();
+            serde_json::from_value(json!({ "Id": format!("{:032x}", 1), "Name": "Film 1", "LocalTrailerCount": local, "RemoteTrailers": web })).unwrap()
+        };
+        s.answer(&format!("/Items/{:032x}/LocalTrailers", 1), json!([trailer]));
+        s.player.play_trailers(film(1, &["https://trailers.example/1"]));
+        s.plays(&trailer).await;
+        s.player.leave();
+        s.until("nothing", |p| !p.open && p.playing.is_none()).await;
+        s.player.play_trailers(film(0, &["https://trailers.example/1"]));
+        s.event("the browser", |e| *e == PlayerEvent::Wants(Wants::Browser("https://trailers.example/1".into()))).await;
+
+        s.answer(&format!("/Items/{:032x}/InstantMix", 1), json!({ "Items": [], "TotalRecordCount": 0, "StartIndex": 0 }));
+        s.player.play_mix(format!("{:032x}", 1));
+        s.event("no mix", |e| *e == PlayerEvent::Failed("Couldn't make a mix.".into())).await;
+        s.answer(&format!("/Items/{:032x}/InstantMix", 1), json!({ "Items": [trailer], "TotalRecordCount": 1, "StartIndex": 0 }));
+        s.player.play_mix(format!("{:032x}", 1));
+        s.plays(&trailer).await;
+    });
+}
+
+#[test]
+fn small_pictures_of_the_bar() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 60);
+        let id = film.id.clone().unwrap();
+        let info = json!({ "Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 60, "Interval": 1000, "Bandwidth": 1 });
+        let film = BaseItemDto {
+            trickplay: serde_json::from_value(json!({ &id: { "320": info } })).unwrap(),
+            chapters: serde_json::from_value(json!([{ "Name": "Start", "StartPositionTicks": 0 }, { "Name": "The Door", "StartPositionTicks": 300_000_000 }])).unwrap(),
+            ..film
+        };
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        let playing = s.now().playing.unwrap();
+        let bubble = playing.bubble(0.75, 1920.0, "en-US");
+        assert_eq!((bubble.time.as_str(), bubble.remaining.as_str(), bubble.chapter.as_str()), ("0:45", "-0:15", "The Door"));
+        let preview = bubble.preview.unwrap();
+        assert!(preview.url.contains(&format!("/Videos/{id}/Trickplay/320/0.jpg")), "{}", preview.url);
+        // The 46th picture: the sixth in the fifth row.
+        assert_eq!(preview.part, Some((5 * 320, 4 * 180, 320, 180)));
+        s.player.next_chapter();
+        s.until("the next chapter", |_| (s.at() - 30.0).abs() < 1.0 && s.position.borrow().chapter == "The Door").await;
     });
 }

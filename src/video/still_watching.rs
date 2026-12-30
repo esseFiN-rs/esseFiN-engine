@@ -1,6 +1,6 @@
 //! "Are you still watching?" (PLAY-160, PREF-116, `plugins/stillWatching/plugin.ts`): asked before an
 //! episode when a number of them ran by themselves. The interface tells of input with
-//! [`Player::note_input`](super::Player::note_input).
+//! [`Player::touched`](super::player::Player::touched).
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -29,6 +29,12 @@ impl StillWatching {
     fn reset(&mut self, now: Instant) {
         self.session_start = Some(now);
         self.played.clear();
+    }
+
+    /// As if it had begun then.
+    #[cfg(test)]
+    pub fn began(&mut self, at: Instant) {
+        self.session_start = Some(at);
     }
 
     /// `is_first_item` resets the session. `idle` is the input idle time.

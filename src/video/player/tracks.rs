@@ -174,6 +174,11 @@ impl Desk {
     }
 }
 
+/// By the name of a file.
+pub fn takes(name: &str) -> bool {
+    !Kind::of(name).ext().is_empty()
+}
+
 /// None: it is no subtitle file, or too large for one.
 fn read_subtitles(file: &Path) -> Option<Added> {
     const MOST: u64 = 200 << 20;
@@ -195,6 +200,13 @@ fn language_in(name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn which_files_are_subtitles() {
+        assert!(["Film.srt", "film.en.ASS", "a.vtt", "b.sup"].iter().all(|n| takes(n)));
+        // (An archive is not opened yet.)
+        assert!(!["Film.mkv", "notes", "subs.zip", ""].iter().any(|n| takes(n)));
+    }
 
     fn stream(index: i32, kind: MediaStreamType, title: &str) -> MediaStream {
         let codec = if kind == MediaStreamType::Subtitle { Some("subrip".into()) } else { None };

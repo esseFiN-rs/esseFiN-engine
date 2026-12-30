@@ -60,6 +60,8 @@ pub struct PlayerState {
     /// Pictures a second of the video: for a screen that changes its rate with it
     /// ([`Player::display`](super::Player::display)).
     pub frame_rate: f64,
+    /// The video's width by its height, once it is known: for a small window of its shape.
+    pub shape: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -393,11 +395,14 @@ pub enum Wants {
     Fullscreen,
     LockTouch,
     MiniPlayer,
+    FindSubtitles,
     Shortcuts,
     /// Playback info, its size, or its next (1) or previous (-1) page.
     Statistics,
     StatisticsSize,
     StatisticsPage(i32),
+    /// This address in the browser.
+    Browser(String),
     /// This folder in the file manager.
     Folder(PathBuf),
 }
