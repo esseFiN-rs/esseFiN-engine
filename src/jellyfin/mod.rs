@@ -2,6 +2,7 @@
 
 pub mod cards;
 pub mod connection;
+pub mod details;
 pub mod events;
 pub mod home;
 pub mod images;
