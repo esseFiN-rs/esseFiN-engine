@@ -1,15 +1,14 @@
 //! Several items at once (LIB-210…LIB-212): what is selected and what can be done with it.
 
-use std::collections::BTreeSet;
+use std::collections::HashSet;
 
 use jellyfin_api::models::UserPolicy;
 
-/// Selection state of one items container.
+/// What is selected, by id: a list that is read again keeps its selection, whatever moved.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Selection {
     active: bool,
-    /// Selected indices into the container's items.
-    selected: BTreeSet<usize>,
+    ids: HashSet<String>,
 }
 
 impl Selection {
@@ -18,49 +17,42 @@ impl Selection {
     }
 
     pub fn count(&self) -> usize {
-        self.selected.len()
+        self.ids.len()
     }
 
-    pub fn is_selected(&self, i: usize) -> bool {
-        self.selected.contains(&i)
+    pub fn is_selected(&self, id: &str) -> bool {
+        self.ids.contains(id)
     }
 
-    pub fn indices(&self) -> Vec<usize> {
-        self.selected.iter().copied().collect()
+    /// In no order.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.ids.iter().map(String::as_str)
     }
 
-    /// Enter selection mode with the long-pressed card checked.
-    pub fn start(&mut self, index: usize) {
-        self.active = true;
-        self.selected.clear();
-        self.selected.insert(index);
-    }
-
-    /// Click in selection mode toggles; deselecting the last item exits (LIB-211). Returns
-    /// whether the mode is still active.
-    pub fn toggle(&mut self, index: usize) -> bool {
-        if !self.active {
-            return false;
+    /// Starts with this item, or adds it, or takes it out; without the last one it ends (LIB-211).
+    pub fn toggle(&mut self, id: &str) {
+        if !self.ids.remove(id) {
+            self.ids.insert(id.to_owned());
         }
-        if !self.selected.remove(&index) {
-            self.selected.insert(index);
-        }
-        if self.selected.is_empty() {
-            self.active = false;
-        }
-        self.active
+        self.active = !self.ids.is_empty();
     }
 
-    /// "Select All" checks every visible card.
-    pub fn select_all(&mut self, count: usize) {
-        self.active = true;
-        self.selected = (0..count).collect();
+    pub fn select_all(&mut self, ids: impl IntoIterator<Item = String>) {
+        self.ids.extend(ids);
+        self.active = !self.ids.is_empty();
     }
 
-    /// Exit (✕, page hide, filters applied, after an action).
+    /// These items are gone.
+    pub fn forget(&mut self, gone: &[String]) {
+        if self.active {
+            gone.iter().for_each(|id| _ = self.ids.remove(id));
+            self.active = !self.ids.is_empty();
+        }
+    }
+
+    /// The end: by ✕, with another tab or other filters, after an action.
     pub fn stop(&mut self) {
-        self.active = false;
-        self.selected.clear();
+        *self = Self::default();
     }
 }
 
@@ -134,19 +126,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn selection_lifecycle() {
+    fn from_the_first_to_the_last() {
         let mut s = Selection::default();
-        assert!(!s.toggle(1));
-        s.start(3);
-        assert!(s.active() && s.is_selected(3));
-        assert!(s.toggle(4));
+        s.toggle("a");
+        assert!(s.active() && s.is_selected("a"));
+        s.toggle("b");
         assert_eq!(s.count(), 2);
-        assert!(s.toggle(3));
-        assert!(!s.toggle(4), "deselecting the last exits");
-        s.select_all(5);
-        assert_eq!(s.indices(), vec![0, 1, 2, 3, 4]);
+        s.toggle("a");
+        assert!(s.active() && !s.is_selected("a"));
+        s.toggle("b");
+        assert!(!s.active(), "without the last one it ends");
+        s.select_all(["a".into(), "b".into(), "c".into()]);
+        s.forget(&["b".into()]);
+        assert_eq!((s.active(), s.count()), (true, 2));
         s.stop();
         assert!(!s.active() && s.count() == 0);
+        s.select_all([]);
+        assert!(!s.active(), "there is nothing to select");
     }
 
     #[test]

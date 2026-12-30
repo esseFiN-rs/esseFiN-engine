@@ -5,6 +5,7 @@ use jellyfin_api::models::{ItemFilter, SeriesStatus, VideoType};
 
 use super::settings::{EpisodeFilter, FeatureFilter, Filters, VideoBasicFilter, ViewSettings, toggle_in};
 use crate::jellyfin::route::LibraryTab;
+use crate::jellyfin::rows::Title;
 
 /// `VIDEO_PERSON_KINDS`.
 pub const VIDEO_PERSON_KINDS: [&str; 6] = ["Actor", "Director", "Writer", "Producer", "GuestStar", "Unknown"];
@@ -174,17 +175,22 @@ pub fn visible_sections(view: LibraryTab, data: &FilterData) -> Vec<Section> {
     v
 }
 
-/// One checkbox of a section: (value id, label key or literal, translate label?, checked).
+/// One checkbox of a section.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FilterOption {
     pub value: String,
-    pub label: String,
-    pub translate: bool,
+    pub text: Title,
     pub checked: bool,
 }
 
-fn opt(value: &str, label: &str, translate: bool, checked: bool) -> FilterOption {
-    FilterOption { value: value.into(), label: label.into(), translate, checked }
+/// With a text of this program.
+fn key(value: &str, key: &'static str, checked: bool) -> FilterOption {
+    FilterOption { value: value.into(), text: Title::Key(key), checked }
+}
+
+/// With a name that is the same in every language.
+fn opt(value: &str, name: &str, checked: bool) -> FilterOption {
+    FilterOption { value: value.into(), text: Title::Text(name.into()), checked }
 }
 
 /// Status options visible for a view (LIB-072).
@@ -270,34 +276,34 @@ pub fn section_options(view: LibraryTab, section: Section, f: &Filters, data: &F
     match section {
         Section::Status => visible_status(view)
             .iter()
-            .map(|s| opt(item_filter_id(s), status_label(view, s), true, has(&f.status, s)))
+            .map(|s| key(item_filter_id(s), status_label(view, s), has(&f.status, s)))
             .collect(),
-        Section::SeriesStatus => SERIES.iter().map(|(s, l)| opt(l, l, true, has(&f.series_status, s))).collect(),
-        Section::EpisodesStatus => EPISODES.iter().map(|(e, id, l)| opt(id, l, true, has(&f.episode_filter, e))).collect(),
-        Section::Features => FEATURES.iter().map(|(x, id, l)| opt(id, l, true, has(&f.features, x))).collect(),
+        Section::SeriesStatus => SERIES.iter().map(|(s, l)| key(l, l, has(&f.series_status, s))).collect(),
+        Section::EpisodesStatus => EPISODES.iter().map(|(e, id, l)| key(id, l, has(&f.episode_filter, e))).collect(),
+        Section::Features => FEATURES.iter().map(|(x, id, l)| key(id, l, has(&f.features, x))).collect(),
         Section::VideoType => {
             let mut v: Vec<FilterOption> =
-                BASIC.iter().map(|(x, id, l)| opt(id, l, false, has(&f.video_basic_filter, x))).collect();
-            v.extend(VIDEO_TYPES.iter().map(|(x, id, l)| opt(id, l, false, has(&f.video_types, x))));
+                BASIC.iter().map(|(x, id, l)| opt(id, l, has(&f.video_basic_filter, x))).collect();
+            v.extend(VIDEO_TYPES.iter().map(|(x, id, l)| opt(id, l, has(&f.video_types, x))));
             v
         }
-        Section::Genres => data.genres.iter().map(|g| opt(g, g, false, has(&f.genres, g))).collect(),
+        Section::Genres => data.genres.iter().map(|g| opt(g, g, has(&f.genres, g))).collect(),
         Section::ParentalRatings => {
-            data.official_ratings.iter().map(|g| opt(g, g, false, has(&f.official_ratings, g))).collect()
+            data.official_ratings.iter().map(|g| opt(g, g, has(&f.official_ratings, g))).collect()
         }
-        Section::Tags => data.tags.iter().map(|g| opt(g, g, false, has(&f.tags, g))).collect(),
-        Section::Years => data.years.iter().map(|y| opt(&y.to_string(), &y.to_string(), false, has(&f.years, y))).collect(),
-        Section::Studios => data.studios.iter().map(|(id, n)| opt(id, n, false, has(&f.studio_ids, id))).collect(),
+        Section::Tags => data.tags.iter().map(|g| opt(g, g, has(&f.tags, g))).collect(),
+        Section::Years => data.years.iter().map(|y| opt(&y.to_string(), &y.to_string(), has(&f.years, y))).collect(),
+        Section::Studios => data.studios.iter().map(|(id, n)| opt(id, n, has(&f.studio_ids, id))).collect(),
         Section::AudioLanguages => {
-            data.audio_languages.iter().map(|(v, n)| opt(v, n, false, has(&f.audio_languages, v))).collect()
+            data.audio_languages.iter().map(|(v, n)| opt(v, n, has(&f.audio_languages, v))).collect()
         }
         Section::SubtitleLanguages => {
-            data.subtitle_languages.iter().map(|(v, n)| opt(v, n, false, has(&f.subtitle_languages, v))).collect()
+            data.subtitle_languages.iter().map(|(v, n)| opt(v, n, has(&f.subtitle_languages, v))).collect()
         }
         Section::Credits => {
             let selected: Vec<String> =
                 f.person_kinds.clone().unwrap_or_else(|| VIDEO_PERSON_KINDS.iter().map(|s| s.to_string()).collect());
-            VIDEO_PERSON_KINDS.iter().map(|k| opt(k, k, true, selected.iter().any(|s| s == k))).collect()
+            VIDEO_PERSON_KINDS.iter().map(|k| key(k, k, selected.iter().any(|s| s == k))).collect()
         }
     }
 }
@@ -749,7 +755,7 @@ mod tests {
         assert!(!visible_sections(LibraryTab::Persons, &data()).contains(&Section::Genres));
         assert_eq!(visible_status(LibraryTab::Albums), vec![ItemFilter::IsFavorite]);
         let books = section_options(LibraryTab::Books, Section::Status, &Filters::default(), &data());
-        assert_eq!(books[3].label, "ContinueReading");
+        assert_eq!(books[3].text, Title::Key("ContinueReading"));
         assert!(!fetch_filter_data(Some("livetv")) && !fetch_filter_data(None) && fetch_filter_data(Some("x")));
     }
 
