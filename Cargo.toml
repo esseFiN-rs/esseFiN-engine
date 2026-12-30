@@ -17,7 +17,12 @@ lofty = "0.26.0"
 log = "0.4.35"
 md5 = "0.8.1"
 pinyin = "0.11.0"
-rodio = "0.23.0"
+# This version and no other: src/player.rs leans on how rodio works inside. A
+# deck is primed by the length of its queue's first silence (`deck`), a sound
+# is lent to the mixer through the list of methods a source has now (`Lent`),
+# and the mixer has to hand back the sounds it was still to begin when it is
+# dropped. Go through those three before taking another.
+rodio = "=0.23.0"
 # Converts songs to the rate of the output (see src/resample.rs).
 rubato = { version = "5.2", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
