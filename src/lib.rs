@@ -4,10 +4,13 @@
 //!
 //! # What a program built on the engine must do
 //!
-//! - **Name the AAC patch in its own `Cargo.toml`.** The engine plays AAC songs
-//!   with more than two channels by a changed copy of Symphonia's decoder, and
-//!   a patch counts only in the package being built. Without it those songs
-//!   are refused. `README.md` has the lines.
+//! - **Name two patches in its own `Cargo.toml`,** `symphonia-codec-aac` and
+//!   `symphonia`. The engine plays AAC songs with more than two channels by a
+//!   changed copy of Symphonia's decoder, and Opus by a changed copy of
+//!   Symphonia's own crate that has a decoder for it on its list. A patch
+//!   counts only in the package being built. Without the first those AAC songs
+//!   are refused; without the second Opus is not played, neither a file nor
+//!   the copy a server is asked for. `README.md` has the lines.
 //! - **Say what it is, before anything else of the engine is used:**
 //!   [`program::set_client`] with its name and version, or servers are told
 //!   the engine's version. On a phone also [`config::set_dirs`], with the

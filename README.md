@@ -8,7 +8,11 @@ This is everything the player does that needs no window, as a Rust library:
   them, search, covers, playlists a server keeps.
 - **The sound.** Decoding, a ten-band equaliser, volume levelling from
   ReplayGain, crossfade, gapless playback, speed, a resampler, a limiter, and
-  the mix of surround songs down to stereo.
+  the mix of surround songs down to stereo. Opus is played too, stereo, mono
+  and surround.
+- **Streaming format.** A Subsonic or Jellyfin server can be asked for a
+  smaller copy of a song, in Opus, AAC or MP3 at a chosen bitrate, in place of
+  the song's own file.
 - **Lyrics.** From files, tags, servers and lrclib.net; timed lines; readings
   for Chinese, Japanese and Korean, with furigana from a Japanese dictionary;
   translation.
@@ -32,11 +36,13 @@ its owner's direction. Every commit says so in a co-author line.
 [dependencies]
 symphh-engine = { git = "https://github.com/symphh-rs/symphh-engine" }
 
-# Without this, AAC songs with more than two channels are refused: the engine
-# plays them with a changed copy of Symphonia's AAC decoder (vendor/README.md),
-# and a patch only counts in the package being built.
+# The engine plays some songs with changed copies of Symphonia's crates
+# (vendor/README.md), and a patch only counts in the package being built.
 [patch.crates-io]
+# Without this, AAC songs with more than two channels are refused.
 symphonia-codec-aac = { git = "https://github.com/symphh-rs/symphh-engine" }
+# Without this, Opus is not played: Symphonia has no decoder for it.
+symphonia = { git = "https://github.com/symphh-rs/symphh-engine" }
 ```
 
 Before anything else, a program says what it is called and which version it
@@ -86,5 +92,6 @@ downloads it. They need no sound card, no keychain and no server.
 
 GNU General Public License, version 3. See [LICENSE](LICENSE).
 
-`vendor/symphonia-codec-aac` is a changed copy of a crate under the Mozilla
-Public License 2.0 and stays under it, as its file headers say.
+`vendor/symphonia-codec-aac` and `vendor/symphonia` are changed copies of
+crates under the Mozilla Public License 2.0 and stay under it, as their file
+headers say.
