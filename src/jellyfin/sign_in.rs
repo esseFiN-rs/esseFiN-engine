@@ -5,8 +5,8 @@
 //! number, its turn, and nothing is shown or kept for a turn that is over.
 //!
 //! The keychain may ask the user for a password of its own and take as long as that takes. So
-//! tokens are read and written one after the other on a thread for them, and nothing but a start
-//! with a kept token waits for it.
+//! tokens are read and written one after the other on a thread for them. Nothing waits for it but a
+//! start with a kept token, and that only for a while: then the sign-in page is shown.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +14,7 @@ use std::time::Duration;
 use jellyfin_api::models::{AuthenticationResult, PublicSystemInfo, QuickConnectDto, UserDto};
 use jellyfin_api::{Client, DeviceInfo, discovery};
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::AbortHandle;
 use tokio::time::{sleep, timeout};
 
 use super::connection::{self, AddError, ConnectionMode, ErrorKind, Origin, Outcome, ServerInfo, SignInError};
@@ -48,6 +49,8 @@ struct Now {
     turn: u64,
     /// Whether this turn is a Quick Connect request, or the sign-in that came of it.
     quick: bool,
+    /// What the turn does, if the next one may stop it.
+    asking: Option<AbortHandle>,
     /// Counts how often the server list was opened: only the last search fills it.
     search: u64,
     /// Servers of the local network. They may have been saved since.
@@ -91,11 +94,21 @@ pub struct Options {
     pub quick_connect_every: Duration,
     /// Ask the local network for servers while the server list is shown.
     pub look_for_servers: bool,
+    /// How long a kept sign-in is waited for: the keychain may be asking for a password of its own.
+    /// After that the sign-in page is shown.
+    pub keychain_limit: Duration,
+    /// How long a server may take to let somebody in with a kept sign-in, the keychain included.
+    pub connect_limit: Duration,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { quick_connect_every: Duration::from_secs(5), look_for_servers: true }
+        Self {
+            quick_connect_every: Duration::from_secs(5),
+            look_for_servers: true,
+            keychain_limit: Duration::from_secs(8),
+            connect_limit: Duration::from_secs(20),
+        }
     }
 }
 
@@ -125,10 +138,12 @@ impl SignIn {
     /// The server used last, or the server list.
     pub fn start(&self) {
         let Some(server) = self.saved().into_iter().next() else { return self.show_servers() };
-        let turn = self.take_over(SignInState::Starting);
-        self.go(|s| async move { s.connect(turn, server, Origin::Startup).await });
+        let mut now = self.0.now.lock();
+        self.next_turn(&mut now, SignInState::Starting);
+        self.ask(&mut now, |s, turn| async move { s.connect(turn, server, Origin::Startup).await });
     }
 
+    /// Also in the middle of a start, which ends there.
     pub fn show_servers(&self) {
         let search = {
             let mut now = self.0.now.lock();
@@ -145,8 +160,9 @@ impl SignIn {
     }
 
     pub fn add_server(&self, address: &str) {
-        let (turn, address) = (self.to_servers(&mut self.0.now.lock(), true), address.to_owned());
-        self.go(|s| async move {
+        let (mut now, address) = (self.0.now.lock(), address.to_owned());
+        self.to_servers(&mut now, true);
+        self.ask(&mut now, |s, turn| async move {
             match connection::add_server(&s.0.device, &address).await {
                 Ok(server) => {
                     let Some(server) = s.in_turn(turn, |_| session::save_server(&s.0.storage, server)) else { return };
@@ -167,9 +183,8 @@ impl SignIn {
     pub fn choose_server(&self, id: &str) {
         let mut now = self.0.now.lock();
         let Some(server) = self.saved().into_iter().chain(now.found.clone()).find(|s| s.id == id) else { return };
-        let turn = self.to_servers(&mut now, true);
-        drop(now);
-        self.go(|s| async move { s.connect(turn, server, Origin::SelectServer).await });
+        self.to_servers(&mut now, true);
+        self.ask(&mut now, |s, turn| async move { s.connect(turn, server, Origin::SelectServer).await });
     }
 
     pub fn forget_server(&self, id: &str) {
@@ -182,16 +197,18 @@ impl SignIn {
 
     /// The server that could not be reached.
     pub fn try_again(&self) {
+        let mut now = self.0.now.lock();
         let SignInState::CannotConnect { server, .. } = self.shown() else { return };
-        let turn = self.take_over(SignInState::Starting);
-        self.go(|s| async move { s.connect(turn, server, Origin::Startup).await });
+        self.next_turn(&mut now, SignInState::Starting);
+        self.ask(&mut now, |s, turn| async move { s.connect(turn, server, Origin::Startup).await });
     }
 
     /// Another server answers at the address: use that one from now on (AUTH-043).
     pub fn connect_anyway(&self) {
+        let mut now = self.0.now.lock();
         let SignInState::CannotConnect { server, kind: ErrorKind::Mismatch } = self.shown() else { return };
-        let turn = self.take_over(SignInState::Starting);
-        self.go(|s| async move {
+        self.next_turn(&mut now, SignInState::Starting);
+        self.ask(&mut now, |s, turn| async move {
             let new = connection::update_saved_server_id(&s.0.device, &server).await;
             let new = s.in_turn(turn, |_| {
                 let new = session::replace_server(&s.0.storage, &server.id, &new?)?;
@@ -272,9 +289,9 @@ impl SignIn {
             busy: true,
             problem: None,
         };
-        let turn = self.next_turn(now, page);
+        self.next_turn(now, page);
         self.give_back(&session.client);
-        self.go(|s| async move { s.login(turn, server).await });
+        self.ask(now, |s, turn| async move { s.login(turn, server).await });
     }
 
     // ------------------------------------------------------------ turns
@@ -283,18 +300,23 @@ impl SignIn {
         runtime::handle().spawn(work(self.clone()));
     }
 
+    /// Work of the turn that has just begun. The next turn stops it where it is, so it is not for
+    /// what is given a token by the server: that has to give it back.
+    fn ask<F: Future<Output = ()> + Send + 'static>(&self, now: &mut Now, work: impl FnOnce(Self, u64) -> F) {
+        now.asking = Some(runtime::handle().spawn(work(self.clone(), now.turn)).abort_handle());
+    }
+
     fn shown(&self) -> SignInState {
         self.0.state.borrow().clone()
     }
 
     /// Ends the turn before this one and shows where the new one begins.
-    fn take_over(&self, state: SignInState) -> u64 {
-        self.next_turn(&mut self.0.now.lock(), state)
-    }
-
     fn next_turn(&self, now: &mut Now, state: SignInState) -> u64 {
         now.turn += 1;
         now.quick = false;
+        if let Some(old) = now.asking.take() {
+            old.abort();
+        }
         self.0.state.send_replace(state);
         now.turn
     }
@@ -379,7 +401,18 @@ impl SignIn {
         });
     }
 
+    /// Signs in with the kept token, or leads to where somebody can.
     async fn connect(&self, turn: u64, server: ServerInfo, origin: Origin) {
+        match timeout(self.0.options.connect_limit, self.reach(turn, server.clone(), origin)).await {
+            Ok(Some(server)) => self.login(turn, server).await,
+            Ok(None) => {}
+            // The token may be good.
+            Err(_) => self.unreachable(turn, server, origin),
+        }
+    }
+
+    /// Some: the server is there, and somebody has to sign in.
+    async fn reach(&self, turn: u64, server: ServerInfo, origin: Origin) -> Option<ServerInfo> {
         // A server nobody is signed in to has no token to wait for.
         let token = if server.user_id.is_some() { self.token(&server.id).await } else { None };
         let had = token.is_some();
@@ -389,21 +422,19 @@ impl SignIn {
         match (connection::decide(&r.state, origin, setup_done), r.client) {
             (Outcome::SignedIn, Some(client)) => match session::complete_sign_in(&client).await {
                 Ok(signed) => drop(self.enter(turn, server, &client, r.public_info, signed, None)),
-                Err(e) if connection::token_refused(&e) => self.refused(turn, server).await,
+                Err(e) if connection::token_refused(&e) => return self.refused(turn, server),
                 Err(e) => {
                     log::warn!("signed in, but: {e}");
                     self.unreachable(turn, server, origin);
                 }
             },
-            (Outcome::Login | Outcome::Wizard, _) if had => self.refused(turn, server).await,
-            (Outcome::Login | Outcome::Wizard, _) => {
-                let Some(server) = self.in_turn(turn, |_| session::save_server(&self.0.storage, server)) else { return };
-                self.login(turn, server).await;
-            }
+            (Outcome::Login | Outcome::Wizard, _) if had => return self.refused(turn, server),
+            (Outcome::Login | Outcome::Wizard, _) => return self.in_turn(turn, |_| session::save_server(&self.0.storage, server)),
             (Outcome::ErrorPage(kind), _) => self.show(turn, SignInState::CannotConnect { server, kind }),
             (Outcome::Alert { github: true, .. }, _) => self.refuse(turn, Problem::TooOld),
             _ => self.refuse(turn, Problem::NoAnswer),
         }
+        None
     }
 
     fn unreachable(&self, turn: u64, server: ServerInfo, origin: Origin) {
@@ -414,16 +445,13 @@ impl SignIn {
     }
 
     /// The kept token is good for nothing any more.
-    async fn refused(&self, turn: u64, server: ServerInfo) {
-        let server = self.in_turn(turn, |_| {
+    fn refused(&self, turn: u64, server: ServerInfo) -> Option<ServerInfo> {
+        self.in_turn(turn, |_| {
             self.forget_token(&server.id);
             let server = session::save_server(&self.0.storage, server);
             session::forget_user(&self.0.storage, &server.id);
             ServerInfo { user_id: None, ..server }
-        });
-        if let Some(server) = server {
-            self.login(turn, server).await;
-        }
+        })
     }
 
     // ------------------------------------------------------------ signing in
@@ -552,10 +580,18 @@ impl SignIn {
         self.with_tokens(move |t| t.remove(&id));
     }
 
+    /// None also when the keychain takes too long. What it says later is not used: the page would go
+    /// away under somebody who types.
     async fn token(&self, server_id: &str) -> Option<String> {
         let ((tell, told), id) = (oneshot::channel(), server_id.to_owned());
-        self.with_tokens(move |t| drop(tell.send(t.get(&id))));
-        told.await.ok()?.filter(|t| !t.is_empty())
+        self.with_tokens(move |t| {
+            // (It may have waited in line for longer than anybody waits for it.)
+            if !tell.is_closed() {
+                let _ = tell.send(t.get(&id));
+            }
+        });
+        let told = timeout(self.0.options.keychain_limit, told).await.inspect_err(|_| log::warn!("the keychain does not answer: no kept sign-in is used"));
+        told.ok()?.ok()?.filter(|t| !t.is_empty())
     }
 }
 
@@ -620,7 +656,7 @@ mod tests {
     fn a_command_on_the_sign_in_page_is_too_late_when_somebody_is_signed_in() {
         for command in [|s: &SignIn| s.password("demo", "", true), |s: &SignIn| s.quick_connect(true), |s: &SignIn| s.cancel_quick_connect()] {
             let s = quiet();
-            s.take_over(login_page());
+            s.next_turn(&mut s.0.now.lock(), login_page());
             meanwhile(&s, command, || drop(s.0.state.send_replace(signed_in(&s))));
             assert!(matches!(s.shown(), SignInState::SignedIn(_)));
         }

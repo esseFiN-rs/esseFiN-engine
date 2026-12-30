@@ -1,7 +1,8 @@
 //! Signing in, against the pretend server. Nothing here asks the network for other servers or
 //! touches the keychain.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use essefin_engine::jellyfin::connection::{ConnectionMode, ErrorKind, ServerInfo};
@@ -35,8 +36,12 @@ impl Home {
         Self { storage: Storage::in_memory(), tokens: Arc::new(tokens) }
     }
     fn open(&self) -> (SignIn, watch::Receiver<State>) {
+        self.open_with(Options::default())
+    }
+    /// With other limits.
+    fn open_with(&self, limits: Options) -> (SignIn, watch::Receiver<State>) {
         let device = DeviceInfo { client: "esseFiN".into(), device: "test".into(), device_id: "t".into(), version: "0".into() };
-        let options = Options { quick_connect_every: Duration::from_millis(50), look_for_servers: false };
+        let options = Options { quick_connect_every: Duration::from_millis(50), look_for_servers: false, ..limits };
         let s = SignIn::with(self.storage.clone(), self.tokens.clone(), device, options);
         let watch = s.watch();
         (s, watch)
@@ -467,6 +472,134 @@ fn a_slow_keychain_does_not_hold_the_caller() {
         s.show_servers();
         until(&mut watch, "the server list", |s| matches!(s, State::Servers { saved, .. } if saved.len() == 1)).await;
         assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
+    });
+}
+
+/// A keychain whose prompt nobody answers until the test does. What it keeps is there to be seen.
+#[derive(Clone, Default)]
+struct Asking {
+    kept: Arc<MemoryTokens>,
+    answered: Arc<(Mutex<bool>, Condvar)>,
+    asked: Arc<AtomicU32>,
+}
+impl Asking {
+    fn answer(&self) {
+        *self.answered.0.lock().unwrap() = true;
+        self.answered.1.notify_all();
+    }
+}
+impl TokenStore for Asking {
+    fn get(&self, id: &str) -> Option<String> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        drop(self.answered.1.wait_while(self.answered.0.lock().unwrap(), |answered| !*answered).unwrap());
+        self.kept.get(id)
+    }
+    fn set(&self, id: &str, token: &str) -> anyhow::Result<()> {
+        self.kept.set(id, token)
+    }
+    fn remove(&self, id: &str) {
+        self.kept.remove(id);
+    }
+}
+
+const SHORT: Duration = Duration::from_millis(300);
+
+fn short_wait() -> Options {
+    Options { keychain_limit: SHORT, ..Default::default() }
+}
+
+#[test]
+fn a_keychain_that_waits_for_an_answer_leads_to_the_sign_in_page() {
+    run(async {
+        let keychain = Asking::default();
+        let home = Home::with(keychain.clone());
+        let fake = fake_server::start(0).await;
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        let (s, mut watch) = home.open_with(short_wait());
+        s.start();
+        let (server, problem) = until_login(&mut watch).await;
+        assert_eq!((server.name.as_str(), server.user_id.as_deref(), problem), ("Fake Jellyfin", Some(USER_ID), None), "it is asked again next time");
+        // Nobody has to wait for it to sign in with a password.
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+        s.sign_out();
+        until_login(&mut watch).await;
+        // The answer comes in the end: what was to be kept or forgotten is done in its order, and
+        // the page stays as it is.
+        assert_eq!(keychain.kept.get(SERVER_ID).as_deref(), Some(TOKEN));
+        keychain.answer();
+        until_token(&home, None).await;
+        assert!(matches!(&*watch.borrow_and_update(), State::Login { busy: false, .. }));
+    });
+}
+
+#[test]
+fn a_keychain_that_waits_for_an_answer_leaves_the_server_list_free() {
+    run(async {
+        let keychain = Asking::default();
+        let home = Home::with(keychain.clone());
+        let fake = fake_server::start(0).await;
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        let (s, mut watch) = home.open_with(short_wait());
+        let lists = |s: &State| matches!(s, State::Servers { saved, busy: false, problem: None, .. } if saved.len() == 1);
+        s.start();
+        assert!(matches!(&*watch.borrow_and_update(), State::Starting));
+        s.show_servers();
+        assert!(lists(&watch.borrow_and_update()), "from the start");
+        s.choose_server(SERVER_ID);
+        assert!(matches!(&*watch.borrow_and_update(), State::Servers { busy: true, .. }));
+        s.show_servers();
+        assert!(lists(&watch.borrow_and_update()), "from a list that is busy");
+        // The prompt is still there, and the address leads to the sign-in page all the same.
+        s.add_server(&fake.addr.to_string());
+        until_login(&mut watch).await;
+        // Once it is answered the server can be chosen again. Of the questions in between, which
+        // nobody waits for any more, none is asked.
+        keychain.answer();
+        s.show_servers();
+        s.choose_server(SERVER_ID);
+        until_signed_in(&mut watch).await;
+        assert_eq!(keychain.asked.load(Ordering::SeqCst), 2);
+    });
+}
+
+/// It takes the connection, and then says nothing: at once, or later.
+#[test]
+fn a_server_that_hangs_holds_a_start_only_so_long() {
+    run(async {
+        for silent in ["/System/Info/Public", "/System/Info", "/Users/Me"] {
+            let home = Home::new();
+            let fake = fake_server::start(0).await;
+            home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+            answer(&fake, silent, Answer::Never);
+            if silent == "/System/Info" {
+                answer(&fake, "/System/Info/Public", Answer::Normal);
+            }
+            let (s, mut watch) = home.open_with(Options { connect_limit: SHORT, ..Default::default() });
+            s.start();
+            until(&mut watch, "the error page", |s| matches!(s, State::CannotConnect { kind: ErrorKind::Unavailable, .. })).await;
+            assert_eq!(home.token().as_deref(), Some(TOKEN), "{silent}: it may be good");
+            fake.clear();
+            s.try_again();
+            until_signed_in(&mut watch).await;
+        }
+    });
+}
+
+#[test]
+fn opening_the_server_list_stops_a_start() {
+    run(async {
+        let home = Home::new();
+        let fake = fake_server::start(0).await;
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        fake.rule(Rule { path: "/System/Info/Public".into(), delay: Duration::from_millis(200), ..Default::default() });
+        let (s, mut watch) = home.open();
+        s.start();
+        soon("the first question", || !fake.seen().is_empty()).await;
+        s.show_servers();
+        sleep(Duration::from_millis(500)).await;
+        assert_eq!(fake.seen().iter().map(|r| r.path.as_str()).collect::<Vec<_>>(), ["/System/Info/Public"], "nothing more is asked");
+        assert!(matches!(&*watch.borrow_and_update(), State::Servers { busy: false, .. }));
     });
 }
 

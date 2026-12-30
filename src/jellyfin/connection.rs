@@ -7,6 +7,7 @@
 use std::fmt;
 use std::time::Duration;
 
+use futures_util::stream::{FuturesOrdered, StreamExt};
 use jellyfin_api::models::{AuthenticationResult, ClientCapabilitiesDto, GeneralCommandType, MediaType, PublicSystemInfo};
 use jellyfin_api::{Client, DeviceInfo, without_secrets};
 use serde::{Deserialize, Serialize};
@@ -416,16 +417,10 @@ pub enum AddError {
 /// The server at an address as somebody types it (AUTH-091). With no scheme both are asked at
 /// once, and the answer over https counts first.
 pub async fn add_server(device: &DeviceInfo, typed: &str) -> Result<ServerInfo, AddError> {
-    let asked: Vec<_> = address_candidates(typed)
-        .into_iter()
-        .map(|address| {
-            let device = device.clone();
-            tokio::spawn(async move { server_at(&device, address).await })
-        })
-        .collect();
+    let mut asked: FuturesOrdered<_> = address_candidates(typed).into_iter().map(|address| server_at(device, address)).collect();
     let mut why = AddError::NoAnswer;
-    for answer in asked {
-        match answer.await.unwrap_or(Err(AddError::NoAnswer)) {
+    while let Some(answer) = asked.next().await {
+        match answer {
             Ok(server) => return Ok(server),
             Err(e) => why = why.max(e),
         }
