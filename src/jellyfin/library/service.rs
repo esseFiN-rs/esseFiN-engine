@@ -24,7 +24,7 @@ use super::list_page::Refresh;
 use super::load::{self, Found, Rows, Source};
 use super::menus::Menu;
 use super::multiselect::{self, BulkAction, Selection};
-use super::place::{Asking, Choices, PLAY, Place, Plan};
+use super::place::{Choices, PLAY, Place, Plan};
 use super::query::Page;
 use super::toolbar::{self, Buttons, Paging};
 use super::views::{self, TabView};
@@ -630,12 +630,9 @@ impl Library {
     /// What "Play all" plays, or "Shuffle": the first 300 of what the filters leave.
     pub async fn to_play(&self, shuffle: bool) -> Result<ToPlay, LoadProblem> {
         let session = &self.0.session;
-        let plan = {
-            let w = self.0.work.lock();
-            let user_id = session.user_id();
-            let version = session.public_info.as_ref().and_then(|i| i.version.as_deref());
-            w.place.to_play(&Asking { user_id: &user_id, server_version: version, rewatching: session.settings.enable_rewatching_in_next_up() }, shuffle)
-        };
+        let mut place = self.0.work.lock().place.clone();
+        load::about(session, &mut place).await.map_err(|e| load_problem(&e))?;
+        let plan = load::to_play(session, &place, shuffle);
         match plan {
             Plan::Is(item) => Ok(ToPlay { items: vec![Arc::unwrap_or_clone(item)], shuffle }),
             Plan::Ask(request) => match request.part(0, Some(PLAY)).fetch(&session.client).await {
@@ -994,17 +991,13 @@ impl Load {
     }
 
     async fn run(self, mut place: Place, old: Option<Source>, wanted: Range<usize>, rows: Arc<Vec<ItemRow>>, read: usize) {
-        if let Some(id) = place.about() {
-            match self.session.client.get_item(&id, &GetItemParams { user_id: Some(self.session.user_id()) }).await {
-                Ok(item) => {
-                    place.set_about(item, &self.session.settings);
-                    self.change(|inner, w| {
-                        w.place = place.clone();
-                        inner.show(w, |_| ());
-                    });
-                }
-                Err(e) => return self.failed(&e),
-            }
+        match load::about(&self.session, &mut place).await {
+            Ok(false) => {}
+            Ok(true) => _ = self.change(|inner, w| {
+                w.place = place.clone();
+                inner.show(w, |_| ());
+            }),
+            Err(e) => return self.failed(&e),
         }
         match &place {
             Place::Tab(tab) if place.view() != TabView::Items => {
@@ -1094,7 +1087,7 @@ impl Load {
             }
             inner.show(w, |s| {
                 if new {
-                    (s.list, s.items, s.total, s.paging) = (list, Items::default(), None, None);
+                    (s.list, s.items, s.total, s.paging, s.more_rows) = (list, Items::default(), None, None, false);
                 }
                 (s.rows, s.revision) = (Arc::new(rows), s.revision + 1);
                 if let Some((_, more, problem)) = end {

@@ -562,6 +562,19 @@ fn genres_are_rows_that_go_on() {
         let s = until(&mut l.watch(), "the rest", |s| s.rows.len() == 13).await;
         assert!(!s.more_rows);
         assert_eq!(asked(&fake, "/Genres").len(), 2);
+        // Read again: as many as there were, in one go, and nothing moves meanwhile.
+        fake.rule(Rule { path: "/Genres?limit=13".into(), answer: page(0..12), ..Default::default() });
+        l.refresh();
+        assert_eq!(l.watch().borrow().rows.len(), 13);
+        let s = then(&l).await;
+        assert_eq!((s.rows.len(), s.more_rows, s.rows[11].id.clone()), (12, false, format!("genre-{}", id(5011))));
+        // A letter: other rows.
+        fake.rule(Rule { path: "/Genres?nameStartsWith=G".into(), answer: page(3..5), delay: Duration::from_millis(100), ..Default::default() });
+        let before = s.list;
+        l.pick_letter("G");
+        assert_eq!(l.watch().borrow().rows.len(), 12, "the old ones stay until then");
+        let s = then(&l).await;
+        assert_eq!((s.rows.len(), s.letter.as_deref(), s.list > before), (2, Some("G"), true));
     });
 }
 
@@ -742,6 +755,21 @@ fn what_is_played() {
             l.need(120..121);
             until(&mut l.watch(), "that film", |s| s.items.get(120).is_some()).await.items.get(120).unwrap().id.clone()
         }));
+    });
+}
+
+#[test]
+fn a_list_is_never_played_as_the_whole_library() {
+    run(async {
+        let (fake, session) = many(3).await;
+        fake.more(3);
+        fake.rule(slow(&format!("/Items/{}", id(9201)), 100));
+        let l = list(&session, ListQuery { genre_id: Some(id(9201)), ..Default::default() });
+        l.pick_filter("IsUnplayed");
+        // Nobody knows yet what the list is about.
+        l.to_play(true).await.unwrap();
+        let asked = asked(&fake, "/Items");
+        assert!(!asked.is_empty() && asked.iter().all(|q| q.contains("genreIds=")), "{asked:?}");
     });
 }
 

@@ -6,14 +6,14 @@ use std::sync::Arc;
 
 use futures_util::future::join3;
 use futures_util::stream::{self, StreamExt, TryStreamExt};
-use jellyfin_api::generated::api::{GetQueryFiltersLegacyParams, GetQueryFiltersParams, GetStudiosParams};
+use jellyfin_api::generated::api::{GetItemParams, GetQueryFiltersLegacyParams, GetQueryFiltersParams, GetStudiosParams};
 use jellyfin_api::models::{BaseItemDto, ImageType, ItemFields, NameValuePair};
 use media_rules::problem::{LoadProblem, load_problem, worst};
 
 use super::filters::{self, FilterData};
 use super::items::PIECE;
 use super::list_page;
-use super::place::{Asking, Choices, Place, Tab};
+use super::place::{Asking, Choices, Place, Plan, Tab};
 use super::query::Page;
 use super::request::{Request, kept_order};
 use super::sections::{self, SectionSettings, SectionSpec};
@@ -28,10 +28,27 @@ pub(super) const AT_ONCE: usize = 3;
 
 type Result<T> = jellyfin_api::Result<T>;
 
-pub(super) fn request(session: &Session, place: &Place) -> Request {
+fn asking<T>(session: &Session, f: impl FnOnce(&Asking) -> T) -> T {
     let user_id = session.user_id();
-    let version = session.public_info.as_ref().and_then(|i| i.version.as_deref());
-    place.request(&Asking { user_id: &user_id, server_version: version, rewatching: session.settings.enable_rewatching_in_next_up() })
+    let server_version = session.public_info.as_ref().and_then(|i| i.version.as_deref());
+    f(&Asking { user_id: &user_id, server_version, rewatching: session.settings.enable_rewatching_in_next_up() })
+}
+
+pub(super) fn request(session: &Session, place: &Place) -> Request {
+    asking(session, |a| place.request(a))
+}
+
+pub(super) fn to_play(session: &Session, place: &Place, shuffle: bool) -> Plan {
+    asking(session, |a| place.to_play(a, shuffle))
+}
+
+/// Reads what a list is about, if nobody has yet: without it the list would be everything there
+/// is. True: it has changed.
+pub(super) async fn about(session: &Session, place: &mut Place) -> Result<bool> {
+    let Some(id) = place.about() else { return Ok(false) };
+    let item = session.client.get_item(&id, &GetItemParams { user_id: Some(session.user_id()) }).await?;
+    place.set_about(item, &session.settings);
+    Ok(true)
 }
 
 // ------------------------------------------------------------------ items
