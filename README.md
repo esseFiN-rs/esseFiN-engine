@@ -39,16 +39,33 @@ symphh-engine = { git = "https://github.com/symphh-rs/symphh-engine" }
 symphonia-codec-aac = { git = "https://github.com/symphh-rs/symphh-engine" }
 ```
 
-Before anything else, a program on a phone tells the engine where its files
-go and what kind of device it is:
+Before anything else, a program says what it is called and which version it
+is. Servers and the sites asked for lyrics and covers are told so; without it
+they are told `symphh` and the version of the engine.
+
+```rust
+symphh_engine::program::set_client("symphh", env!("CARGO_PKG_VERSION"));
+```
+
+A program on a phone also tells the engine where its files go and what kind of
+device it is:
 
 ```rust
 symphh_engine::config::set_dirs(symphh_engine::config::Dirs { config, data, cache });
-symphh_engine::sources::set_device("Phone");
+symphh_engine::program::set_device("Phone");
 ```
 
-A desktop program needs neither: the engine then uses the system's usual
-folders, with `symphh` under each.
+A desktop program needs neither of these two: the engine then uses the system's
+usual folders, with `symphh` under each.
+
+Two more things to know:
+
+- On Android, `ndk-context` has to be initialised with the Java VM and the
+  app's context before `Player::open()`, or opening the output panics. Android
+  8.0 (API 26) is the oldest that works.
+- `Player::play` and `Player::seek` never return on an output that has stopped.
+  Ask `output_lost()` first, and on iOS do not call them during an interruption
+  such as a phone call, which the engine is not told of.
 
 Sign-in tokens go to the system keychain on Linux, macOS and Windows, and to
 a file only the user can read where there is no keychain to use. A password

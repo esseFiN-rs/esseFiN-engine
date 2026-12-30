@@ -1,6 +1,26 @@
 //! sympHH's engine: the sources, the library, what is listened to and the
 //! sound, with no window. The desktop program and the phone app are built
 //! on it.
+//!
+//! # What a program built on the engine must do
+//!
+//! - **Name the AAC patch in its own `Cargo.toml`.** The engine plays AAC songs
+//!   with more than two channels by a changed copy of Symphonia's decoder, and
+//!   a patch counts only in the package being built. Without it those songs
+//!   are refused. `README.md` has the lines.
+//! - **Say what it is, before anything else of the engine is used:**
+//!   [`program::set_client`] with its name and version, or servers are told
+//!   the engine's version. On a phone also [`config::set_dirs`], with the
+//!   folders the system gives the app, and [`program::set_device`]. Each is
+//!   called once; its own documentation says what a late call does.
+//! - **On Android, initialise `ndk-context`** with the Java VM and the app's
+//!   context before [`player::Player::open`]. cpal asks for them as it opens
+//!   an output, and panics where there are none. Android 8.0 (API 26) is the
+//!   oldest that works.
+//! - **Not call `play` or `seek` on a [`player::Player`] whose output has
+//!   stopped.** They never return then. [`player::Player::output_lost`] tells
+//!   of an output that is gone; an interruption on iOS, such as a call, the app
+//!   has to know of by itself.
 
 pub mod artist;
 pub mod audio_info;
