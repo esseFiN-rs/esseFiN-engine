@@ -222,12 +222,12 @@ impl SignIn {
         });
     }
 
-    /// Shows a code, to be approved on a device that is signed in. Whether the sign-in is
-    /// remembered is as set last (`AppSettings::enable_auto_login`).
-    pub fn quick_connect(&self) {
+    /// Shows a code, to be approved on a device that is signed in. `remember` as for a
+    /// [password](Self::password).
+    pub fn quick_connect(&self, remember: bool) {
         let Some((turn, server)) = self.at_login(true, true) else { return };
+        self.0.app.set_enable_auto_login(remember);
         self.go(|s| async move {
-            let remember = s.0.app.enable_auto_login();
             match s.approved(turn, &server).await {
                 Some(Ok((client, auth))) => s.authenticated(turn, server, client, auth, remember).await,
                 Some(Err(problem)) => s.login_says(turn, problem),

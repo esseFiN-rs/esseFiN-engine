@@ -9,6 +9,7 @@ use essefin_engine::jellyfin::session::{Session, save_server, saved_servers};
 use essefin_engine::jellyfin::sign_in::{Options, Problem, QuickConnect, SignIn, SignInState as State};
 use essefin_engine::jellyfin::tokens::{MemoryTokens, TokenStore};
 use essefin_engine::runtime;
+use essefin_engine::settings::app::AppSettings;
 use essefin_engine::settings::storage::Storage;
 use fake_server::{Answer, Fake, Rule, SERVER_ID, TOKEN, USER_ID};
 use jellyfin_api::DeviceInfo;
@@ -328,11 +329,32 @@ fn quick_connect_signs_in_when_approved() {
     run(async {
         let home = Home::new();
         let (fake, s, mut watch) = at_the_door(&home).await;
-        s.quick_connect();
+        s.quick_connect(true);
         let code = code(&mut watch).await;
         assert!(fake.approve_quick_connect(&code));
         assert_eq!(until_signed_in(&mut watch).await.user.name.as_deref(), Some("demo"));
         until_token(&home, Some(TOKEN)).await;
+    });
+}
+
+/// As with a password: the tick is on the same page.
+#[test]
+fn quick_connect_that_is_not_remembered_keeps_no_token() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        for remember in [false, true, false] {
+            s.quick_connect(remember);
+            let code = code(&mut watch).await;
+            fake.approve_quick_connect(&code);
+            until_signed_in(&mut watch).await;
+            until_token(&home, remember.then_some(TOKEN)).await;
+            assert_eq!(AppSettings::new(home.storage.clone()).enable_auto_login(), remember, "the tick is as it was left");
+            s.sign_out();
+            until_login(&mut watch).await;
+            // One of another day.
+            home.tokens.set(SERVER_ID, "old").unwrap();
+        }
     });
 }
 
@@ -341,7 +363,7 @@ fn quick_connect_cancelled_stays_signed_out() {
     run(async {
         let home = Home::new();
         let (fake, s, mut watch) = at_the_door(&home).await;
-        s.quick_connect();
+        s.quick_connect(true);
         let code = code(&mut watch).await;
         s.cancel_quick_connect();
         assert!(fake.approve_quick_connect(&code));
@@ -358,7 +380,7 @@ fn quick_connect_cancelled_at_the_last_moment_stays_signed_out() {
         let home = Home::new();
         let (fake, s, mut watch) = at_the_door(&home).await;
         fake.rule(Rule { path: "/Users/AuthenticateWithQuickConnect".into(), delay: Duration::from_millis(400), ..Default::default() });
-        s.quick_connect();
+        s.quick_connect(true);
         let code = code(&mut watch).await;
         fake.approve_quick_connect(&code);
         let asked = |path: &str| fake.seen().iter().any(|r| r.path == path);
@@ -375,14 +397,14 @@ fn quick_connect_cancelled_at_the_last_moment_stays_signed_out() {
 fn quick_connect_that_ran_out_says_so() {
     run(async {
         let (fake, s, mut watch) = at_the_door(&Home::new()).await;
-        s.quick_connect();
+        s.quick_connect(true);
         code(&mut watch).await;
         // One question that is lost is no end.
         fake.rule(Rule { path: "/QuickConnect/Connect".into(), answer: Answer::Status(404), ..Default::default() });
         let ended = |s: &State| matches!(s, State::Login { quick_connect: QuickConnect::Offered, problem: Some(Problem::QuickConnectEnded), busy: false, .. });
         until(&mut watch, "the end of it", ended).await;
         fake.clear();
-        s.quick_connect();
+        s.quick_connect(true);
         let code = code(&mut watch).await;
         fake.approve_quick_connect(&code);
         until_signed_in(&mut watch).await;
