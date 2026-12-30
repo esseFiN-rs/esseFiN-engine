@@ -1,0 +1,419 @@
+//! Device-local app settings: port of jellyfin-web `scripts/settings/appSettings.js`
+//! (X-190 tier 1, X-194).
+//!
+//! Values are strings in [`Storage`] (the localStorage replacement). Keys are global, or
+//! `<userId>-<name>` when user-scoped. Every `set` fires a `change` event when the value
+//! differs (PREF-006).
+
+use std::fmt;
+use std::sync::Arc;
+
+use super::Shared;
+use super::storage::Storage;
+
+/// JS `parseInt(value, 10)`: optional leading whitespace and sign, then leading digits.
+pub fn parse_int_js(value: &str) -> Option<i64> {
+    let s = value.trim_start();
+    let (neg, digits) = match s.as_bytes().first() {
+        Some(b'-') => (true, &s[1..]),
+        Some(b'+') => (false, &s[1..]),
+        _ => (false, s),
+    };
+    let end = digits.bytes().take_while(u8::is_ascii_digit).count();
+    if end == 0 {
+        return None;
+    }
+    let n: i64 = digits[..end].parse().ok()?;
+    Some(if neg { -n } else { n })
+}
+
+/// jellyfin-web `toBoolean(value, default)`: only `"true"`/`"false"` count.
+pub fn to_boolean(value: Option<&str>, default: bool) -> bool {
+    match value {
+        Some("true") => true,
+        Some("false") => false,
+        _ => default,
+    }
+}
+
+type ChangeCb = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Device-local settings (`appSettings`). Cheap to clone; clones share storage and listeners.
+#[derive(Clone, Default)]
+pub struct AppSettings {
+    storage: Storage,
+    change_cbs: Arc<Shared<Vec<ChangeCb>>>,
+}
+
+impl fmt::Debug for AppSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppSettings")
+            .field("storage", &self.storage)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AppSettings {
+    /// App settings stored in `storage`.
+    pub fn new(storage: Storage) -> Self {
+        AppSettings {
+            storage,
+            change_cbs: Arc::default(),
+        }
+    }
+
+    /// The backing store.
+    pub fn storage(&self) -> &Storage {
+        &self.storage
+    }
+
+    fn key(name: &str, user_id: Option<&str>) -> String {
+        match user_id {
+            Some(u) if !u.is_empty() => format!("{u}-{name}"),
+            _ => name.to_owned(),
+        }
+    }
+
+    /// `get(name, userId)`.
+    pub fn get(&self, name: &str, user_id: Option<&str>) -> Option<String> {
+        self.storage.get_string(&Self::key(name, user_id))
+    }
+
+    /// `set(name, value, userId)`; `None` removes the key. Fires `change` if the value differs.
+    pub fn set(&self, name: &str, value: Option<&str>, user_id: Option<&str>) {
+        let current = self.get(name, user_id);
+        let key = Self::key(name, user_id);
+        match value {
+            Some(v) => self.storage.set_string(&key, v),
+            None => self.storage.remove(&key),
+        }
+        if current.as_deref() != value {
+            self.emit(name);
+        }
+    }
+
+    /// Register a `change` listener; receives the setting name (without user prefix).
+    pub fn on_change(&self, cb: impl Fn(&str) + Send + Sync + 'static) {
+        self.change_cbs.lock().push(Arc::new(cb));
+    }
+
+    fn emit(&self, name: &str) {
+        let cbs: Vec<ChangeCb> = self.change_cbs.lock().clone();
+        for cb in &cbs {
+            cb(name);
+        }
+    }
+
+    fn get_bool(&self, name: &str, default: bool) -> bool {
+        to_boolean(self.get(name, None).as_deref(), default)
+    }
+
+    fn set_bool(&self, name: &str, v: bool) {
+        self.set(name, Some(if v { "true" } else { "false" }), None);
+    }
+
+    /// `enableAutoLogin` (default true).
+    pub fn enable_auto_login(&self) -> bool {
+        self.get_bool("enableAutoLogin", true)
+    }
+    /// Set `enableAutoLogin`.
+    pub fn set_enable_auto_login(&self, v: bool) {
+        self.set_bool("enableAutoLogin", v);
+    }
+
+    /// `enableGamepad` (default false).
+    pub fn enable_gamepad(&self) -> bool {
+        self.get_bool("enableGamepad", false)
+    }
+    /// Set `enableGamepad`.
+    pub fn set_enable_gamepad(&self, v: bool) {
+        self.set_bool("enableGamepad", v);
+    }
+
+    /// `enableSmoothScroll` (default false; true only on Tizen in the web client).
+    pub fn enable_smooth_scroll(&self) -> bool {
+        self.get_bool("enableSmoothScroll", false)
+    }
+    /// Set `enableSmoothScroll`.
+    pub fn set_enable_smooth_scroll(&self, v: bool) {
+        self.set_bool("enableSmoothScroll", v);
+    }
+
+    /// `enableSystemExternalPlayers` (default false).
+    pub fn enable_system_external_players(&self) -> bool {
+        self.get_bool("enableSystemExternalPlayers", false)
+    }
+    /// Set `enableSystemExternalPlayers`.
+    pub fn set_enable_system_external_players(&self, v: bool) {
+        self.set_bool("enableSystemExternalPlayers", v);
+    }
+
+    fn bitrate_key(prefix: &str, in_network: bool, media_type: &str) -> String {
+        format!("{prefix}-{media_type}-{in_network}")
+    }
+
+    /// `enableautobitratebitrate-<mediaType>-<inNetwork>` (default true; in-network Audio is
+    /// always true).
+    pub fn enable_automatic_bitrate_detection(&self, in_network: bool, media_type: &str) -> bool {
+        if in_network && media_type == "Audio" {
+            return true;
+        }
+        let key = Self::bitrate_key("enableautobitratebitrate", in_network, media_type);
+        to_boolean(self.get(&key, None).as_deref(), true)
+    }
+    /// Set automatic bitrate detection (forced true for in-network Audio).
+    pub fn set_enable_automatic_bitrate_detection(
+        &self,
+        in_network: bool,
+        media_type: &str,
+        v: bool,
+    ) {
+        let v = v || (in_network && media_type == "Audio");
+        let key = Self::bitrate_key("enableautobitratebitrate", in_network, media_type);
+        self.set_bool(&key, v);
+    }
+
+    /// `maxbitrate-<mediaType>-<inNetwork>` (default 1.5 Mbps; in-network Audio is 150 Mbps).
+    pub fn max_streaming_bitrate(&self, in_network: bool, media_type: &str) -> i64 {
+        if in_network && media_type == "Audio" {
+            return 150_000_000;
+        }
+        let key = Self::bitrate_key("maxbitrate", in_network, media_type);
+        self.get(&key, None)
+            .as_deref()
+            .and_then(parse_int_js)
+            .filter(|&n| n != 0)
+            .unwrap_or(1_500_000)
+    }
+    /// Set the max streaming bitrate (ignored for in-network Audio).
+    pub fn set_max_streaming_bitrate(&self, in_network: bool, media_type: &str, bps: i64) {
+        if in_network && media_type == "Audio" {
+            return;
+        }
+        let key = Self::bitrate_key("maxbitrate", in_network, media_type);
+        self.set(&key, Some(&bps.to_string()), None);
+    }
+
+    /// `maxStaticMusicBitrate` (default 320000).
+    pub fn max_static_music_bitrate(&self) -> i64 {
+        self.get("maxStaticMusicBitrate", None)
+            .as_deref()
+            .and_then(parse_int_js)
+            .filter(|&n| n != 0)
+            .unwrap_or(320_000)
+    }
+    /// Set `maxStaticMusicBitrate`.
+    pub fn set_max_static_music_bitrate(&self, bps: i64) {
+        self.set("maxStaticMusicBitrate", Some(&bps.to_string()), None);
+    }
+
+    /// `chromecastBitrate1` (no default).
+    pub fn max_chromecast_bitrate(&self) -> Option<i64> {
+        self.get("chromecastBitrate1", None)
+            .filter(|s| !s.is_empty())
+            .as_deref()
+            .and_then(parse_int_js)
+    }
+    /// Set `chromecastBitrate1`.
+    pub fn set_max_chromecast_bitrate(&self, bps: Option<i64>) {
+        self.set(
+            "chromecastBitrate1",
+            bps.map(|b| b.to_string()).as_deref(),
+            None,
+        );
+    }
+
+    /// `maxVideoWidth` (default 0 = unlimited).
+    pub fn max_video_width(&self) -> i64 {
+        self.get("maxVideoWidth", None)
+            .as_deref()
+            .and_then(parse_int_js)
+            .unwrap_or(0)
+    }
+    /// Set `maxVideoWidth`.
+    pub fn set_max_video_width(&self, v: i64) {
+        self.set("maxVideoWidth", Some(&v.to_string()), None);
+    }
+
+    /// `limitSupportedVideoResolution` (default false).
+    pub fn limit_supported_video_resolution(&self) -> bool {
+        self.get_bool("limitSupportedVideoResolution", false)
+    }
+    /// Set `limitSupportedVideoResolution`.
+    pub fn set_limit_supported_video_resolution(&self, v: bool) {
+        self.set_bool("limitSupportedVideoResolution", v);
+    }
+
+    /// `preferredTranscodeVideoCodec` (default '').
+    pub fn preferred_transcode_video_codec(&self) -> String {
+        self.get("preferredTranscodeVideoCodec", None)
+            .unwrap_or_default()
+    }
+    /// Set `preferredTranscodeVideoCodec`.
+    pub fn set_preferred_transcode_video_codec(&self, v: &str) {
+        self.set("preferredTranscodeVideoCodec", Some(v), None);
+    }
+
+    /// `preferredTranscodeVideoAudioCodec` (default '').
+    pub fn preferred_transcode_video_audio_codec(&self) -> String {
+        self.get("preferredTranscodeVideoAudioCodec", None)
+            .unwrap_or_default()
+    }
+    /// Set `preferredTranscodeVideoAudioCodec`.
+    pub fn set_preferred_transcode_video_audio_codec(&self, v: &str) {
+        self.set("preferredTranscodeVideoAudioCodec", Some(v), None);
+    }
+
+    /// `alwaysBurnInSubtitleWhenTranscoding` (default false).
+    pub fn always_burn_in_subtitle_when_transcoding(&self) -> bool {
+        self.get_bool("alwaysBurnInSubtitleWhenTranscoding", false)
+    }
+    /// Set `alwaysBurnInSubtitleWhenTranscoding`.
+    pub fn set_always_burn_in_subtitle_when_transcoding(&self, v: bool) {
+        self.set_bool("alwaysBurnInSubtitleWhenTranscoding", v);
+    }
+
+    /// `enableDts` (default false).
+    pub fn enable_dts(&self) -> bool {
+        self.get_bool("enableDts", false)
+    }
+    /// Set `enableDts`.
+    pub fn set_enable_dts(&self, v: bool) {
+        self.set_bool("enableDts", v);
+    }
+
+    /// `enableTrueHd` (default false).
+    pub fn enable_true_hd(&self) -> bool {
+        self.get_bool("enableTrueHd", false)
+    }
+    /// Set `enableTrueHd`.
+    pub fn set_enable_true_hd(&self, v: bool) {
+        self.set_bool("enableTrueHd", v);
+    }
+
+    /// `enableHi10p` (default false).
+    pub fn enable_hi10p(&self) -> bool {
+        self.get_bool("enableHi10p", false)
+    }
+    /// Set `enableHi10p`.
+    pub fn set_enable_hi10p(&self, v: bool) {
+        self.set_bool("enableHi10p", v);
+    }
+
+    /// `disableVbrAudio` (default false).
+    pub fn disable_vbr_audio(&self) -> bool {
+        self.get_bool("disableVbrAudio", false)
+    }
+    /// Set `disableVbrAudio`.
+    pub fn set_disable_vbr_audio(&self, v: bool) {
+        self.set_bool("disableVbrAudio", v);
+    }
+
+    /// `alwaysRemuxFlac` (default false).
+    pub fn always_remux_flac(&self) -> bool {
+        self.get_bool("alwaysRemuxFlac", false)
+    }
+    /// Set `alwaysRemuxFlac`.
+    pub fn set_always_remux_flac(&self, v: bool) {
+        self.set_bool("alwaysRemuxFlac", v);
+    }
+
+    /// `alwaysRemuxMp3` (default false).
+    pub fn always_remux_mp3(&self) -> bool {
+        self.get_bool("alwaysRemuxMp3", false)
+    }
+    /// Set `alwaysRemuxMp3`.
+    pub fn set_always_remux_mp3(&self, v: bool) {
+        self.set_bool("alwaysRemuxMp3", v);
+    }
+
+    /// `aspectRatio` (default '').
+    pub fn aspect_ratio(&self) -> String {
+        self.get("aspectRatio", None).unwrap_or_default()
+    }
+    /// Set `aspectRatio`.
+    pub fn set_aspect_ratio(&self, v: &str) {
+        self.set("aspectRatio", Some(v), None);
+    }
+
+    /// `volume` (player volume 0–100, persisted natively including 0, DESK-241).
+    pub fn volume(&self) -> Option<f64> {
+        self.get("volume", None).and_then(|s| s.trim().parse().ok())
+    }
+    /// Set `volume`.
+    pub fn set_volume(&self, v: f64) {
+        self.set("volume", Some(&v.to_string()), None);
+    }
+
+    /// `layout` (web layout override: desktop/tv/mobile/experimental), if set.
+    pub fn layout(&self) -> Option<String> {
+        self.get("layout", None).filter(|s| !s.is_empty())
+    }
+    /// Set `layout`.
+    pub fn set_layout(&self, v: Option<&str>) {
+        self.set("layout", v, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
+    #[test]
+    fn parse_int_matches_js() {
+        assert_eq!(parse_int_js("10000"), Some(10000));
+        assert_eq!(parse_int_js("  12abc"), Some(12));
+        assert_eq!(parse_int_js("12.7"), Some(12));
+        assert_eq!(parse_int_js("-5"), Some(-5));
+        assert_eq!(parse_int_js("abc"), None);
+        assert_eq!(parse_int_js(""), None);
+    }
+
+    #[test]
+    fn app_defaults_match_web() {
+        let a = AppSettings::new(Storage::in_memory());
+        assert!(a.enable_auto_login());
+        assert!(!a.enable_gamepad());
+        assert!(!a.enable_smooth_scroll());
+        assert!(!a.enable_system_external_players());
+        assert!(a.enable_automatic_bitrate_detection(false, "Video"));
+        assert!(a.enable_automatic_bitrate_detection(true, "Audio"));
+        assert_eq!(a.max_streaming_bitrate(false, "Video"), 1_500_000);
+        assert_eq!(a.max_streaming_bitrate(true, "Audio"), 150_000_000);
+        assert_eq!(a.max_static_music_bitrate(), 320_000);
+        assert_eq!(a.max_chromecast_bitrate(), None);
+        assert_eq!(a.max_video_width(), 0);
+        assert!(!a.limit_supported_video_resolution());
+        assert_eq!(a.preferred_transcode_video_codec(), "");
+        assert_eq!(a.preferred_transcode_video_audio_codec(), "");
+        assert!(!a.always_burn_in_subtitle_when_transcoding());
+        assert!(!a.enable_dts() && !a.enable_true_hd() && !a.enable_hi10p());
+        assert!(!a.disable_vbr_audio() && !a.always_remux_flac() && !a.always_remux_mp3());
+        assert_eq!(a.aspect_ratio(), "");
+    }
+
+    #[test]
+    fn keys_and_change_events() {
+        let storage = Storage::in_memory();
+        let a = AppSettings::new(storage.clone());
+        let n = Arc::new(AtomicUsize::new(0));
+        let n2 = n.clone();
+        a.on_change(move |name| {
+            if name == "maxbitrate-Video-false" {
+                n2.fetch_add(1, SeqCst);
+            }
+        });
+        a.set_max_streaming_bitrate(false, "Video", 8_000_000);
+        a.set_max_streaming_bitrate(false, "Video", 8_000_000);
+        assert_eq!(n.load(SeqCst), 1);
+        assert_eq!(a.max_streaming_bitrate(false, "Video"), 8_000_000);
+        assert_eq!(
+            storage.get_string("maxbitrate-Video-false").as_deref(),
+            Some("8000000")
+        );
+        a.set("language", Some("fr"), Some("u1"));
+        assert_eq!(storage.get_string("u1-language").as_deref(), Some("fr"));
+        assert_eq!(a.get("language", None), None);
+    }
+}

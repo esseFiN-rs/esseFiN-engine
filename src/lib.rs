@@ -5,3 +5,5 @@
 
 pub mod jellyfin;
 pub mod runtime;
+pub mod settings;
+pub mod text;
