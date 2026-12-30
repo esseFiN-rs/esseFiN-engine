@@ -320,7 +320,7 @@ pub fn select_card_image(item: &BaseItemDto, opts: &CardImageOptions) -> CardIma
 }
 
 /// Result of [`card_image`]: the web `getCardImageUrl` return value.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Clone, PartialEq, Default)]
 pub struct CardImage {
     pub url: Option<String>,
     /// Blurhash of the chosen image, if the item carries one (X-018).
@@ -329,6 +329,17 @@ pub struct CardImage {
     pub force_name: bool,
     /// The chosen image (also when no URL could be built).
     pub image: Option<ImageRef>,
+}
+
+/// The address is shown without its token.
+impl std::fmt::Debug for CardImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CardImage")
+            .field("url", &self.url.as_deref().map(jellyfin_api::without_secrets))
+            .field("cover_image", &self.cover_image)
+            .field("image", &self.image)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Card image URL: [`select_card_image`] + `fillWidth`/`fillHeight` = ceil(size × scale factor),
@@ -805,6 +816,15 @@ mod tests {
         assert!(c.image.is_none());
         let c = select_card_image(&bare, &CardImageOptions { shape: Some(CardShape::Portrait), ..Default::default() });
         assert_eq!(c.image.unwrap().tag, "sp");
+    }
+
+    #[test]
+    fn debug_shows_no_token() {
+        let item = BaseItemDto { image_tags: tags(&[("Primary", "p")]), ..movie() };
+        let c = card_image(&api(), &item, &CardImageOptions::default());
+        assert!(c.url.as_ref().unwrap().ends_with("ApiKey=tok"));
+        let shown = format!("{c:?}");
+        assert!(shown.contains("/Items/m1/Images/Primary") && !shown.contains("ApiKey=tok"), "{shown}");
     }
 
     #[test]

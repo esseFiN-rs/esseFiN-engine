@@ -102,7 +102,7 @@ impl Default for CardOptions {
 }
 
 /// One rendered card.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Clone, PartialEq, Default)]
 pub struct CardModel {
     pub id: String,
     pub kind: String,
@@ -135,6 +135,18 @@ pub struct CardModel {
     pub missing: String,
     /// Type indicator icon (LIB-192), "" = none.
     pub type_icon: String,
+}
+
+/// What tells it from others. The address of its image is shown without its token.
+impl std::fmt::Debug for CardModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CardModel")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("lines", &self.lines)
+            .field("image_url", &self.image_url.as_deref().map(jellyfin_api::without_secrets))
+            .finish_non_exhaustive()
+    }
 }
 
 /// Resolve auto shapes from the items' aspect ratios (LIB-174).
@@ -437,6 +449,13 @@ mod tests {
     }
     fn now() -> DateTime<Utc> {
         DateTime::parse_from_rfc3339("2026-06-01T00:00:00Z").unwrap().with_timezone(&Utc)
+    }
+
+    #[test]
+    fn debug_shows_no_token() {
+        let c = CardModel { id: "e1".into(), image_url: Some("http://s/Items/e1/Images/Primary?tag=p&ApiKey=tok".into()), ..Default::default() };
+        let shown = format!("{c:?}");
+        assert!(shown.contains("e1") && shown.contains("tag=p") && !shown.contains("ApiKey=tok"), "{shown}");
     }
 
     #[test]

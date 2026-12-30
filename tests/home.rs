@@ -204,6 +204,39 @@ fn watched_marks_change_in_place() {
     });
 }
 
+/// The server may have answered before the mark was set.
+#[test]
+fn a_mark_that_comes_during_a_load_stays() {
+    run(async {
+        let fake = fake_server::start(0).await;
+        let session = signed_in(&fake).await;
+        let home = Home::with(session.clone(), QUIET);
+        let mut watch = home.watch();
+        let item = loaded(&mut watch).await.spotlight.as_ref().unwrap().item.id.clone().unwrap();
+        let recorded = json!({ "MessageType": "TimerCreated", "Data": { "Id": "t1", "ProgramId": item } });
+        let on = |s: &HomeState| {
+            let mut shown = s.rows.iter().flat_map(|r| &r.items).filter(|i| i.id.as_deref() == Some(&item)).peekable();
+            let timers = shown.peek().is_some() && shown.all(|i| i.timer_id.as_deref() == Some("t1"));
+            let top = s.spotlight.as_ref().unwrap().item.user_data.as_ref().and_then(|u| u.played) == Some(true);
+            (is_played(s, &item), top, timers)
+        };
+        fake.rule(Rule { delay: Duration::from_millis(100), ..Default::default() });
+        home.refresh();
+        home.apply(&watched(&item));
+        home.apply(&recorded);
+        assert_eq!(on(&watch.borrow_and_update()), (true, true, true));
+        assert_eq!(on(&loaded(&mut watch).await), (true, true, true), "after a refresh");
+        // On a page that has no rows yet.
+        let new = Home::with(session, QUIET);
+        new.apply(&watched(&item));
+        new.apply(&recorded);
+        assert_eq!(on(&loaded(&mut new.watch()).await), (true, true, true), "after the first load");
+        // A load that begins later knows better.
+        home.refresh();
+        assert_eq!(on(&loaded(&mut watch).await), (false, false, false));
+    });
+}
+
 /// Over the web socket, as it really comes.
 #[test]
 fn what_is_watched_on_another_device_shows_here() {

@@ -49,3 +49,23 @@ fn plays_lavfi_source_and_emits_events() {
     }
     assert!(loaded && ended);
 }
+
+/// Addresses and headers have the sign-in in them, and errors end in the log.
+#[test]
+fn errors_name_what_was_asked_for_and_not_the_address() {
+    let m = setup();
+    let address = "http://h/x?ApiKey=tok123";
+    let map = Node::Map([("name".into(), "loadfile".into()), ("url".into(), address.into()), ("flags".into(), "no such flag".into())].into());
+    let list = Node::Array(vec!["loadfile".into(), address.into(), "no such flag".into()]);
+    for (e, about) in [
+        (m.command(&["loadfile", address, "no such flag"]).unwrap_err(), "loadfile"),
+        (m.command_node(&map).unwrap_err(), "loadfile"),
+        (m.command_node(&list).unwrap_err(), "loadfile"),
+        (m.set_option("no-such-option", address).unwrap_err(), "no-such-option"),
+        (m.set_property("no-such-property", address).unwrap_err(), "no-such-property"),
+        (m.set_property_string("no-such-property", address).unwrap_err(), "no-such-property"),
+    ] {
+        let all = format!("{e} {e:?}");
+        assert!(all.contains(about) && !all.contains("tok123"), "{all}");
+    }
+}

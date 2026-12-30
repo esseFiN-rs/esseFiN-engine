@@ -44,6 +44,8 @@ struct Tasks {
     load: Option<AbortHandle>,
     /// A load that is to come.
     later: Option<AbortHandle>,
+    /// Messages about marks that came during the load: its answers may be older.
+    meanwhile: Vec<Value>,
     listen: Option<AbortHandle>,
 }
 
@@ -121,36 +123,31 @@ impl Home {
 
     /// A message of the server. Marks change at once; the rows are read again a while later.
     pub fn apply(&self, message: &Value) {
-        let (data, user) = (&message["Data"], self.0.session.user_id());
-        let timer = match message["MessageType"].as_str().unwrap_or_default() {
+        match message["MessageType"].as_str().unwrap_or_default() {
             "UserDataChanged" => {
-                self.0.state.send_if_modified(|s| {
-                    let rows = sections::apply_user_data(Arc::make_mut(&mut s.rows).as_mut_slice(), &user, data);
-                    let (whose, changes) = events::parse_user_data(data);
-                    let ours = whose.as_deref() == Some(user.as_str());
-                    let top = s.spotlight.as_mut().filter(|_| ours).map(Arc::make_mut);
-                    // Every change is applied, not only the first that fits.
-                    top.is_some_and(|top| changes.iter().filter(|c| events::apply_user_data(&mut top.item, c)).count() > 0) || rows
-                });
+                self.mark(message);
                 if sections::user_data_affects(&self.0.state.borrow().rows) {
                     self.load_in(self.0.timing.settle, 0);
                 }
-                return;
             }
+            "TimerCreated" | "TimerCancelled" | "SeriesTimerCancelled" => self.mark(message),
             "LibraryChanged" => {
-                let rows = self.0.state.borrow().rows.clone();
+                let (data, rows) = (&message["Data"], self.0.state.borrow().rows.clone());
                 let first = rows.is_empty() && events::library_change_affects(&events::parse_library_changed(data), None);
                 if first || rows.iter().any(|r| sections::library_change_affects(r, data)) {
                     self.load_in(self.0.timing.settle, 0);
                 }
-                return;
             }
-            "TimerCreated" => TimerEvent::Created,
-            "TimerCancelled" => TimerEvent::Cancelled,
-            "SeriesTimerCancelled" => TimerEvent::SeriesCancelled,
-            _ => return,
-        };
-        self.0.state.send_if_modified(|s| sections::apply_timer_event(Arc::make_mut(&mut s.rows).as_mut_slice(), timer, data));
+            _ => {}
+        }
+    }
+
+    fn mark(&self, message: &Value) {
+        let mut tasks = self.0.tasks.lock();
+        self.0.state.send_if_modified(|s| mark(s, &self.0.session.user_id(), message));
+        if self.0.state.borrow().loading {
+            tasks.meanwhile.push(message.clone());
+        }
     }
 
     /// In place of whatever is planned.
@@ -180,6 +177,7 @@ impl Home {
         let kinds = sections::sections_from_settings(&s.settings.home_sections(false));
         let mut tasks = self.0.tasks.lock();
         tasks.turn += 1;
+        tasks.meanwhile.clear();
         self.0.state.send_modify(|s| s.loading = true);
         let first = self.0.state.borrow().rows.is_empty();
         let load = Load { home: Arc::downgrade(&self.0), turn: tasks.turn, session: s.clone(), late: self.0.timing.late, settings, kinds, first, tries };
@@ -188,6 +186,26 @@ impl Home {
         let old = [tasks.load.replace(load.abort_handle()), tasks.later.take()];
         old.into_iter().flatten().for_each(|t| t.abort());
     }
+}
+
+/// Changes the marks on the page. False: it stays as it is.
+fn mark(s: &mut HomeState, user: &str, message: &Value) -> bool {
+    let data = &message["Data"];
+    let timer = match message["MessageType"].as_str().unwrap_or_default() {
+        "UserDataChanged" => {
+            let rows = sections::apply_user_data(Arc::make_mut(&mut s.rows).as_mut_slice(), user, data);
+            let (whose, changes) = events::parse_user_data(data);
+            let ours = whose.as_deref() == Some(user);
+            let top = s.spotlight.as_mut().filter(|_| ours).map(Arc::make_mut);
+            // Every change is applied, not only the first that fits.
+            return top.is_some_and(|top| changes.iter().filter(|c| events::apply_user_data(&mut top.item, c)).count() > 0) || rows;
+        }
+        "TimerCreated" => TimerEvent::Created,
+        "TimerCancelled" => TimerEvent::Cancelled,
+        "SeriesTimerCancelled" => TimerEvent::SeriesCancelled,
+        _ => return false,
+    };
+    sections::apply_timer_event(Arc::make_mut(&mut s.rows).as_mut_slice(), timer, data)
 }
 
 async fn listen(home: Weak<Inner>, mut news: broadcast::Receiver<News>) {
@@ -234,7 +252,12 @@ impl Load {
         let tasks = home.tasks.lock();
         let current = tasks.turn == self.turn;
         if current {
-            home.state.send_modify(f);
+            home.state.send_modify(|s| {
+                f(s);
+                for message in &tasks.meanwhile {
+                    mark(s, &self.settings.user_id, message);
+                }
+            });
         }
         drop(tasks);
         current

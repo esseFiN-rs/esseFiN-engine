@@ -352,7 +352,7 @@ impl Default for AudioSpatialFormat {
 }
 
 /// The authenticate user by name request body.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AuthenticateUserByName {
     /// Gets or sets the username.
     #[serde(rename = "Username", default, skip_serializing_if = "Option::is_none")]
@@ -362,7 +362,7 @@ pub struct AuthenticateUserByName {
     pub pw: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AuthenticationInfo {
     /// Gets or sets the identifier.
     #[serde(rename = "Id", default, skip_serializing_if = "Option::is_none")]
@@ -415,7 +415,7 @@ pub struct AuthenticationInfoQueryResult {
 }
 
 /// A class representing an authentication result.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AuthenticationResult {
     /// Class UserDto.
     #[serde(rename = "User", default, skip_serializing_if = "Option::is_none")]
@@ -2253,7 +2253,7 @@ impl Default for DeinterlaceMethod {
 }
 
 /// A DTO representing device information.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeviceInfoDto {
     /// Gets or sets the name.
     #[serde(rename = "Name", default, skip_serializing_if = "Option::is_none")]
@@ -8995,7 +8995,7 @@ pub struct QueueRequestDto {
 }
 
 /// The quick connect request body.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct QuickConnectDto {
     /// Gets or sets the quick connect secret.
     #[serde(rename = "Secret", default, skip_serializing_if = "Option::is_none")]
@@ -9003,7 +9003,7 @@ pub struct QuickConnectDto {
 }
 
 /// Stores the state of an quick connect request.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct QuickConnectResult {
     /// Gets or sets a value indicating whether this request is authorized.
     #[serde(rename = "Authenticated", default, skip_serializing_if = "Option::is_none")]

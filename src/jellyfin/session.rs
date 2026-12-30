@@ -49,11 +49,11 @@ pub fn saved_servers(storage: &Storage) -> Credentials {
 }
 
 fn change_servers<T>(storage: &Storage, change: impl FnOnce(&mut Credentials) -> T) -> T {
-    let mut c = saved_servers(storage);
-    let result = change(&mut c);
-    c.servers.iter_mut().for_each(|s| s.access_token = None);
-    storage.set_typed(connection::CREDENTIALS_KEY, &c);
-    result
+    storage.change_typed(connection::CREDENTIALS_KEY, |c: &mut Credentials| {
+        let result = change(c);
+        c.servers.iter_mut().for_each(|s| s.access_token = None);
+        result
+    })
 }
 
 /// Merges a server into the saved ones and returns the merged record, without a token.
@@ -200,6 +200,21 @@ mod tests {
         save_server(&s, server("y", None));
         remove_server(&s, "x");
         assert_eq!(saved_servers(&s).servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["y"]);
+    }
+
+    /// A search on the network may answer while somebody signs in.
+    #[test]
+    fn two_changes_at_once_are_both_kept() {
+        let s = Storage::in_memory();
+        std::thread::scope(|threads| {
+            change_servers(&s, |c| {
+                threads.spawn(|| save_server(&s, server("y", None)));
+                std::thread::sleep(Duration::from_millis(50));
+                c.add_or_update(server("x", None));
+            });
+        });
+        let left = saved_servers(&s);
+        assert!(left.get("x").is_some() && left.get("y").is_some(), "{left:?}");
     }
 
     #[test]
