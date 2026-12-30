@@ -567,6 +567,37 @@ mod tests {
     }
 
     #[test]
+    fn every_text_is_known() {
+        use LibraryKind as L;
+        let s = settings();
+        let known = |key: &str, of: &str| assert!(crate::text::is_known(key), "{key} of {of}");
+        let look_at = |p: &Place, of: &str| {
+            for menu in [p.sort(), p.filters(&Choices::default()), p.looks()] {
+                menu.groups.iter().filter_map(|g| g.title).for_each(|t| known(t, of));
+                menu.choices().for_each(|c| if let Title::Key(key) = c.text { known(key, of) });
+            }
+            let (title, text) = p.nothing(true);
+            [title, text, p.nothing(false).1].iter().for_each(|key| known(key, of));
+            if let Title::Key(key) = p.title() {
+                known(key, of);
+            }
+        };
+        let kinds = [L::Movies, L::Tv, L::Music, L::Books, L::HomeVideos, L::MusicVideos, L::BoxSets, L::Playlists, L::Mixed, L::LiveTv];
+        for kind in kinds {
+            for tab in 0..20 {
+                let Some(p) = Place::tab(kind, Some("lib"), None, tab, &s) else { break };
+                let Place::Tab(t) = &p else { unreachable!() };
+                known(views::tab_label(kind, t.def.view), "a tab");
+                look_at(&p, &format!("{kind:?} {tab}"));
+            }
+        }
+        for of in ["Movie", "Series", "Episode", "Audio", "Person", "Programs", "Recordings", "nextup", "favoritemovies", "Studio", "BoxSet", "Video"] {
+            look_at(&Place::list(ListQuery { item_type: Some(of.into()), ..Default::default() }, &s), of);
+        }
+        ["HeaderDeleteItem", "HeaderDeleteItems", "ConfirmDeleteItem", "ConfirmDeleteItems", "ErrorDeletingItem", "ErrorDefault"].iter().for_each(|k| known(k, "an event"));
+    }
+
+    #[test]
     fn letters_need_an_order_by_name() {
         let s = settings();
         let mut p = movies(&s, 0);
