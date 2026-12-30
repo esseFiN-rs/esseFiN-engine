@@ -50,7 +50,7 @@ struct Now {
     quick: bool,
     /// Counts how often the server list was opened: only the last search fills it.
     search: u64,
-    /// Servers of the local network that are not saved.
+    /// Servers of the local network. They may have been saved since.
     found: Vec<ServerInfo>,
 }
 
@@ -336,8 +336,16 @@ impl SignIn {
         session::saved_servers(&self.0.storage).sorted()
     }
 
+    /// The saved servers, and those that were found and are not saved.
+    fn lists(&self, now: &Now) -> (Vec<ServerInfo>, Vec<ServerInfo>) {
+        let saved = self.saved();
+        let found = now.found.iter().filter(|f| saved.iter().all(|s| s.id != f.id)).cloned().collect();
+        (saved, found)
+    }
+
     fn servers(&self, now: &Now, busy: bool, problem: Option<Problem>) -> SignInState {
-        SignInState::Servers { saved: self.saved(), found: now.found.clone(), busy, problem }
+        let (saved, found) = self.lists(now);
+        SignInState::Servers { saved, found, busy, problem }
     }
 
     /// A new turn on the server list.
@@ -366,7 +374,7 @@ impl SignIn {
         now.found = new;
         self.0.state.send_if_modified(|s| {
             let SignInState::Servers { saved, found, .. } = s else { return false };
-            (*saved, *found) = (self.saved(), now.found.clone());
+            (*saved, *found) = self.lists(&now);
             true
         });
     }
@@ -635,6 +643,24 @@ mod tests {
         assert_eq!(lists(&s), (vec!["http://10.0.0.5:8096".into()], vec!["http://10.0.0.6:8096".into()], true));
         assert_eq!(s.saved()[0].user_id.as_deref(), Some("u"));
         assert!(session::saved_servers(&s.0.storage).get("attic").is_none(), "only found, not chosen");
+    }
+
+    #[test]
+    fn a_found_server_that_is_saved_is_in_the_list_once() {
+        let s = quiet();
+        s.show_servers();
+        let attic = || answer("attic", "10.0.0.6:0");
+        s.found(1, vec![attic()]);
+        // Chosen, and back from its sign-in page.
+        session::save_server(&s.0.storage, attic());
+        let address = || vec!["http://10.0.0.6:8096".to_owned()];
+        s.show_servers();
+        assert_eq!(lists(&s), (address(), vec![], false));
+        s.to_servers(&mut s.0.now.lock(), true);
+        assert_eq!(lists(&s), (address(), vec![], true));
+        // Forgotten it is one of those that are there.
+        s.forget_server("attic");
+        assert_eq!(lists(&s), (vec![], address(), false));
     }
 
     /// What is known of a server is written down with the lock held, by a search or a sign-in.
