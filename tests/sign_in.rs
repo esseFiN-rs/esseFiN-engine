@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use essefin_engine::jellyfin::connection::{ConnectionMode, ErrorKind, ServerInfo};
+use essefin_engine::jellyfin::search::recent;
 use essefin_engine::jellyfin::session::{Session, save_server, saved_servers};
 use essefin_engine::jellyfin::sign_in::{Options, Problem, QuickConnect, SignIn, SignInState as State};
 use essefin_engine::jellyfin::tokens::{MemoryTokens, TokenStore};
@@ -451,7 +452,9 @@ fn signing_out_keeps_the_server() {
         s.password("demo", "", true);
         let session = until_signed_in(&mut watch).await;
         until_token(&home, Some(TOKEN)).await;
+        recent::add(&session, "aurora");
         s.sign_out();
+        assert!(recent::list(&session).is_empty(), "nor what was searched for");
         // At once: nothing of the user is shown any longer.
         assert!(matches!(&*watch.borrow_and_update(), State::Login { server, .. } if server.name == "Fake Jellyfin"));
         until_login(&mut watch).await;

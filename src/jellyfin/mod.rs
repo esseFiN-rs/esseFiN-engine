@@ -15,6 +15,7 @@ pub mod mediainfo;
 pub mod pictures;
 pub mod route;
 pub mod rows;
+pub mod search;
 pub mod session;
 pub mod sign_in;
 pub mod spoilers;
