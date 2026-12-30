@@ -125,9 +125,12 @@ impl Outcome {
 
 /// True when nothing is left that could not be written.
 pub fn save(d: &Rc<Desk>) -> bool {
-    let clean = act(d, |p| write(d, p));
-    d.learn_keys();
-    clean
+    act(d, |p| {
+        let clean = write(d, p);
+        // (Before the page says that it applies.)
+        d.learn_keys();
+        clean
+    })
 }
 
 fn write(d: &Desk, p: &mut Page) -> bool {
@@ -252,6 +255,7 @@ fn take_script(d: &Rc<Desk>, from: &Path) {
         };
         (file, applied)
     });
+    d.learn_keys();
     act(d, |p| {
         p.last = Some(match &done {
             Ok((file, a)) => {
@@ -262,7 +266,6 @@ fn take_script(d: &Rc<Desk>, from: &Path) {
         });
         p.look_for_scripts();
     });
-    d.learn_keys();
 }
 
 /// The profile as the page has it.
