@@ -2,12 +2,12 @@
 //! directory. Secrets are never written here; see `secrets`.
 
 use std::path::PathBuf;
-use std::sync::{PoisonError, RwLock};
 
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::dictionary::Dictionary;
+use crate::given::Given;
 use crate::library::{LyricsTiming, Track};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -688,22 +688,13 @@ pub struct Dirs {
     pub cache: PathBuf,
 }
 
-static GIVEN: RwLock<Option<Dirs>> = RwLock::new(None);
+pub(crate) static GIVEN: Given<Dirs> = Given::new();
 
 /// Name the folders to keep files in, instead of the system's usual ones. The
 /// phone app does this once, before it asks anything else of the engine; the
 /// desktop program never does.
 pub fn set_dirs(dirs: Dirs) {
-    *GIVEN.write().unwrap_or_else(PoisonError::into_inner) = Some(dirs);
-}
-
-fn given_dirs() -> Option<Dirs> {
-    // A test that gives folders must not move those of the tests beside it.
-    #[cfg(test)]
-    if !tests::giving() {
-        return None;
-    }
-    GIVEN.read().unwrap_or_else(PoisonError::into_inner).clone()
+    GIVEN.set(dirs);
 }
 
 /// The folder that was given, or else ours inside the system's one, made if it
@@ -718,7 +709,7 @@ fn folder(given: Option<PathBuf>, system: Option<PathBuf>, kind: &str) -> Result
 }
 
 pub fn config_dir() -> Result<PathBuf> {
-    folder(given_dirs().map(|dirs| dirs.config), dirs::config_dir(), "config")
+    folder(GIVEN.get().map(|dirs| dirs.config), dirs::config_dir(), "config")
 }
 
 /// Where sympHH keeps what it fetched for good, such as dictionaries: unlike
@@ -726,11 +717,11 @@ pub fn config_dir() -> Result<PathBuf> {
 /// the folder for this computer only: on Windows the other one follows the
 /// user from machine to machine, which hundreds of megabytes should not.
 pub fn data_dir() -> Result<PathBuf> {
-    folder(given_dirs().map(|dirs| dirs.data), dirs::data_local_dir(), "data")
+    folder(GIVEN.get().map(|dirs| dirs.data), dirs::data_local_dir(), "data")
 }
 
 pub fn cache_dir() -> Result<PathBuf> {
-    folder(given_dirs().map(|dirs| dirs.cache), dirs::cache_dir(), "cache")
+    folder(GIVEN.get().map(|dirs| dirs.cache), dirs::cache_dir(), "cache")
 }
 
 fn sources_file() -> Result<PathBuf> {
@@ -758,47 +749,12 @@ pub fn save_sources(sources: &[SourceConfig]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
-    use std::sync::{Mutex, MutexGuard};
-
-    thread_local! {
-        /// Whether this thread's test is the one giving folders.
-        static GIVING: Cell<bool> = const { Cell::new(false) };
-    }
-
-    pub(super) fn giving() -> bool {
-        GIVING.get()
-    }
-
-    /// Lets one test at a time give folders, seen by its own thread alone, so
-    /// that the tests running beside it keep the folders they had. What was
-    /// given before is put back when this is dropped.
-    struct GivenFolders {
-        before: Option<Dirs>,
-        _alone: MutexGuard<'static, ()>,
-    }
-
-    impl GivenFolders {
-        fn hold() -> Self {
-            static ALONE: Mutex<()> = Mutex::new(());
-            let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
-            GIVING.set(true);
-            Self { before: GIVEN.read().unwrap_or_else(PoisonError::into_inner).clone(), _alone: alone }
-        }
-    }
-
-    impl Drop for GivenFolders {
-        fn drop(&mut self) {
-            *GIVEN.write().unwrap_or_else(PoisonError::into_inner) = self.before.take();
-            GIVING.set(false);
-        }
-    }
 
     #[test]
     fn folders_given_are_the_folders_used() {
         let root = std::env::temp_dir().join(format!("symphh-given-folders-{}", std::process::id()));
         let given = Dirs { config: root.join("config"), data: root.join("data"), cache: root.join("cache") };
-        let held = GivenFolders::hold();
+        let held = GIVEN.hold();
         set_dirs(given.clone());
         for (used, wanted) in [(config_dir(), &given.config), (data_dir(), &given.data), (cache_dir(), &given.cache)] {
             let used = used.unwrap();

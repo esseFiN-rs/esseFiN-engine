@@ -7,6 +7,7 @@ pub mod audio_info;
 pub mod channels;
 pub mod config;
 pub mod dictionary;
+mod given;
 pub mod history;
 pub mod home;
 pub mod library;

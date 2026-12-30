@@ -13,29 +13,25 @@ pub mod subsonic;
 pub mod translate;
 
 use std::path::{Path, PathBuf};
-use std::sync::{PoisonError, RwLock};
 
 use anyhow::{Context as _, Result, bail};
 
 use crate::config::{SourceConfig, SourceKind};
+use crate::given::Given;
 use crate::library::{Locator, SourceArtist, Track};
 
-static DEVICE: RwLock<Option<String>> = RwLock::new(None);
+static DEVICE: Given<String> = Given::new();
 
 /// Say what kind of device this is, for the servers that ask, instead of
 /// "Desktop". The phone app does this once, before it asks anything else of
 /// the engine; the desktop program never does.
 pub fn set_device(name: &str) {
-    *DEVICE.write().unwrap_or_else(PoisonError::into_inner) = Some(name.to_string());
+    DEVICE.set(name.to_string());
 }
 
 /// The name that was given, or else "Desktop".
 fn device() -> String {
-    let given = DEVICE.read().unwrap_or_else(PoisonError::into_inner).clone();
-    // A test that names a device must not rename that of the tests beside it.
-    #[cfg(test)]
-    let given = given.filter(|_| tests::naming());
-    given.unwrap_or_else(|| "Desktop".to_string())
+    DEVICE.get().unwrap_or_else(|| "Desktop".to_string())
 }
 
 /// The kinds of server the Add server form offers.
@@ -856,41 +852,6 @@ impl StandIn {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
-    use std::sync::{Mutex, MutexGuard};
-
-    thread_local! {
-        /// Whether this thread's test is the one naming the device.
-        static NAMING: Cell<bool> = const { Cell::new(false) };
-    }
-
-    pub(super) fn naming() -> bool {
-        NAMING.get()
-    }
-
-    /// Lets one test at a time name the device, seen by its own thread alone,
-    /// so that the tests running beside it keep the name they had. What was
-    /// given before is put back when this is dropped.
-    pub(super) struct GivenDevice {
-        before: Option<String>,
-        _alone: MutexGuard<'static, ()>,
-    }
-
-    impl GivenDevice {
-        pub(super) fn hold() -> Self {
-            static ALONE: Mutex<()> = Mutex::new(());
-            let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
-            NAMING.set(true);
-            Self { before: DEVICE.read().unwrap_or_else(PoisonError::into_inner).clone(), _alone: alone }
-        }
-    }
-
-    impl Drop for GivenDevice {
-        fn drop(&mut self) {
-            *DEVICE.write().unwrap_or_else(PoisonError::into_inner) = self.before.take();
-            NAMING.set(false);
-        }
-    }
 
     #[test]
     fn a_folder_has_no_biographies() {

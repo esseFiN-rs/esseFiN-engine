@@ -460,7 +460,7 @@ mod tests {
     #[test]
     fn the_server_is_told_what_kind_of_device_this_is() {
         let server = StandIn::start(StandIn::json(r#"{"User":{"Id":"u1"},"AccessToken":"t1"}"#));
-        let held = crate::sources::tests::GivenDevice::hold();
+        let held = crate::sources::DEVICE.hold();
         sign_in(&server.base, "src-1", "me", "pw").unwrap();
         crate::sources::set_device("Phone");
         sign_in(&server.base, "src-1", "me", "pw").unwrap();
