@@ -48,8 +48,8 @@ pub fn display_name(item: &BaseItemDto, include_index: bool, include_parent: boo
     if k == K::Episode && item.parent_index_number == Some(0) {
         return special(&name);
     }
-    if matches!(k, K::Episode | K::Program | K::Recording) && include_index {
-        if let (Some(ep), Some(season)) = (item.index_number, item.parent_index_number) {
+    if matches!(k, K::Episode | K::Program | K::Recording) && include_index
+        && let (Some(ep), Some(season)) = (item.index_number, item.parent_index_number) {
             let range = item.index_number_end.map(|e| format!("-{e}")).unwrap_or_default();
             let num = if include_parent { format!("S{season}:E{ep}{range}") } else { format!("{ep}{range}") };
             name = if name.is_empty() {
@@ -60,7 +60,6 @@ pub fn display_name(item: &BaseItemDto, include_index: bool, include_parent: boo
                 format!("{num}. {name}")
             };
         }
-    }
     name
 }
 

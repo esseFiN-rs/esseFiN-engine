@@ -129,7 +129,8 @@ impl Home {
                     let (whose, changes) = events::parse_user_data(data);
                     let ours = whose.as_deref() == Some(user.as_str());
                     let top = s.spotlight.as_mut().filter(|_| ours).map(Arc::make_mut);
-                    top.is_some_and(|top| changes.iter().fold(false, |any, c| events::apply_user_data(&mut top.item, c) || any)) || rows
+                    // Every change is applied, not only the first that fits.
+                    top.is_some_and(|top| changes.iter().filter(|c| events::apply_user_data(&mut top.item, c)).count() > 0) || rows
                 });
                 if sections::user_data_affects(&self.0.state.borrow().rows) {
                     self.load_in(self.0.timing.settle, 0);
@@ -221,7 +222,7 @@ struct Load {
 /// What a load waits for.
 enum Step {
     Late,
-    Spotlight(Option<Spotlight>, bool),
+    Spotlight(Option<Arc<Spotlight>>, bool),
     Libraries(jellyfin_api::Result<Vec<BaseItemDto>>),
     Part(usize, jellyfin_api::Result<Vec<Row>>),
 }
@@ -269,7 +270,7 @@ impl Load {
                         s.spotlight_pending = false;
                         // What is shown is as good as what could not be asked for.
                         if !(failed && s.spotlight.is_some()) {
-                            s.spotlight = found.map(Arc::new);
+                            s.spotlight = found;
                         }
                     })
                 }
@@ -332,7 +333,7 @@ impl Load {
 
     async fn spotlight(&self) -> Step {
         let (found, failed) = sections::load_spotlight(&self.session.client, &self.settings.user_id, &self.kinds, &self.settings).await;
-        Step::Spotlight(found.map(|(item, from)| Spotlight { item, from }), failed)
+        Step::Spotlight(found.map(|(item, from)| Arc::new(Spotlight { item, from })), failed)
     }
 
     async fn libraries(&self) -> Step {

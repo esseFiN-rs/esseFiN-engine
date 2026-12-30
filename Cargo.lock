@@ -2266,7 +2266,6 @@ name = "mpv"
 version = "0.1.0"
 dependencies = [
  "libloading",
- "log",
  "serde_json",
  "thiserror 2.0.27",
 ]

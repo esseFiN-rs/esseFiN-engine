@@ -149,7 +149,7 @@ impl Credentials {
     /// Servers sorted by last access, most recent first (AUTH-032).
     pub fn sorted(&self) -> Vec<ServerInfo> {
         let mut v = self.servers.clone();
-        v.sort_by(|a, b| b.date_last_accessed.cmp(&a.date_last_accessed));
+        v.sort_by_key(|s| std::cmp::Reverse(s.date_last_accessed));
         v
     }
 

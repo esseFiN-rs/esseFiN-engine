@@ -45,6 +45,7 @@ pub enum Where {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Want {
     /// Leave it as it is for a moment.
     Same,

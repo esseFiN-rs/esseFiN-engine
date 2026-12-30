@@ -56,7 +56,7 @@ fn movie(n: u32, name: &str, year: i32, played_pct: f64) -> Value {
         "Overview": format!("{name} is a sample movie served by the fake Jellyfin server. It exists to exercise the native client's layouts, cards, details pages and playback."),
         "Genres": ["Drama", "Science Fiction"], "Taglines": ["A sample tagline."],
         "PrimaryImageAspectRatio": 0.6666666666666666, "ImageTags": image_tags(), "BackdropImageTags": ["b1"],
-        "UserData": { "Played": played_pct >= 100.0, "PlayedPercentage": played_pct, "IsFavorite": n % 4 == 0,
+        "UserData": { "Played": played_pct >= 100.0, "PlayedPercentage": played_pct, "IsFavorite": n.is_multiple_of(4),
                       "PlaybackPositionTicks": (played_pct / 100.0 * 6_600_000_000.0) as i64 },
         "CanDelete": true, "CanDownload": true, "HasSubtitles": true, "LocalTrailerCount": 0,
         "People": [

@@ -47,6 +47,7 @@ impl<K: Clone + PartialEq, V: Clone> Saves<K, V> {
     }
 
     /// The next save, unless one is running.
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<Job<K, V>> {
         if self.running.is_some() || self.waiting.is_empty() {
             return None;

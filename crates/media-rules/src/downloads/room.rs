@@ -120,6 +120,7 @@ struct Search<'a> {
     limit: u64,
     now: Vec<(usize, usize)>,
     /// (bytes, files, choice)
+    #[allow(clippy::type_complexity)]
     best: Option<(u64, usize, Vec<(usize, usize)>)>,
 }
 
@@ -568,9 +569,9 @@ mod tests {
             let folders = 2 + r.roll(3) as usize;
             let of: Vec<usize> = (0..folders).map(|i| if i == 0 { 0 } else { r.roll(4) as usize }).collect();
             let mut b = books(&[r.roll(10), r.roll(50), r.roll(50), r.roll(50)], &of);
-            for f in 1..folders {
+            for folder in &mut b.folders[1..folders] {
                 if r.roll(4) == 0 {
-                    b.folders[f].at_most = Some(r.roll(40) * MIB);
+                    folder.at_most = Some(r.roll(40) * MIB);
                 }
             }
             let units: Vec<Unit> = (0..1 + r.roll(6))

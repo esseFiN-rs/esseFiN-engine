@@ -205,7 +205,7 @@ impl SignIn {
 
     /// Without `remember` the token goes with the program.
     pub fn password(&self, user: &str, password: &str, remember: bool) {
-        let Some((turn, server)) = self.from_login(true, false) else { return };
+        let Some((turn, server)) = self.at_login(true, false) else { return };
         self.0.app.set_enable_auto_login(remember);
         let (user, password) = (user.to_owned(), password.to_owned());
         self.go(|s| async move {
@@ -225,7 +225,7 @@ impl SignIn {
     /// Shows a code, to be approved on a device that is signed in. Whether the sign-in is
     /// remembered is as set last (`AppSettings::enable_auto_login`).
     pub fn quick_connect(&self) {
-        let Some((turn, server)) = self.from_login(true, true) else { return };
+        let Some((turn, server)) = self.at_login(true, true) else { return };
         self.go(|s| async move {
             let remember = s.0.app.enable_auto_login();
             match s.approved(turn, &server).await {
@@ -238,7 +238,7 @@ impl SignIn {
 
     pub fn cancel_quick_connect(&self) {
         if self.0.now.lock().quick {
-            self.from_login(false, false);
+            self.at_login(false, false);
         }
     }
 
@@ -294,7 +294,7 @@ impl SignIn {
     }
 
     /// A new turn on the sign-in page. None: something else is shown.
-    fn from_login(&self, busy: bool, quick: bool) -> Option<(u64, ServerInfo)> {
+    fn at_login(&self, busy: bool, quick: bool) -> Option<(u64, ServerInfo)> {
         let SignInState::Login { server, users, disclaimer, quick_connect, .. } = self.shown() else { return None };
         let quick_connect = if quick_connect == QuickConnect::Off { QuickConnect::Off } else { QuickConnect::Offered };
         let page = SignInState::Login { server: server.clone(), users, disclaimer, quick_connect, busy, problem: None };

@@ -169,11 +169,10 @@ pub fn year_text(item: &BaseItemDto, locale: &str, tr_args: &dyn Fn(&str, &[&str
         if item.status.as_deref() == Some("Continuing") {
             return Some(tr_args("SeriesYearToPresent", &[&format::format_year(y, locale)]));
         }
-        if let Some(end) = item.end_date.as_deref().and_then(|s| s.get(0..4)).and_then(|s| s.parse::<i32>().ok()) {
-            if end != y {
+        if let Some(end) = item.end_date.as_deref().and_then(|s| s.get(0..4)).and_then(|s| s.parse::<i32>().ok())
+            && end != y {
                 return Some(format!("{} - {}", format::format_year(y, locale), format::format_year(end, locale)));
             }
-        }
     }
     Some(format::format_year(y, locale))
 }
@@ -211,33 +210,29 @@ fn text_lines(item: &BaseItemDto, o: &CardOptions, force_name: bool, locale: &st
             .unwrap_or_default();
         lines.push(artists);
     }
-    if o.show_item_counts {
-        if let Some(t) = item_counts_text(item, tr_args) {
+    if o.show_item_counts
+        && let Some(t) = item_counts_text(item, tr_args) {
             lines.push(t);
         }
-    }
-    if o.show_song_count && k == K::MusicAlbum {
-        if let Some(n) = item.child_count.or(item.song_count) {
+    if o.show_song_count && k == K::MusicAlbum
+        && let Some(n) = item.child_count.or(item.song_count) {
             lines.push(tr_args(if n == 1 { "ValueOneSong" } else { "ValueSongCount" }, &[&n.to_string()]));
         }
-    }
     if o.show_premiere_date {
         // `{ weekday: 'long', month: 'long', day: 'numeric' }`, e.g. "Monday, December 14".
         let d = item.premiere_date.as_deref().and_then(|s| format::parse_iso8601(s, false, format::local_offset_now()));
         lines.push(d.map(|d| long_day(d.with_timezone(&format::local_offset_now()).date_naive())).unwrap_or_default());
     }
-    if o.show_year {
-        if let Some(y) = year_text(item, locale, tr_args) {
+    if o.show_year
+        && let Some(y) = year_text(item, locale, tr_args) {
             lines.push(y);
         }
-    }
-    if o.show_runtime {
-        if let Some(t) = item.run_time_ticks.filter(|t| *t > 0) {
+    if o.show_runtime
+        && let Some(t) = item.run_time_ticks.filter(|t| *t > 0) {
             lines.push(format::display_duration(t));
         }
-    }
-    if o.show_air_time {
-        if let Some(s) = item.start_date.as_deref() {
+    if o.show_air_time
+        && let Some(s) = item.start_date.as_deref() {
             let start = format::display_time_iso(s, locale);
             let mut t = if o.show_air_date_time {
                 // `{ weekday: 'short', month: 'short', day: 'numeric' }`, e.g. "Mon, Dec 14".
@@ -248,28 +243,24 @@ fn text_lines(item: &BaseItemDto, o: &CardOptions, force_name: bool, locale: &st
             } else {
                 start
             };
-            if o.show_air_end_time {
-                if let Some(e) = item.end_date.as_deref() {
+            if o.show_air_end_time
+                && let Some(e) = item.end_date.as_deref() {
                     t = format!("{t} - {}", format::display_time_iso(e, locale));
                 }
-            }
             lines.push(t);
         }
-    }
-    if o.show_channel_name {
-        if let Some(c) = item.channel_name.clone() {
+    if o.show_channel_name
+        && let Some(c) = item.channel_name.clone() {
             lines.push(c);
         }
-    }
-    if k == K::TvChannel {
-        if let Some(p) = item.current_program.as_ref() {
+    if k == K::TvChannel
+        && let Some(p) = item.current_program.as_ref() {
             let mut t = p.name.clone().unwrap_or_default();
             if let Some(s) = p.start_date.as_deref() {
                 t = format!("{t} {}", format::display_time_iso(s, locale));
             }
             lines.push(t);
         }
-    }
     // Series timers (`library::query::series_timer_item`): "Anytime" / "All channels".
     if o.show_series_timer_time {
         lines.push(match item.start_date.as_deref() {
@@ -324,6 +315,7 @@ pub fn item_counts_text(item: &BaseItemDto, tr_args: &dyn Fn(&str, &[&str]) -> S
 }
 
 /// Build the card for one item.
+#[allow(clippy::too_many_arguments)]
 pub fn build(
     api: &Client,
     item: &BaseItemDto,

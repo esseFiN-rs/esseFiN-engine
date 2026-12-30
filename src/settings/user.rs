@@ -280,15 +280,14 @@ impl UserSettings {
     /// `get(name, enableOnServer)` (PREF-003).
     pub fn get(&self, name: &str, enable_on_server: bool) -> Option<String> {
         let inner = self.inner.lock();
-        if enable_on_server {
-            if let Some(prefs) = &inner.display_prefs {
+        if enable_on_server
+            && let Some(prefs) = &inner.display_prefs {
                 return prefs
                     .custom_prefs
                     .as_ref()
                     .and_then(|c| c.get(name))
                     .cloned();
             }
-        }
         let user = inner.user_id.clone();
         drop(inner);
         self.app.get(name, user.as_deref())
@@ -303,8 +302,8 @@ impl UserSettings {
         {
             let mut guard = self.inner.lock();
             let inner = &mut *guard;
-            if enable_on_server {
-                if let Some(prefs) = inner.display_prefs.as_mut() {
+            if enable_on_server
+                && let Some(prefs) = inner.display_prefs.as_mut() {
                     let custom = prefs.custom_prefs.get_or_insert_with(HashMap::new);
                     match value {
                         Some(v) => {
@@ -317,7 +316,6 @@ impl UserSettings {
                     inner.save_pending = true;
                     request_save = true;
                 }
-            }
         }
         if request_save {
             let cbs: Vec<SaveCb> = self.save_cbs.lock().clone();

@@ -757,7 +757,7 @@ pub mod format {
         let (int, frac) = fixed.split_once('.').unwrap_or((&fixed, ""));
         let frac = frac.trim_end_matches('0');
         let mut out = String::new();
-        if value < 0.0 && fixed.trim_matches(['0', '.']) != "" {
+        if value < 0.0 && !fixed.trim_matches(['0', '.']).is_empty() {
             out.push('-');
         }
         out.push_str(&group_integer(int, &data));

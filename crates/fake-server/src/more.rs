@@ -116,8 +116,7 @@ impl State {
     pub(crate) fn extra(&self, id: &str) -> Option<Value> {
         let id = plain(id);
         let extra = self.area::<Extra>();
-        let found = lock(&extra.items).iter().chain(lock(&extra.views).iter()).find(|i| i["Id"] == id.as_str()).cloned();
-        found
+        lock(&extra.items).iter().chain(lock(&extra.views).iter()).find(|i| i["Id"] == id.as_str()).cloned()
     }
 
     /// The libraries after "Movies" and "Shows".

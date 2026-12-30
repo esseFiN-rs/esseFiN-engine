@@ -735,11 +735,10 @@ pub fn spotlight_info(item: &BaseItemDto, from: From, c: &mediainfo::Ctx) -> Spo
         _ => (name, String::new()),
     };
     let mut meta: Vec<(&'static str, String)> = Vec::new();
-    if episode {
-        if let (Some(s), Some(e)) = (item.parent_index_number, item.index_number) {
+    if episode
+        && let (Some(s), Some(e)) = (item.parent_index_number, item.index_number) {
             meta.push(("text", format!("S{s}:E{e}")));
         }
-    }
     let o = Options {
         original_air_date: false,
         program_indicator: false,

@@ -193,6 +193,8 @@ impl<T: Into<Node>> From<Vec<T>> for Node {
 pub(crate) struct NodeHolder {
     root: Box<mpv_node>,
     strings: Vec<CString>,
+    /// Boxed: mpv holds their addresses, and the outer list grows.
+    #[allow(clippy::vec_box)]
     lists: Vec<Box<mpv_node_list>>,
     values: Vec<Vec<mpv_node>>,
     keys: Vec<Vec<*mut c_char>>,

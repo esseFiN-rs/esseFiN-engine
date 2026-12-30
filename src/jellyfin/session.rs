@@ -91,7 +91,7 @@ pub async fn complete_sign_in(client: &Client) -> jellyfin_api::Result<SignedIn>
     let user = client.get_current_user().await?;
     let user_id = user.id.clone().unwrap_or_default();
     client.set_user_id(Some(user_id.clone()));
-    let params = GetDisplayPreferencesParams { user_id: Some(user_id), ..Default::default() };
+    let params = GetDisplayPreferencesParams { user_id: Some(user_id) };
     let display_prefs = client.get_display_preferences(DISPLAY_PREFERENCES_ID, CLIENT_ID, &params).await.unwrap_or_else(|e| {
         log::warn!("display preferences unavailable: {e}");
         DisplayPreferencesDto { custom_prefs: Some(Default::default()), ..Default::default() }

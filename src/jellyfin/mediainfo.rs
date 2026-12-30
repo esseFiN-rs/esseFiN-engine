@@ -128,31 +128,28 @@ pub fn primary(item: &BaseItemDto, o: Options, c: &Ctx) -> Vec<Chip> {
         }
     }
     // X-104 item count.
-    if matches!(k, K::PhotoAlbum | K::BoxSet) {
-        if let Some(n) = item.child_count.filter(|n| *n > 0) {
+    if matches!(k, K::PhotoAlbum | K::BoxSet)
+        && let Some(n) = item.child_count.filter(|n| *n > 0) {
             out.push(Chip::Text((c.tr_args)(if n == 1 { "OneItem" } else { "ItemCount" }, &[&n.to_string()])));
         }
-    }
     // X-105 original air date (episodes keep the wall date).
-    if o.original_air_date && matches!(k, K::Episode | K::Photo) {
-        if let Some(d) = date(&item.premiere_date, k != K::Episode) {
+    if o.original_air_date && matches!(k, K::Episode | K::Photo)
+        && let Some(d) = date(&item.premiere_date, k != K::Episode) {
             out.push(Chip::Text(local_date_str(d, c.locale)));
         }
-    }
     // X-107 start date/time.
     // (Timer/SeriesTimer are not BaseItemKind values; their DTOs never reach this line.)
-    if item.start_date.is_some() && !matches!(k, K::Program) {
-        if let Some(d) = date(&item.start_date, true) {
+    if item.start_date.is_some() && !matches!(k, K::Program)
+        && let Some(d) = date(&item.start_date, true) {
             let mut s = local_date_str(d, c.locale);
             if k != K::Recording {
                 s = format!("{s} {}", local_time_str(d, c.locale));
             }
             out.push(Chip::Text(s));
         }
-    }
     // X-108 series years.
-    if o.year && k == K::Series {
-        if let Some(y) = item.production_year {
+    if o.year && k == K::Series
+        && let Some(y) = item.production_year {
             if item.status.as_deref() == Some("Continuing") {
                 out.push(Chip::Text((c.tr_args)("SeriesYearToPresent", &[&format::format_year(y, c.locale)])));
             } else {
@@ -164,7 +161,6 @@ pub fn primary(item: &BaseItemDto, o: Options, c: &Ctx) -> Vec<Chip> {
                 out.push(Chip::Text(s));
             }
         }
-    }
     // X-109 / X-110 programs.
     if k == K::Program {
         if o.program_indicator {
@@ -207,54 +203,47 @@ pub fn primary(item: &BaseItemDto, o: Options, c: &Ctx) -> Vec<Chip> {
         }
     }
     // X-112 runtime.
-    if o.runtime && !folder_runtime && !matches!(k, K::Series | K::Program | K::Book) {
-        if let Some(t) = item.run_time_ticks.filter(|t| *t > 0) {
+    if o.runtime && !folder_runtime && !matches!(k, K::Series | K::Program | K::Book)
+        && let Some(t) = item.run_time_ticks.filter(|t| *t > 0) {
             out.push(Chip::Text(if k == K::Audio {
                 format::display_running_time(t, c.locale)
             } else {
                 format::display_duration(t)
             }));
         }
-    }
     // X-113.
-    if o.official_rating && !matches!(k, K::Season | K::Episode) {
-        if let Some(r) = item.official_rating.clone().filter(|r| !r.is_empty()) {
+    if o.official_rating && !matches!(k, K::Season | K::Episode)
+        && let Some(r) = item.official_rating.clone().filter(|r| !r.is_empty()) {
             out.push(Chip::OfficialRating(r));
         }
-    }
     if item.video3_d_format.is_some() {
         out.push(Chip::Text("3D".into()));
     }
-    if mt == Some(MediaType::Photo) {
-        if let (Some(w), Some(h)) = (item.width, item.height) {
+    if mt == Some(MediaType::Photo)
+        && let (Some(w), Some(h)) = (item.width, item.height) {
             out.push(Chip::Text(format!("{w}x{h}")));
         }
-    }
-    if o.container && k == K::Audio {
-        if let Some(cn) = item.container.clone().filter(|c| !c.is_empty()) {
+    if o.container && k == K::Audio
+        && let Some(cn) = item.container.clone().filter(|c| !c.is_empty()) {
             out.push(Chip::Text(cn));
         }
-    }
     // X-114.
-    if o.star_rating {
-        if let Some(r) = item.community_rating.filter(|r| *r != 0.0) {
+    if o.star_rating
+        && let Some(r) = item.community_rating.filter(|r| *r != 0.0) {
             out.push(Chip::Star(format::to_fixed(r as f64, 1)));
         }
-    }
     if o.subtitles && item.has_subtitles.unwrap_or(false) {
         out.push(Chip::ClosedCaptions);
     }
-    if o.critic_rating {
-        if let Some(r) = item.critic_rating.filter(|r| *r != 0.0) {
+    if o.critic_rating
+        && let Some(r) = item.critic_rating.filter(|r| *r != 0.0) {
             let v = r.round() as i32;
             out.push(Chip::Critic { value: v, fresh: v >= 60 });
         }
-    }
-    if o.ends_at {
-        if let Some(e) = ends_at(item, c.now, 1.0) {
+    if o.ends_at
+        && let Some(e) = ends_at(item, c.now, 1.0) {
             out.push(Chip::EndsAt((c.tr_args)("EndsAtValue", &[&local_time_str(e, c.locale)])));
         }
-    }
     if let Some(m) = items::missing_indicator(item, c.now) {
         out.push(Chip::Missing(m.to_string()));
     }
@@ -330,12 +319,11 @@ pub fn media_info_stats(item: &BaseItemDto, c: &Ctx) -> Vec<String> {
             out.push(codec.to_uppercase());
         }
     }
-    if items::enable_date_added_display(item) {
-        if let Some(d) = date(&item.date_created, true) {
+    if items::enable_date_added_display(item)
+        && let Some(d) = date(&item.date_created, true) {
             let when = format!("{} {}", local_date_str(d, c.locale), local_time_str(d, c.locale));
             out.push((c.tr_args)("AddedOnValue", &[&when]));
         }
-    }
     out
 }
 

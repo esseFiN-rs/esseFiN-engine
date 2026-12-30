@@ -1346,11 +1346,10 @@ impl Run<'_> {
     fn last_one(&self, from: Option<&Path>, to: &Path) -> io::Result<bool> {
         let last = self.job.files.len().wrapping_sub(1);
         let Some(f) = self.job.files.last().filter(|f| self.job.made && self.job.phase != Phase::Clean && !f.absent && !f.shared && f.bytes > 0 && !f.from.ends_with(".part")) else { return Ok(false) };
-        if let Some(from) = from {
-            if self.files.stat(&absolute(from, &f.from))?.is_some() {
+        if let Some(from) = from
+            && self.files.stat(&absolute(from, &f.from))?.is_some() {
                 return Ok(false);
             }
-        }
         self.copied(last, to)
     }
 
@@ -1862,7 +1861,7 @@ mod tests {
             Ok(true)
         }
         fn busy(&self, _: &str) -> bool {
-            self.busy.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
+            self.busy.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
         }
         fn root(&self, folder: &str) -> Option<PathBuf> {
             Some(self.path(folder)).filter(|p| p.is_dir())

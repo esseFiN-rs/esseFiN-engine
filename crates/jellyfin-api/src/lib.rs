@@ -341,11 +341,10 @@ impl Client {
     /// (mpv streams, image loading, downloads).
     pub fn url_with_token(&self, path: &str, query: &[(&str, String)]) -> String {
         let mut q: Vec<(&str, String)> = query.to_vec();
-        if let Some(t) = self.token() {
-            if !q.iter().any(|(k, _)| k.eq_ignore_ascii_case("api_key") || k.eq_ignore_ascii_case("ApiKey")) {
+        if let Some(t) = self.token()
+            && !q.iter().any(|(k, _)| k.eq_ignore_ascii_case("api_key") || k.eq_ignore_ascii_case("ApiKey")) {
                 q.push(("ApiKey", t));
             }
-        }
         self.url(path, &q)
     }
 

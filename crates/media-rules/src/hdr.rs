@@ -152,6 +152,7 @@ mod tests {
         let mine = Owned { path: "a".into() };
         let o = Some(&mine);
         let sdr_video = Want { content_hdr: false, ..WANT };
+        #[allow(clippy::type_complexity)]
         let rows: Vec<(&str, Want, &Display, Option<&Owned>, Option<&str>, Step)> = vec![
             ("an HDR video on an HDR display that is off", WANT, &hdr_off, None, None, Step::TurnOn),
             ("a display without HDR", WANT, &sdr, None, None, Step::None),

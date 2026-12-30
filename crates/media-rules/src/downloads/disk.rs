@@ -258,12 +258,12 @@ mod system {
             let mut s: libc::statvfs = std::mem::zeroed();
             (libc::statvfs(c.as_ptr(), &mut s) == 0).then_some(s)
         };
-        let block = s.map_or(4096, |s| if s.f_frsize > 0 { s.f_frsize as u64 } else { s.f_bsize as u64 });
+        let block = s.map_or(4096, |s| if s.f_frsize > 0 { s.f_frsize } else { s.f_bsize });
         let (fat, remote) = kind(&c);
         Some(Drive {
             id: format!("dev-{dev}"),
-            free: s.map(|s| s.f_bavail as u64 * block),
-            total: s.map(|s| s.f_blocks as u64 * block),
+            free: s.map(|s| s.f_bavail * block),
+            total: s.map(|s| s.f_blocks * block),
             cluster: block.max(1),
             max_file: fat.then_some(FAT_LARGEST),
             remote,
