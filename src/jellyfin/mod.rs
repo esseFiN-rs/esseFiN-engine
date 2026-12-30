@@ -6,6 +6,7 @@ pub mod details;
 pub mod events;
 pub mod home;
 pub mod images;
+pub mod item_menu;
 pub mod items;
 pub mod library;
 pub mod live;

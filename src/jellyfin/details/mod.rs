@@ -3,8 +3,10 @@
 //! a change of the language needs no request.
 
 pub mod header;
+pub mod lines;
 pub mod overview;
 pub mod pictures;
 pub mod play;
 pub mod rules;
+pub mod sections;
 pub mod tracks;
