@@ -8,8 +8,8 @@
 use std::fmt;
 use std::sync::Arc;
 
-use super::Shared;
 use super::storage::Storage;
+use super::{Shared, ThemeChoice};
 
 /// JS `parseInt(value, 10)`: optional leading whitespace and sign, then leading digits.
 pub fn parse_int_js(value: &str) -> Option<i64> {
@@ -110,6 +110,16 @@ impl AppSettings {
 
     fn set_bool(&self, name: &str, v: bool) {
         self.set(name, Some(if v { "true" } else { "false" }), None);
+    }
+
+    /// `essefin-theme`: `system` (default), `light`, `dark` or `black`.
+    pub fn theme(&self) -> ThemeChoice {
+        self.get("essefin-theme", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or_default()
+    }
+    /// Set `essefin-theme`.
+    pub fn set_theme(&self, v: ThemeChoice) {
+        let v = serde_json::to_value(v).ok();
+        self.set("essefin-theme", v.as_ref().and_then(|v| v.as_str()), None);
     }
 
     /// `enableAutoLogin` (default true).
@@ -359,6 +369,20 @@ impl AppSettings {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
+    #[test]
+    fn theme_is_the_systems_unless_chosen() {
+        let s = AppSettings::new(Storage::in_memory());
+        assert_eq!(s.theme(), ThemeChoice::System);
+        for t in [ThemeChoice::Light, ThemeChoice::Dark, ThemeChoice::Black, ThemeChoice::System] {
+            s.set_theme(t);
+            assert_eq!(s.theme(), t);
+        }
+        s.set("essefin-theme", Some("black"), None);
+        assert_eq!(s.theme(), ThemeChoice::Black);
+        s.set("essefin-theme", Some("purple"), None);
+        assert_eq!(s.theme(), ThemeChoice::System);
+    }
 
     #[test]
     fn parse_int_matches_js() {

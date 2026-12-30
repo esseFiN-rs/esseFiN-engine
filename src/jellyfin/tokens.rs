@@ -16,7 +16,7 @@ pub trait TokenStore: Send + Sync {
 }
 
 /// The system's keychain, or a file for the owner only where there is none (`symphh_engine::secrets`).
-/// The program names its part of the keychain first, with `symphh_engine::secrets::set_service`.
+/// The program says first what it is ([`set_up`](crate::program::set_up)), or this is sympHH's.
 pub struct Keychain;
 
 /// The keychain holds the sign-ins of other kinds of server too.

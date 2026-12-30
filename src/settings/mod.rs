@@ -8,6 +8,9 @@ pub mod app;
 pub mod storage;
 pub mod user;
 
+/// How the colours are made, as in sympHH.
+pub use symphh_engine::config::{ColorStyle, ThemeChoice};
+
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};

@@ -4,6 +4,7 @@
 //! be watched, and events for what happens once. None of them knows which toolkit draws it.
 
 pub mod jellyfin;
+pub mod program;
 pub mod runtime;
 pub mod settings;
 pub mod text;
