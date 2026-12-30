@@ -393,6 +393,32 @@ fn quick_connect_cancelled_at_the_last_moment_stays_signed_out() {
     });
 }
 
+/// The click came before the window showed who is signed in.
+#[test]
+fn quick_connect_cancelled_just_after_it_signed_in_signs_out_again() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        s.quick_connect(true);
+        let code = code(&mut watch).await;
+        fake.approve_quick_connect(&code);
+        let session = until_signed_in(&mut watch).await;
+        s.cancel_quick_connect();
+        assert!(matches!(&*watch.borrow_and_update(), State::Login { server, .. } if server.name == "Fake Jellyfin"), "{}", say(&watch.borrow()));
+        until_login(&mut watch).await;
+        until_token(&home, None).await;
+        assert_eq!((saved_servers(&home.storage).servers[0].user_id.as_deref(), session.client.token()), (None, None));
+        let given_back = || fake.seen().iter().any(|r| r.path == "/Sessions/Logout" && r.auth.as_deref().unwrap_or_default().contains(TOKEN));
+        soon("the token to be given back", given_back).await;
+
+        // Whoever came in with a password did not come by Quick Connect.
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+        s.cancel_quick_connect();
+        assert!(matches!(&*watch.borrow_and_update(), State::SignedIn(_)));
+    });
+}
+
 #[test]
 fn quick_connect_that_ran_out_says_so() {
     run(async {

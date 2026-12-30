@@ -41,11 +41,12 @@ struct Inner {
 
 type TokenJob = Box<dyn FnOnce(&dyn TokenStore) + Send>;
 
-/// Held while the state changes, so that a turn cannot end between the look and the change.
+/// Held while the state changes, and from the look that a change depends on: a turn cannot end, nor
+/// anybody be signed in, in between.
 #[derive(Default)]
 struct Now {
     turn: u64,
-    /// Whether this turn is a Quick Connect request.
+    /// Whether this turn is a Quick Connect request, or the sign-in that came of it.
     quick: bool,
     /// Counts how often the server list was opened: only the last search fills it.
     search: u64,
@@ -205,7 +206,7 @@ impl SignIn {
 
     /// Without `remember` the token goes with the program.
     pub fn password(&self, user: &str, password: &str, remember: bool) {
-        let Some((turn, server)) = self.at_login(true, false) else { return };
+        let Some((turn, server)) = self.at_login(&mut self.0.now.lock(), true) else { return };
         self.0.app.set_enable_auto_login(remember);
         let (user, password) = (user.to_owned(), password.to_owned());
         self.go(|s| async move {
@@ -225,7 +226,13 @@ impl SignIn {
     /// Shows a code, to be approved on a device that is signed in. `remember` as for a
     /// [password](Self::password).
     pub fn quick_connect(&self, remember: bool) {
-        let Some((turn, server)) = self.at_login(true, true) else { return };
+        let begun = {
+            let mut now = self.0.now.lock();
+            let begun = self.at_login(&mut now, true);
+            now.quick |= begun.is_some();
+            begun
+        };
+        let Some((turn, server)) = begun else { return };
         self.0.app.set_enable_auto_login(remember);
         self.go(|s| async move {
             match s.approved(turn, &server).await {
@@ -236,26 +243,33 @@ impl SignIn {
         });
     }
 
+    /// Also when the approval came first: whoever it signed in is signed out again.
     pub fn cancel_quick_connect(&self) {
-        if self.0.now.lock().quick {
-            self.at_login(false, false);
+        let mut now = self.0.now.lock();
+        if now.quick && self.at_login(&mut now, false).is_none() {
+            self.leave(&mut now);
         }
     }
 
     /// The server stays in the list.
     pub fn sign_out(&self) {
+        self.leave(&mut self.0.now.lock());
+    }
+
+    fn leave(&self, now: &mut Now) {
         let SignInState::SignedIn(session) = self.shown() else { return };
         session::forget_user(&self.0.storage, &session.server.id);
         self.forget_token(&session.server.id);
         let server = ServerInfo { user_id: None, ..session.server.clone() };
-        let turn = self.take_over(SignInState::Login {
+        let page = SignInState::Login {
             server: server.clone(),
             users: Vec::new(),
             disclaimer: None,
             quick_connect: QuickConnect::Off,
             busy: true,
             problem: None,
-        });
+        };
+        let turn = self.next_turn(now, page);
         self.give_back(&session.client);
         self.go(|s| async move { s.login(turn, server).await });
     }
@@ -272,13 +286,12 @@ impl SignIn {
 
     /// Ends the turn before this one and shows where the new one begins.
     fn take_over(&self, state: SignInState) -> u64 {
-        self.next_turn(state, false)
+        self.next_turn(&mut self.0.now.lock(), state)
     }
 
-    fn next_turn(&self, state: SignInState, quick: bool) -> u64 {
-        let mut now = self.0.now.lock();
+    fn next_turn(&self, now: &mut Now, state: SignInState) -> u64 {
         now.turn += 1;
-        now.quick = quick;
+        now.quick = false;
         self.0.state.send_replace(state);
         now.turn
     }
@@ -294,11 +307,11 @@ impl SignIn {
     }
 
     /// A new turn on the sign-in page. None: something else is shown.
-    fn at_login(&self, busy: bool, quick: bool) -> Option<(u64, ServerInfo)> {
+    fn at_login(&self, now: &mut Now, busy: bool) -> Option<(u64, ServerInfo)> {
         let SignInState::Login { server, users, disclaimer, quick_connect, .. } = self.shown() else { return None };
         let quick_connect = if quick_connect == QuickConnect::Off { QuickConnect::Off } else { QuickConnect::Offered };
         let page = SignInState::Login { server: server.clone(), users, disclaimer, quick_connect, busy, problem: None };
-        Some((self.next_turn(page, quick), server))
+        Some((self.next_turn(now, page), server))
     }
 
     fn login_says(&self, turn: u64, what: Problem) {
@@ -554,6 +567,47 @@ mod tests {
 
     fn answer(id: &str, from: &str) -> ServerInfo {
         from_the_network(discovery::DiscoveredServer { id: id.into(), name: id.into(), address: "http://172.17.0.2:8096".into(), endpoint_address: Some(from.into()) })
+    }
+
+    /// Somebody at "den", whose server answers nothing.
+    fn signed_in(s: &SignIn) -> SignInState {
+        let server = ServerInfo { id: "den".into(), manual_address: Some("http://127.0.0.1:9".into()), ..Default::default() };
+        let client = s.client(&server).unwrap();
+        let settings = UserSettings::from_dto(s.0.app.clone(), "u", "den", Default::default());
+        let live = Live::new(client.clone());
+        SignInState::SignedIn(Arc::new(Session { server, client, user: UserDto::default(), public_info: None, settings, live }))
+    }
+
+    fn login_page() -> SignInState {
+        SignInState::Login { server: ServerInfo::default(), users: Vec::new(), disclaimer: None, quick_connect: QuickConnect::Off, busy: false, problem: None }
+    }
+
+    /// Runs `command` as if it came while the state is being changed: it has begun, and `change`
+    /// comes first.
+    fn meanwhile(s: &SignIn, command: impl FnOnce(&SignIn) + Send + 'static, change: impl FnOnce()) {
+        let now = s.0.now.lock();
+        let (waiting, s) = (std::sync::Barrier::new(2), s.clone());
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                waiting.wait();
+                command(&s);
+            });
+            waiting.wait();
+            std::thread::sleep(Duration::from_millis(50));
+            change();
+            drop(now);
+        });
+    }
+
+    /// Or the page would say that nobody is, with the token still kept.
+    #[test]
+    fn a_command_on_the_sign_in_page_is_too_late_when_somebody_is_signed_in() {
+        for command in [|s: &SignIn| s.password("demo", "", true), |s: &SignIn| s.quick_connect(true), |s: &SignIn| s.cancel_quick_connect()] {
+            let s = quiet();
+            s.take_over(login_page());
+            meanwhile(&s, command, || drop(s.0.state.send_replace(signed_in(&s))));
+            assert!(matches!(s.shown(), SignInState::SignedIn(_)));
+        }
     }
 
     fn lists(s: &SignIn) -> (Vec<String>, Vec<String>, bool) {
