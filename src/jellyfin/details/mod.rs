@@ -9,4 +9,9 @@ pub mod pictures;
 pub mod play;
 pub mod rules;
 pub mod sections;
+pub mod service;
+pub mod state;
 pub mod tracks;
+
+pub use service::{Details, DetailsEvent, Timing};
+pub use state::{DetailsState, SeasonChoice, SeasonPicker};
