@@ -1,0 +1,23 @@
+[package]
+name = "media-rules"
+description = "Rules without a window: keys, small files on disk, which track an item starts with"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+jellyfin-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+# Discord's card: texts are cut between whole characters, addresses are looked at closely.
+unicode-segmentation = "1"
+url.workspace = true
+
+# Free space, drive names and "rename only if free" of the download folders.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

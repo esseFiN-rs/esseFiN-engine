@@ -1,0 +1,12 @@
+[package]
+name = "mpv"
+description = "Safe, dynamically-loaded bindings to libmpv (client API 2.x) including the OpenGL render API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libloading.workspace = true
+thiserror.workspace = true
+log.workspace = true
+serde_json.workspace = true
