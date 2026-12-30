@@ -570,6 +570,11 @@ impl Reports {
         match error {
             rodio::CpalErrorKind::DeviceChanged => self.moved.store(true, Ordering::Relaxed),
             rodio::CpalErrorKind::DeviceNotAvailable => self.lost.store(true, Ordering::Relaxed),
+            // `StreamInvalidated` is among the rest for now. cpal says of it
+            // that the output must be opened again, and reports as it some
+            // failures of Android's sound, a restart of iOS's, and some mere
+            // changes of where iOS sends it. Whether it should count as lost
+            // is to be decided with the phone app.
             _ => {}
         }
     }
@@ -756,7 +761,9 @@ struct Mark {
 
 /// Keep the output open for the life of the app, opening it again when asked.
 /// The new one is opened before the old one is closed: where that fails, the
-/// old one is still there, with the decks on it.
+/// old one is still there, with the decks on it. With nothing lost, a device
+/// that takes one output at a time (ALSA without mixing) is still held by the
+/// old one, and the new one may be opened on another device.
 fn keep_output<S>(
     mut open: impl FnMut(Reports) -> Result<Opened<S>, DeviceSinkError>,
     stream: S,
@@ -802,6 +809,14 @@ fn keep_output<S>(
     }
 }
 
+/// Plays songs on an output device, one after another or one into the next.
+///
+/// `play` and `seek` may wait for the output to read on, and where it has
+/// stopped they never return. That is so when the output is lost, which
+/// `output_lost` tells, and on iOS during an interruption such as a call,
+/// which is not reported here: the app has to know of it by itself. Do not
+/// call them then. A call that hangs cannot be helped from outside, as a
+/// `Player` is not `Sync`: no other thread can open the output again for it.
 pub struct Player {
     decks: [Deck; 2],
     /// The deck carrying the current track.
@@ -886,7 +901,12 @@ impl Player {
 
     /// Open the system's default output afresh and carry on there: the same
     /// song and place, paused if it was, with whatever is lined up. Waits until
-    /// it is open. On an error the player is as it was, and this can be called again.
+    /// it is open.
+    ///
+    /// On an error the player is as it was, but for one case: an old output
+    /// that does not give its sounds back within a second is closed by then,
+    /// and the new one is dropped, so the player is silent and its output
+    /// lost. Either way this can be called again, and nothing loaded is gone.
     pub fn reopen_output(&self) -> Result<()> {
         let (answer, answered) = channel();
         self.reopen.send(answer).map_err(|_| anyhow!("The audio thread has stopped"))?;
@@ -2195,13 +2215,13 @@ mod tests {
         }
     }
 
+    /// `StreamInvalidated` is left out: see `Reports::take`.
     #[test]
     fn only_a_device_that_is_gone_is_a_lost_output() {
-        use rodio::CpalErrorKind::{DeviceChanged, DeviceNotAvailable, StreamInvalidated, Xrun};
+        use rodio::CpalErrorKind::{DeviceChanged, DeviceNotAvailable, Xrun};
         for (error, moved, lost) in [
             (DeviceChanged, true, false),
             (DeviceNotAvailable, false, true),
-            (StreamInvalidated, false, false),
             (Xrun, false, false),
         ] {
             let system = System::default();
@@ -2281,6 +2301,36 @@ mod tests {
         player.resume();
         system.hear(48_000);
         assert_at(&player, 4., 0.05);
+    }
+
+    /// As on a phone whose headphones are pulled out: the output is dead by
+    /// the time the app pauses, so nothing reads the decks between the two.
+    #[test]
+    fn a_song_paused_after_its_output_died_is_paused_in_another() {
+        let system = System::default();
+        let player = system.player();
+        player.play(audio(48_000, 2, noise(2, 48_000 * 8)), 0., 0.);
+        // Not a whole number of rodio's 5 ms, so that it is stopped inside one.
+        system.hear(48_100);
+        let at = player.position();
+        system.report(0, rodio::CpalErrorKind::DeviceNotAvailable);
+        player.pause();
+        player.reopen_output().unwrap();
+        // rodio looks whether it is paused once in 5 ms of what it plays, and
+        // has not looked since. So what was left of those 5 ms, 240 frames,
+        // may still be heard, and nothing after it.
+        let heard = system.hear(48_000);
+        let sounding = heard.iter().rposition(|sample| *sample != 0.).map_or(0, |last| last / 2 + 1);
+        assert!(sounding <= 240, "{sounding} frames were heard");
+        let paused_at = player.position();
+        assert!(paused_at.saturating_sub(at) <= Duration::from_millis(5), "{at:?}, then {paused_at:?}");
+        assert!(system.hear(48_000).iter().all(|sample| *sample == 0.));
+        assert_eq!(player.position(), paused_at);
+        assert_eq!(player.loaded(), 1);
+        // And it goes on from there.
+        player.resume();
+        system.hear(48_000);
+        assert_at(&player, 2., 0.05);
     }
 
     #[test]
