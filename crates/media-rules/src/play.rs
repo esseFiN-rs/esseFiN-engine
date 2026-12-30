@@ -42,7 +42,7 @@ pub fn target_in_season(episodes: &[BaseItemDto]) -> Option<PlayTarget> {
 }
 
 /// "2h 5m", "45m"; under a minute "1m" (as the app writes durations everywhere).
-fn duration(ticks: i64) -> String {
+pub fn duration(ticks: i64) -> String {
     let minutes = ((ticks + TICKS_PER_MINUTE / 2) / TICKS_PER_MINUTE).max(1);
     if minutes >= 60 { format!("{}h {}m", minutes / 60, minutes % 60) } else { format!("{minutes}m") }
 }

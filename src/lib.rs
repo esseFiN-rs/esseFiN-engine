@@ -5,6 +5,8 @@
 
 /// Jellyfin's own interface: what it sends, and the client that asks for it.
 pub use jellyfin_api as api;
+/// The rules of playback, texts and problems, free of any server.
+pub use media_rules as rules;
 
 pub mod jellyfin;
 pub mod program;
