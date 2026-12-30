@@ -295,7 +295,19 @@ impl Mpv {
     where
         F: Fn(&CStr) -> *const c_void + 'static,
     {
-        RenderContext::new(self.clone(), Box::new(get_proc_address), renderer)
+        RenderContext::new(self.clone(), Box::new(get_proc_address), renderer, WindowSystem::Unknown)
+    }
+
+    /// The same, with the connection to the window system: hardware decoding that hands its
+    /// pictures over on the graphics card (VA-API) needs it.
+    ///
+    /// # Safety
+    /// The pointer in `system` is one of the system it names, and lives as long as the result.
+    pub unsafe fn create_render_context_on<F>(&self, get_proc_address: F, system: WindowSystem) -> Result<RenderContext>
+    where
+        F: Fn(&CStr) -> *const c_void + 'static,
+    {
+        RenderContext::new(self.clone(), Box::new(get_proc_address), None, system)
     }
 }
 
@@ -379,6 +391,17 @@ unsafe fn convert_event(ev: &ffi::mpv_event) -> Option<Event> {
 type ProcAddr = Box<dyn Fn(&CStr) -> *const c_void>;
 type UpdateCb = Box<dyn Fn() + Send + Sync>;
 
+/// Where the OpenGL context comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowSystem {
+    #[default]
+    Unknown,
+    /// `wl_display*`
+    Wayland(*mut c_void),
+    /// `Display*` of Xlib
+    X11(*mut c_void),
+}
+
 /// OpenGL render context. Not `Send`: keep it on the GL thread.
 pub struct RenderContext {
     ctx: *mut ffi::mpv_render_context,
@@ -398,7 +421,7 @@ unsafe extern "C" fn update_trampoline(ctx: *mut c_void) {
 }
 
 impl RenderContext {
-    fn new(mpv: Mpv, proc_addr: ProcAddr, renderer: Option<&str>) -> Result<Self> {
+    fn new(mpv: Mpv, proc_addr: ProcAddr, renderer: Option<&str>, system: WindowSystem) -> Result<Self> {
         let api = mpv.api();
         let mut proc_box: Box<ProcAddr> = Box::new(proc_addr);
         let mut init = ffi::mpv_opengl_init_params {
@@ -421,6 +444,11 @@ impl RenderContext {
         ];
         if let Some(r) = &renderer_c {
             params.push(ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_RENDERER, data: r.as_ptr() as *mut c_void });
+        }
+        match system {
+            WindowSystem::Wayland(data) => params.push(ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_WL_DISPLAY, data }),
+            WindowSystem::X11(data) => params.push(ffi::mpv_render_param { type_: ffi::MPV_RENDER_PARAM_X11_DISPLAY, data }),
+            WindowSystem::Unknown => {}
         }
         params.push(ffi::mpv_render_param { type_: 0, data: ptr::null_mut() });
         let mut ctx = ptr::null_mut();
