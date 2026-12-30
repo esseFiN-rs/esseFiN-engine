@@ -207,6 +207,11 @@ impl DetailsState {
         true
     }
 
+    /// A playlist or a collection: what is in it can be changed from the menu of its items.
+    pub(super) fn is_list(&self) -> bool {
+        self.opened.as_ref().is_some_and(|i| matches!(i.r#type, Some(K::Playlist | K::BoxSet)))
+    }
+
     /// A season, a series or an episode: marks move what comes next.
     pub(super) fn has_episodes(&self) -> bool {
         matches!(self.opened.as_ref().and_then(|i| i.r#type.clone()), Some(K::Series | K::Season | K::Episode))

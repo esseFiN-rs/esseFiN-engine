@@ -342,6 +342,10 @@ impl Details {
             });
         }
         self.0.state.send_if_modified(|s| s.take_out(&change.items_removed));
+        let of_another_version = |v: &MediaSourceInfo| change.items_removed.iter().any(|id| same_id(v.id.as_deref(), Some(id)));
+        if own.media_sources.iter().flatten().any(of_another_version) {
+            return self.load();
+        }
         let updated: Vec<String> = data["ItemsUpdated"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(Into::into)).collect();
         if is_own(&updated) || events::library_change_affects(&change, own.id.as_deref()) {
             self.load_in(self.0.timing.settle);
@@ -440,7 +444,8 @@ async fn listen(page: Weak<Inner>, mut news: broadcast::Receiver<News>) {
             // Messages were missed.
             Ok(News::Back) | Err(broadcast::error::RecvError::Lagged(_)) => page.load_in(Duration::ZERO),
             Ok(News::Marked) => {
-                if page.0.state.borrow().has_episodes() {
+                let follows = |s: &DetailsState| s.has_episodes() || s.is_list();
+                if follows(&page.0.state.borrow()) {
                     page.read_parts(Reach::Lists, Duration::ZERO);
                 }
             }

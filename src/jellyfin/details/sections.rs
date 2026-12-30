@@ -270,10 +270,10 @@ impl Ask {
         matches!(self, Ask::Children | Ask::Playlist | Ask::ByName(..))
     }
 
-    /// Its answer is another one after something was marked: which episode is next, how many are
-    /// left.
+    /// Its answer is another one after something was marked or taken out of a list: which episode
+    /// is next, how many are left, what is in the playlist.
     pub fn follows_marks(&self) -> bool {
-        matches!(self, Ask::NextUp | Ask::Children | Ask::Seasons | Ask::MoreFromSeason)
+        matches!(self, Ask::NextUp | Ask::Children | Ask::Playlist | Ask::Seasons | Ask::MoreFromSeason)
     }
 
     fn at(&self) -> usize {
