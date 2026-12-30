@@ -433,3 +433,25 @@ fn small_pictures_of_the_bar() {
         s.until("the next chapter", |_| (s.at() - 30.0).abs() < 1.0 && s.position.borrow().chapter == "The Door").await;
     });
 }
+
+#[test]
+fn another_quality_starts_at_the_same_place() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 60);
+        let info = format!("/Items/{:032x}/PlaybackInfo", 1);
+        let asked = || s.told(&info).last().and_then(|b| b["MaxStreamingBitrate"].as_i64());
+        s.player.play(vec![film.clone()], PlayOptions { start_ticks: Some(200_000_000), ..Default::default() });
+        s.plays(&film).await;
+        assert_eq!(s.now().quality.as_deref(), Some("Auto"));
+        s.player.choose("quality/4000000".into());
+        s.until("the server is asked for it", |_| asked() == Some(4_000_000)).await;
+        s.until("4 Mbps", |p| p.quality.as_deref() == Some("4 Mbps") && p.cover.is_none() && s.at() >= 20.0 && s.at() < 30.0).await;
+        // By itself again: the connection is measured.
+        s.player.choose("quality/0".into());
+        s.until("another number", |_| asked().is_some_and(|b| b != 4_000_000)).await;
+        s.until("Auto", |p| p.quality.as_deref() == Some("Auto") && p.cover.is_none() && s.at() >= 20.0).await;
+        assert!(s.fake.seen().iter().any(|r| r.path == "/Playback/BitrateTest"));
+        assert!(s.player.facts().await.measured.is_some());
+        assert_eq!(s.now().queue.items.len(), 1);
+    });
+}

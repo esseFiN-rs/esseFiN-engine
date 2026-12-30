@@ -212,6 +212,8 @@ pub(crate) fn routes() -> Router<State> {
         .route("/Items/{id}/Collections", empty())
         .route("/Videos/{id}/AdditionalParts", empty())
         .route("/MediaSegments/{id}", empty())
+        // So many zeros: how fast the connection is.
+        .route("/Playback/BitrateTest", get(|Query(q): Q| async move { vec![0u8; q.get("Size").and_then(|s| s.parse().ok()).unwrap_or(0).min(20_000_000)] }))
         .route("/Users", get(|Shared(s): Shared<State>| async move { Json(json!([s.user(crate::USER_ID), s.user(&id(2))])) }))
 }
 
