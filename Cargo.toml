@@ -44,6 +44,11 @@ sys-locale = "0.3"
 # By path until the branch `essefin` is in its `main`, then by commit.
 symphh-engine = { path = "../symphh-engine-essefin" }
 tokio.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+fake-server = { path = "crates/fake-server" }
 
 # The disk is small: no debug information, no incremental copies.
 [profile.dev]
