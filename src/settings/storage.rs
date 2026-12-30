@@ -101,14 +101,28 @@ impl Storage {
 
     /// Deserialize a JSON value stored under `key` (`None` when absent or of another shape).
     pub fn get_typed<T: serde::de::DeserializeOwned>(&self, key: &str) -> Option<T> {
-        let v = self.get_json(key)?;
-        match serde_json::from_value(v) {
-            Ok(t) => Some(t),
-            Err(e) => {
-                log::warn!("storage key {key} has an unexpected shape: {e}");
-                None
+        typed(key, self.get_json(key)?)
+    }
+
+    /// Change what is stored under `key` in one step: nobody else changes it between the reading
+    /// and the writing. What is missing or of another shape is as `T::default()`. (`change` must not
+    /// use the store itself: it would wait for its own end.)
+    pub fn change_typed<T, R>(&self, key: &str, change: impl FnOnce(&mut T) -> R) -> R
+    where
+        T: serde::de::DeserializeOwned + serde::Serialize + Default,
+    {
+        let result = {
+            let mut inner = self.inner.lock();
+            let mut value = inner.values.get(key).and_then(|v| typed(key, v.clone())).unwrap_or_default();
+            let result = change(&mut value);
+            match serde_json::to_value(&value) {
+                Ok(v) => drop(inner.values.insert(key.to_owned(), v)),
+                Err(e) => log::error!("could not serialize storage key {key}: {e}"),
             }
-        }
+            result
+        };
+        self.save();
+        result
     }
 
     /// Serialize `value` and store it under `key`.
@@ -142,6 +156,10 @@ impl Storage {
             log::error!("Could not write {}: {e}", path.display());
         }
     }
+}
+
+fn typed<T: serde::de::DeserializeOwned>(key: &str, value: Value) -> Option<T> {
+    serde_json::from_value(value).inspect_err(|e| log::warn!("storage key {key} has an unexpected shape: {e}")).ok()
 }
 
 #[cfg(test)]

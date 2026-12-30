@@ -9,15 +9,18 @@
 //! favourite marks are kept in memory (`data.rs`), and episodes can get Japanese subtitles
 //! (`study.rs`). What a user sets is kept too (`settings.rs`). Signing in,
 //! Quick Connect and refused tokens are in `signin.rs`. Each area has a file with its routes.
-//! [`Fake::more`] and [`Fake::live_tv`] add a long season, a playlist and other things, and Live TV.
+//! [`Fake::more`] and [`Fake::live_tv`] add a long season, a playlist and other things, and Live TV;
+//! [`Fake::many`] thousands of films and [`Fake::harbor`] a film with extras (`browse.rs`).
 //!
 //! The binary takes the same orders over HTTP (`control.rs`), for tests of the running app.
 
+mod browse;
 mod control;
 mod data;
 pub mod film;
 mod livetv;
 mod more;
+mod scenes;
 mod script;
 mod settings;
 mod signin;
@@ -197,27 +200,30 @@ async fn playback_info(Shared(s): Shared<State>, Path(id_): Path<String>) -> Jso
     Json(s.with_tracks(json!({ "MediaSources": sources, "PlaySessionId": "fakeplaysession" })))
 }
 
-/// Deterministic coloured poster with a lighter band, so cards look distinct.
+/// A landscape for every item and a portrait for every person (`scenes.rs`), in the size asked for.
 async fn image(Path((id_, kind)): Path<(String, String)>, Query(q): Query<HashMap<String, String>>) -> Response {
-    let h: u32 = id_.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
     let (w, ht) = match kind.as_str() {
         "Backdrop" | "Thumb" => (640u32, 360u32),
         "Logo" => (400, 120),
         _ => (300, 450),
     };
-    let w = q.get("fillWidth").and_then(|v| v.parse().ok()).unwrap_or(w).clamp(16, 1920);
-    let ht = q.get("fillHeight").and_then(|v| v.parse().ok()).unwrap_or(ht).clamp(16, 1080);
-    let base = [(h % 200 + 30) as u8, ((h >> 8) % 200 + 30) as u8, ((h >> 16) % 200 + 30) as u8];
-    let img = image::RgbaImage::from_fn(w, ht, |x, y| {
-        let t = y as f32 / ht as f32;
-        let band = ((x as f32 / w as f32) * 6.0).sin() * 0.1;
-        let f = 0.6 + 0.4 * (1.0 - t) + band;
-        if kind == "Logo" {
+    let asked = |name: &str| q.get(name).and_then(|v| v.parse::<u32>().ok());
+    let (w, ht) = match (asked("fillWidth"), asked("fillHeight"), asked("maxWidth")) {
+        // Only a width, as for the large pictures behind a page: the shape stays.
+        (None, None, Some(wide)) => (wide, wide * ht / w),
+        (wide, high, _) => (wide.unwrap_or(w), high.unwrap_or(ht)),
+    };
+    let (w, ht) = (w.clamp(16, 1920), ht.clamp(16, 1080));
+    let n = number(&id_);
+    let somebody = id_ == USER_ID || (9001..9100).contains(&n);
+    let img = match kind.as_str() {
+        "Logo" => image::RgbaImage::from_fn(w, ht, |x, y| {
             let on = (x / 20 + y / 20) % 2 == 0;
-            return image::Rgba([255, 255, 255, if on { 230 } else { 0 }]);
-        }
-        image::Rgba([(base[0] as f32 * f).min(255.0) as u8, (base[1] as f32 * f).min(255.0) as u8, (base[2] as f32 * f).min(255.0) as u8, 255])
-    });
+            image::Rgba([255, 255, 255, if on { 230 } else { 0 }])
+        }),
+        _ if somebody => scenes::portrait(n, w, ht),
+        _ => scenes::landscape(n, &kind, w, ht),
+    };
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).ok();
     ([(header::CONTENT_TYPE, "image/png")], out.into_inner()).into_response()

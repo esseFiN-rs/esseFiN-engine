@@ -1,7 +1,6 @@
 //! What the user does with the playing: seeks and skips that add up, tracks of the queue,
 //! chapters, volume, speed, aspect, quality.
 
-use std::rc::Rc;
 use std::time::Instant;
 
 use super::desk::{Desk, is_video};
@@ -212,34 +211,10 @@ impl Desk {
         self.show(|s| s.show_remaining = on);
     }
 
-    pub fn toggle_favorite(self: &Rc<Self>) {
-        use jellyfin_api::generated::api::{MarkFavoriteItemParams, UnmarkFavoriteItemParams};
+    pub fn toggle_favorite(&self) {
         let Some(n) = self.now() else { return };
-        let Some(id) = n.item.id.clone() else { return };
         let on = !n.item.user_data.as_ref().and_then(|u| u.is_favorite).unwrap_or(false);
-        let (d, api) = (self.clone(), self.ctx.session.client.clone());
-        tokio::task::spawn_local(async move {
-            let (user_id, asked) = (api.user_id(), id.clone());
-            let done = tokio::spawn(async move {
-                match on {
-                    true => api.mark_favorite_item(&asked, &MarkFavoriteItemParams { user_id }).await,
-                    false => api.unmark_favorite_item(&asked, &UnmarkFavoriteItemParams { user_id }).await,
-                }
-            });
-            match done.await {
-                Ok(Ok(data)) => {
-                    if let Some(mut now) = d.now().filter(|n| n.item.id.as_ref() == Some(&id)) {
-                        now.item.user_data = Some(data);
-                        d.ctx.playback.update_now_item(now.item);
-                        d.refresh_playing();
-                    }
-                }
-                Ok(Err(e)) => {
-                    log::warn!("favourite: {e}");
-                    d.tell(PlayerEvent::Say(d.tr("ErrorDefault")));
-                }
-                Err(_) => {}
-            }
-        });
+        // (It comes back at once as news, like a mark from elsewhere.)
+        self.ctx.session.marks.favorite(&n.item, on);
     }
 }

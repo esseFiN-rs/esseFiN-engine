@@ -274,11 +274,7 @@ impl Desk {
 
     /// The item with what could spoil it covered, if the user wants that.
     pub(super) fn covered(&self, item: BaseItemDto) -> BaseItemDto {
-        use media_rules::spoilers;
-        if self.ctx.session.settings.hide_spoilers() && spoilers::unwatched_episode(&item) {
-            return spoilers::cover(&item, true, &|k, a| self.tr_args(k, a));
-        }
-        item
+        self.ctx.session.covered(&item, true, &|k, a| self.tr_args(k, a)).into_owned()
     }
 
     // ------------------------------------------------------------------------------ what happens

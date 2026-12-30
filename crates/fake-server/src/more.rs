@@ -16,7 +16,7 @@ use axum::routing::get;
 use serde_json::{Value, json};
 
 use crate::script::lock;
-use crate::{Fake, SERVER_ID, State, base_items, episode, id, image_tags, library, media_source, page, plain, qr, season, series};
+use crate::{Fake, browse, SERVER_ID, State, base_items, episode, id, image_tags, library, media_source, page, plain, qr, season, series};
 
 pub(crate) const LONG_SERIES: u32 = 202;
 /// The first episode is 5001.
@@ -196,9 +196,9 @@ pub(crate) fn routes() -> Router<State> {
         .route("/Shows/Upcoming", get(upcoming))
         .route("/Movies/Recommendations", get(recommendations))
         .route("/Items/Suggestions", get(|Shared(s): Shared<State>, Query(q): Q| async move { page(s.items().into_iter().filter(|i| i["Type"] == "Movie").collect(), &q) }))
-        .route("/Genres", get(|Shared(s): Shared<State>, Query(q): Q| async move { page(s.base().into_iter().filter(|i| i["Type"] == "Genre").collect(), &q) }))
+        .route("/Genres", get(|Shared(s): Shared<State>, Query(q): Q| async move { page(s.base().into_iter().filter(|i| i["Type"] == "Genre" && browse::fits(i, &q)).collect(), &q) }))
         .route("/Genres/{name}", get(|Shared(s): Shared<State>, Path(name): Path<String>| async move { named(&s, "Genre", &name) }))
-        .route("/Persons", get(|Shared(s): Shared<State>, Query(q): Q| async move { page(s.base().into_iter().filter(|i| i["Type"] == "Person").collect(), &q) }))
+        .route("/Persons", get(|Shared(s): Shared<State>, Query(q): Q| async move { page(s.base().into_iter().filter(|i| i["Type"] == "Person" && browse::fits(i, &q)).collect(), &q) }))
         .route("/Persons/{name}", get(|Shared(s): Shared<State>, Path(name): Path<String>| async move { named(&s, "Person", &name) }))
         .route("/Studios", get(|Query(q): Q| async move { page(vec![json!({ "Name": "Sample Studios", "Id": id(9100), "ServerId": SERVER_ID, "Type": "Studio", "ImageTags": {}, "UserData": {} })], &q) }))
         .route("/Items/Filters", get(|| async { Json(json!({ "Genres": ["Drama"], "Tags": [], "OfficialRatings": ["PG-13"], "Years": [2010] })) }))
@@ -207,10 +207,10 @@ pub(crate) fn routes() -> Router<State> {
             let none = json!({ "Items": [], "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": id(0) });
             Json(json!({ "ThemeVideosResult": none, "ThemeSongsResult": none, "SoundtrackSongsResult": none }))
         }))
-        .route("/Items/{id}/SpecialFeatures", get(|| async { Json(json!([])) }))
-        .route("/Items/{id}/LocalTrailers", get(|| async { Json(json!([])) }))
-        .route("/Items/{id}/Collections", empty())
-        .route("/Videos/{id}/AdditionalParts", empty())
+        .route("/Items/{id}/SpecialFeatures", get(|Shared(s): Shared<State>, Path(film): Path<String>| async move { s.extras(&film) }))
+        .route("/Items/{id}/LocalTrailers", get(|Shared(s): Shared<State>, Path(film): Path<String>| async move { s.trailers(&film) }))
+        .route("/Items/{id}/Collections", get(|Shared(s): Shared<State>, Path(film): Path<String>| async move { s.collections_of(&film) }))
+        .route("/Videos/{id}/AdditionalParts", get(|Shared(s): Shared<State>, Path(film): Path<String>| async move { s.parts(&film) }))
         .route("/MediaSegments/{id}", empty())
         // So many zeros: how fast the connection is.
         .route("/Playback/BitrateTest", get(|Query(q): Q| async move { vec![0u8; q.get("Size").and_then(|s| s.parse().ok()).unwrap_or(0).min(20_000_000)] }))
@@ -239,6 +239,7 @@ pub(crate) async fn items(Shared(s): Shared<State>, Query(q): Q) -> Json<Value> 
     let fits = |i: &Value| {
         let kind_of = i["Type"].as_str().unwrap_or_default();
         let folder = match parent.as_deref() {
+            other if browse::in_many(i, other).is_some() => browse::in_many(i, other) == Some(true),
             Some(p) if p == id(10) => kind_of == "Movie",
             // The episodes are below the series: only for those who ask for them.
             Some(p) if p == id(11) => kind_of == "Series" || kind_of == "Episode" && types.contains(&"Episode"),
@@ -258,8 +259,9 @@ pub(crate) async fn items(Shared(s): Shared<State>, Query(q): Q) -> Json<Value> 
             && (!favorite || i["UserData"]["IsFavorite"] == true)
             && (!watched || i["UserData"]["Played"] == true)
             && (!unwatched || i["UserData"]["Played"] != true)
+            && browse::fits(i, &q)
     };
-    page(all.into_iter().filter(fits).collect(), &q)
+    page(s.sorted(all.into_iter().filter(fits).collect(), &q), &q)
 }
 
 /// `/Shows/{id}/Episodes`: of one season if it is named, from one episode on, in parts.

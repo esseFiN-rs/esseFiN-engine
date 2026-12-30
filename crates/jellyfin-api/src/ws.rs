@@ -17,6 +17,7 @@ use crate::models::OutboundWebSocketMessage;
 #[derive(Debug, Clone)]
 pub enum WsEvent {
     Connected,
+    /// Why, as it may stand in a log.
     Disconnected(String),
     /// A decoded message plus the raw JSON (for message types the spec does not model in detail).
     Message { message: OutboundWebSocketMessage, message_type: String, raw: Value },
@@ -74,11 +75,11 @@ pub fn spawn(client: Client) -> (WsHandle, mpsc::UnboundedReceiver<WsEvent>) {
                 let mut r = match url.as_str().into_client_request() {
                     Ok(r) => r,
                     Err(e) => {
-                        let _ = ev_tx.send(WsEvent::Disconnected(e.to_string()));
+                        let _ = ev_tx.send(WsEvent::Disconnected(client.hide(&e.to_string())));
                         return;
                     }
                 };
-                if let Ok(v) = client.auth_header().parse() {
+                if let Ok(v) = client.authorization() {
                     r.headers_mut().insert("Authorization", v);
                 }
                 r
@@ -122,10 +123,10 @@ pub fn spawn(client: Client) -> (WsHandle, mpsc::UnboundedReceiver<WsEvent>) {
                             }
                         }
                     };
-                    let _ = ev_tx.send(WsEvent::Disconnected(reason));
+                    let _ = ev_tx.send(WsEvent::Disconnected(client.hide(&reason)));
                 }
                 Err(e) => {
-                    let _ = ev_tx.send(WsEvent::Disconnected(e.to_string()));
+                    let _ = ev_tx.send(WsEvent::Disconnected(client.hide(&e.to_string())));
                 }
             }
             if ev_tx.is_closed() {

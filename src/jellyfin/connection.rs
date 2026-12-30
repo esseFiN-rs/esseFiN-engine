@@ -4,10 +4,12 @@
 //! The pure parts (credential merging, ordering, address choice, version checks) are unit tested;
 //! the async parts take a [`jellyfin_api::DeviceInfo`] and talk HTTP via `jellyfin_api::Client`.
 
+use std::fmt;
 use std::time::Duration;
 
+use futures_util::stream::{FuturesOrdered, StreamExt};
 use jellyfin_api::models::{AuthenticationResult, ClientCapabilitiesDto, GeneralCommandType, MediaType, PublicSystemInfo};
-use jellyfin_api::{Client, DeviceInfo};
+use jellyfin_api::{Client, DeviceInfo, without_secrets};
 use serde::{Deserialize, Serialize};
 
 /// Minimum supported server version (`@jellyfin/sdk` MINIMUM_VERSION, AUTH-036).
@@ -46,7 +48,7 @@ impl From<ConnectionMode> for i32 {
 }
 
 /// A saved server (AUTH-030), serialised with the web client's field names.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ServerInfo {
     #[serde(default)]
@@ -75,6 +77,28 @@ pub struct ServerInfo {
     pub connect_server_id: Option<String>,
     #[serde(default, rename = "manualAddressOnly", skip_serializing_if = "std::ops::Not::not")]
     pub manual_address_only: bool,
+}
+
+/// Of its tokens it says only that they are there.
+impl fmt::Debug for ServerInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let there = |token: &Option<String>| token.as_ref().map(|_| "…");
+        f.debug_struct("ServerInfo")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("local_address", &self.local_address)
+            .field("manual_address", &self.manual_address)
+            .field("remote_address", &self.remote_address)
+            .field("last_connection_mode", &self.last_connection_mode)
+            .field("date_last_accessed", &self.date_last_accessed)
+            .field("user_id", &self.user_id)
+            .field("access_token", &there(&self.access_token))
+            .field("exchange_token", &there(&self.exchange_token))
+            .field("user_link_type", &self.user_link_type)
+            .field("connect_server_id", &self.connect_server_id)
+            .field("manual_address_only", &self.manual_address_only)
+            .finish()
+    }
 }
 
 impl ServerInfo {
@@ -244,7 +268,7 @@ pub async fn probe(device: &DeviceInfo, address: &str) -> jellyfin_api::Result<(
     let c = client_for(device, address)?;
     let info = tokio::time::timeout(CONNECT_TIMEOUT, c.get_public_system_info())
         .await
-        .map_err(|_| jellyfin_api::Error::Other(format!("timed out connecting to {address}")))??;
+        .map_err(|_| jellyfin_api::Error::Other(format!("timed out connecting to {}", without_secrets(address))))??;
     Ok((c, info))
 }
 
@@ -393,16 +417,10 @@ pub enum AddError {
 /// The server at an address as somebody types it (AUTH-091). With no scheme both are asked at
 /// once, and the answer over https counts first.
 pub async fn add_server(device: &DeviceInfo, typed: &str) -> Result<ServerInfo, AddError> {
-    let asked: Vec<_> = address_candidates(typed)
-        .into_iter()
-        .map(|address| {
-            let device = device.clone();
-            tokio::spawn(async move { server_at(&device, address).await })
-        })
-        .collect();
+    let mut asked: FuturesOrdered<_> = address_candidates(typed).into_iter().map(|address| server_at(device, address)).collect();
     let mut why = AddError::NoAnswer;
-    for answer in asked {
-        match answer.await.unwrap_or(Err(AddError::NoAnswer)) {
+    while let Some(answer) = asked.next().await {
+        match answer {
             Ok(server) => return Ok(server),
             Err(e) => why = why.max(e),
         }
@@ -413,7 +431,7 @@ pub async fn add_server(device: &DeviceInfo, typed: &str) -> Result<ServerInfo, 
 async fn server_at(device: &DeviceInfo, address: String) -> Result<ServerInfo, AddError> {
     use jellyfin_api::Error;
     let (_, info) = probe(device, &address).await.map_err(|e| {
-        log::info!("{address}: {e}");
+        log::info!("{}: {e}", without_secrets(&address));
         match e {
             Error::Status { .. } | Error::Decode(_) => AddError::NotAServer,
             Error::Http(e) if e.is_decode() => AddError::NotAServer,
@@ -670,6 +688,13 @@ mod tests {
         assert_eq!(s.manual_address.as_deref(), Some("http://h:8096"));
         c.add_or_update(srv("b", 20));
         assert_eq!(c.sorted().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), vec!["b", "a"]);
+    }
+
+    #[test]
+    fn debug_shows_no_token() {
+        let s = ServerInfo { access_token: Some("tok123".into()), exchange_token: Some("tok123".into()), ..srv("den", 1) };
+        let all = format!("{s:?} {:?}", Credentials { servers: vec![s.clone()] });
+        assert!(all.contains("den") && !all.contains("tok123"), "{all}");
     }
 
     #[test]

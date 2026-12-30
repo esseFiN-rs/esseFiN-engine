@@ -173,7 +173,13 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
         loop {
             let message = match news.recv().await {
                 Ok(News::Message(m)) => m,
-                Ok(News::Back) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                // Episodes are covered or shown now.
+                Ok(News::Look) => {
+                    let Some(d) = d.upgrade() else { return };
+                    d.refresh_playing();
+                    continue;
+                }
+                Ok(News::Back | News::Marked) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => return,
             };
             if message["MessageType"] != "UserDataChanged" {

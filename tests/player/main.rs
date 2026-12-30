@@ -350,6 +350,12 @@ fn a_mark_from_elsewhere_shows() {
         }
         s.fake.push(json!({ "MessageType": "UserDataChanged", "Data": { "UserId": USER_ID, "UserDataList": [{ "ItemId": film.id, "IsFavorite": true }] } }));
         s.until("the heart", |p| p.playing.as_ref().is_some_and(|p| p.favorite)).await;
+        let id = film.id.clone().unwrap();
+        s.answer("/UserFavoriteItems/", json!({ "IsFavorite": false, "Key": id, "ItemId": id, "PlaybackPositionTicks": 0, "PlayCount": 0, "Played": false }));
+        s.player.toggle_favorite();
+        s.until("no heart", |p| p.playing.as_ref().is_some_and(|p| !p.favorite)).await;
+        let asked = format!("/UserFavoriteItems/{id}");
+        s.until("the server knows", |_| s.fake.seen().iter().any(|r| r.method == "DELETE" && r.path == asked)).await;
     });
 }
 
