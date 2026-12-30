@@ -117,6 +117,22 @@ type NameCb = Arc<dyn Fn(&str) + Send + Sync>;
 type SaveCb = Arc<dyn Fn() + Send + Sync>;
 
 /// Per-user settings (`userSettings`).
+/// See [`UserSettings::pending`].
+#[derive(Clone)]
+pub struct PendingSave(Arc<Shared<Inner>>);
+
+impl PendingSave {
+    /// As [`UserSettings::take_pending_save`].
+    pub fn take(&self) -> Option<DisplayPreferencesDto> {
+        let mut inner = self.0.lock();
+        if !inner.save_pending {
+            return None;
+        }
+        inner.save_pending = false;
+        inner.display_prefs.clone()
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct UserSettings {
     inner: Arc<Shared<Inner>>,
@@ -241,12 +257,13 @@ impl UserSettings {
 
     /// Take the DTO to `POST` if a save is pending (clears the flag).
     pub fn take_pending_save(&self) -> Option<DisplayPreferencesDto> {
-        let mut inner = self.inner.lock();
-        if !inner.save_pending {
-            return None;
-        }
-        inner.save_pending = false;
-        inner.display_prefs.clone()
+        self.pending().take()
+    }
+
+    /// The save to be done, for the one who does it: a listener that held the settings themselves
+    /// would keep them for ever.
+    pub fn pending(&self) -> PendingSave {
+        PendingSave(self.inner.clone())
     }
 
     /// Called whenever a server-synced value is written; the caller debounces (50 ms) and

@@ -49,6 +49,8 @@ uuid.workspace = true
 
 [dev-dependencies]
 fake-server = { path = "crates/fake-server" }
+jellyfin-api.workspace = true
+serde_json.workspace = true
 
 # The disk is small: no debug information, no incremental copies.
 [profile.dev]

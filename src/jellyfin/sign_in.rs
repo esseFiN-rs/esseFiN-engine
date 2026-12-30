@@ -1,0 +1,587 @@
+//! The sign-in service: which server, and who.
+//!
+//! Every command returns at once. What it does goes on in the background, and what a window has
+//! to show is in [`SignIn::watch`]. A newer command ends what an older one was doing: each has a
+//! number, its turn, and nothing is shown or kept for a turn that is over.
+//!
+//! The keychain may ask the user for a password of its own and take as long as that takes. So
+//! tokens are read and written one after the other on a thread for them, and nothing but a start
+//! with a kept token waits for it.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use jellyfin_api::models::{AuthenticationResult, PublicSystemInfo, QuickConnectDto, UserDto};
+use jellyfin_api::{Client, DeviceInfo, discovery};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::{sleep, timeout};
+
+use super::connection::{self, AddError, ConnectionMode, ErrorKind, Origin, Outcome, ServerInfo, SignInError};
+use super::session::{self, Session, SignedIn};
+use super::tokens::TokenStore;
+use crate::runtime;
+use crate::settings::Shared;
+use crate::settings::app::AppSettings;
+use crate::settings::storage::Storage;
+use crate::settings::user::UserSettings;
+
+#[derive(Clone)]
+pub struct SignIn(Arc<Inner>);
+
+struct Inner {
+    storage: Storage,
+    app: AppSettings,
+    device: DeviceInfo,
+    options: Options,
+    tokens: mpsc::UnboundedSender<TokenJob>,
+    state: watch::Sender<SignInState>,
+    now: Shared<Now>,
+}
+
+type TokenJob = Box<dyn FnOnce(&dyn TokenStore) + Send>;
+
+/// Held while the state changes, so that a turn cannot end between the look and the change.
+#[derive(Default)]
+struct Now {
+    turn: u64,
+    /// Whether this turn is a Quick Connect request.
+    quick: bool,
+    /// Counts how often the server list was opened: only the last search fills it.
+    search: u64,
+    /// Servers of the local network that are not saved.
+    found: Vec<ServerInfo>,
+}
+
+/// How long the sign-in page waits for what is on it. Without the rest a password can be typed.
+const PAGE_TIMEOUT: Duration = Duration::from_secs(5);
+const SEARCH: Duration = Duration::from_secs(1);
+
+/// What a window shows until somebody is signed in. Servers are without their tokens.
+#[derive(Clone)]
+pub enum SignInState {
+    Starting,
+    Servers { saved: Vec<ServerInfo>, found: Vec<ServerInfo>, busy: bool, problem: Option<Problem> },
+    Login { server: ServerInfo, users: Vec<UserDto>, disclaimer: Option<String>, quick_connect: QuickConnect, busy: bool, problem: Option<Problem> },
+    CannotConnect { server: ServerInfo, kind: ErrorKind },
+    SignedIn(Arc<Session>),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum QuickConnect {
+    /// The server does not offer it.
+    Off,
+    Offered,
+    Waiting { code: String },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Problem {
+    WrongPassword,
+    NotAllowed,
+    NoAnswer,
+    TooOld,
+    NotAServer,
+    QuickConnectEnded,
+}
+
+pub struct Options {
+    /// How often the server is asked whether a Quick Connect request was approved.
+    pub quick_connect_every: Duration,
+    /// Ask the local network for servers while the server list is shown.
+    pub look_for_servers: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { quick_connect_every: Duration::from_secs(5), look_for_servers: true }
+    }
+}
+
+impl SignIn {
+    pub fn new(storage: Storage, tokens: Arc<dyn TokenStore>, device: DeviceInfo) -> Self {
+        Self::with(storage, tokens, device, Options::default())
+    }
+
+    pub fn with(storage: Storage, tokens: Arc<dyn TokenStore>, device: DeviceInfo, options: Options) -> Self {
+        let (jobs, mut todo) = mpsc::unbounded_channel::<TokenJob>();
+        runtime::handle().spawn_blocking(move || {
+            while let Some(job) = todo.blocking_recv() {
+                job(&*tokens);
+            }
+        });
+        let app = AppSettings::new(storage.clone());
+        let (state, now) = (watch::channel(SignInState::Starting).0, Shared::new(Now::default()));
+        Self(Arc::new(Inner { storage, app, device, options, tokens: jobs, state, now }))
+    }
+
+    pub fn watch(&self) -> watch::Receiver<SignInState> {
+        self.0.state.subscribe()
+    }
+
+    // ------------------------------------------------------------ commands
+
+    /// The server used last, or the server list.
+    pub fn start(&self) {
+        let Some(server) = self.saved().into_iter().next() else { return self.show_servers() };
+        let turn = self.take_over(SignInState::Starting);
+        self.go(|s| async move { s.connect(turn, server, Origin::Startup).await });
+    }
+
+    pub fn show_servers(&self) {
+        let search = {
+            let mut now = self.0.now.lock();
+            now.search += 1;
+            now.search
+        };
+        self.take_over(self.servers(false));
+        if self.0.options.look_for_servers {
+            self.go(|s| async move {
+                let answers = discovery::discover(SEARCH).await.unwrap_or_default();
+                s.found(search, answers.into_iter().map(from_the_network).collect());
+            });
+        }
+    }
+
+    pub fn add_server(&self, address: &str) {
+        let (turn, address) = (self.take_over(self.servers(true)), address.to_owned());
+        self.go(|s| async move {
+            match connection::add_server(&s.0.device, &address).await {
+                Ok(server) => {
+                    let Some(server) = s.in_turn(turn, |_| session::save_server(&s.0.storage, server)) else { return };
+                    if server.user_id.is_some() {
+                        s.connect(turn, server, Origin::AddServer).await;
+                    } else {
+                        s.login(turn, server).await;
+                    }
+                }
+                Err(AddError::NoAnswer) => s.refuse(turn, Problem::NoAnswer),
+                Err(AddError::NotAServer) => s.refuse(turn, Problem::NotAServer),
+                Err(AddError::TooOld) => s.refuse(turn, Problem::TooOld),
+            }
+        });
+    }
+
+    /// One of the servers in the list, saved or found.
+    pub fn choose_server(&self, id: &str) {
+        let known = self.saved().into_iter().chain(self.0.now.lock().found.clone()).find(|s| s.id == id);
+        let Some(server) = known else { return };
+        let turn = self.take_over(self.servers(true));
+        self.go(|s| async move { s.connect(turn, server, Origin::SelectServer).await });
+    }
+
+    pub fn forget_server(&self, id: &str) {
+        session::remove_server(&self.0.storage, id);
+        self.forget_token(id);
+        self.take_over(self.servers(false));
+    }
+
+    /// The server that could not be reached.
+    pub fn try_again(&self) {
+        let SignInState::CannotConnect { server, .. } = self.shown() else { return };
+        let turn = self.take_over(SignInState::Starting);
+        self.go(|s| async move { s.connect(turn, server, Origin::Startup).await });
+    }
+
+    /// Another server answers at the address: use that one from now on (AUTH-043).
+    pub fn connect_anyway(&self) {
+        let SignInState::CannotConnect { server, kind: ErrorKind::Mismatch } = self.shown() else { return };
+        let turn = self.take_over(SignInState::Starting);
+        self.go(|s| async move {
+            let new = connection::update_saved_server_id(&s.0.device, &server).await;
+            let new = s.in_turn(turn, |_| {
+                let new = session::replace_server(&s.0.storage, &server.id, &new?)?;
+                s.forget_token(&server.id);
+                s.forget_token(&new.id);
+                Some(new)
+            });
+            match new {
+                Some(Some(new)) => s.connect(turn, new, Origin::Startup).await,
+                Some(None) => s.show(turn, SignInState::CannotConnect { server, kind: ErrorKind::Unavailable }),
+                None => {}
+            }
+        });
+    }
+
+    /// Without `remember` the token goes with the program.
+    pub fn password(&self, user: &str, password: &str, remember: bool) {
+        let Some((turn, server)) = self.from_login(true, false) else { return };
+        self.0.app.set_enable_auto_login(remember);
+        let (user, password) = (user.to_owned(), password.to_owned());
+        self.go(|s| async move {
+            let Some(client) = s.client(&server) else { return s.login_says(turn, Problem::NoAnswer) };
+            match connection::sign_in(&client, &user, &password).await {
+                Ok(auth) => s.authenticated(turn, server, client, auth, remember).await,
+                Err(SignInError::InvalidUser) => s.login_says(turn, Problem::WrongPassword),
+                Err(SignInError::Unauthorized) => s.login_says(turn, Problem::NotAllowed),
+                Err(SignInError::Connection(e)) => {
+                    log::warn!("sign-in: {e}");
+                    s.login_says(turn, Problem::NoAnswer);
+                }
+            }
+        });
+    }
+
+    /// Shows a code, to be approved on a device that is signed in. Whether the sign-in is
+    /// remembered is as set last (`AppSettings::enable_auto_login`).
+    pub fn quick_connect(&self) {
+        let Some((turn, server)) = self.from_login(true, true) else { return };
+        self.go(|s| async move {
+            let remember = s.0.app.enable_auto_login();
+            match s.approved(turn, &server).await {
+                Some(Ok((client, auth))) => s.authenticated(turn, server, client, auth, remember).await,
+                Some(Err(problem)) => s.login_says(turn, problem),
+                None => {}
+            }
+        });
+    }
+
+    pub fn cancel_quick_connect(&self) {
+        if self.0.now.lock().quick {
+            self.from_login(false, false);
+        }
+    }
+
+    /// The server stays in the list.
+    pub fn sign_out(&self) {
+        let SignInState::SignedIn(session) = self.shown() else { return };
+        session::forget_user(&self.0.storage, &session.server.id);
+        self.forget_token(&session.server.id);
+        let server = ServerInfo { user_id: None, ..session.server.clone() };
+        let turn = self.take_over(SignInState::Login {
+            server: server.clone(),
+            users: Vec::new(),
+            disclaimer: None,
+            quick_connect: QuickConnect::Off,
+            busy: true,
+            problem: None,
+        });
+        self.give_back(&session.client);
+        self.go(|s| async move { s.login(turn, server).await });
+    }
+
+    // ------------------------------------------------------------ turns
+
+    fn go<F: Future<Output = ()> + Send + 'static>(&self, work: impl FnOnce(Self) -> F) {
+        runtime::handle().spawn(work(self.clone()));
+    }
+
+    fn shown(&self) -> SignInState {
+        self.0.state.borrow().clone()
+    }
+
+    /// Ends the turn before this one and shows where the new one begins.
+    fn take_over(&self, state: SignInState) -> u64 {
+        self.next_turn(state, false)
+    }
+
+    fn next_turn(&self, state: SignInState, quick: bool) -> u64 {
+        let mut now = self.0.now.lock();
+        now.turn += 1;
+        now.quick = quick;
+        self.0.state.send_replace(state);
+        now.turn
+    }
+
+    /// None: a newer command has taken over, and nothing was done.
+    fn in_turn<T>(&self, turn: u64, f: impl FnOnce(&watch::Sender<SignInState>) -> T) -> Option<T> {
+        let now = self.0.now.lock();
+        (now.turn == turn).then(|| f(&self.0.state))
+    }
+
+    fn show(&self, turn: u64, state: SignInState) {
+        self.in_turn(turn, |s| s.send_replace(state));
+    }
+
+    /// A new turn on the sign-in page. None: something else is shown.
+    fn from_login(&self, busy: bool, quick: bool) -> Option<(u64, ServerInfo)> {
+        let SignInState::Login { server, users, disclaimer, quick_connect, .. } = self.shown() else { return None };
+        let quick_connect = if quick_connect == QuickConnect::Off { QuickConnect::Off } else { QuickConnect::Offered };
+        let page = SignInState::Login { server: server.clone(), users, disclaimer, quick_connect, busy, problem: None };
+        Some((self.next_turn(page, quick), server))
+    }
+
+    fn login_says(&self, turn: u64, what: Problem) {
+        self.in_turn(turn, |s| {
+            s.send_modify(|s| {
+                if let SignInState::Login { quick_connect, busy, problem, .. } = s {
+                    if let QuickConnect::Waiting { .. } = quick_connect {
+                        *quick_connect = QuickConnect::Offered;
+                    }
+                    (*busy, *problem) = (false, Some(what));
+                }
+            });
+        });
+    }
+
+    // ------------------------------------------------------------ servers
+
+    fn saved(&self) -> Vec<ServerInfo> {
+        session::saved_servers(&self.0.storage).sorted()
+    }
+
+    fn servers(&self, busy: bool) -> SignInState {
+        SignInState::Servers { saved: self.saved(), found: self.0.now.lock().found.clone(), busy, problem: None }
+    }
+
+    fn refuse(&self, turn: u64, what: Problem) {
+        let mut state = self.servers(false);
+        if let SignInState::Servers { problem, .. } = &mut state {
+            *problem = Some(what);
+        }
+        self.show(turn, state);
+    }
+
+    /// Fills the list that is on screen, whatever else goes on in it (AUTH-050…052).
+    fn found(&self, search: u64, servers: Vec<ServerInfo>) {
+        let mut now = self.0.now.lock();
+        if now.search != search {
+            return;
+        }
+        let known = session::saved_servers(&self.0.storage);
+        let (old, new): (Vec<_>, Vec<_>) = servers.into_iter().partition(|s| known.get(&s.id).is_some());
+        // It may have moved to another address.
+        old.into_iter().for_each(|s| drop(session::save_server(&self.0.storage, s)));
+        now.found = new;
+        self.0.state.send_if_modified(|s| {
+            let SignInState::Servers { saved, found, .. } = s else { return false };
+            (*saved, *found) = (self.saved(), now.found.clone());
+            true
+        });
+    }
+
+    async fn connect(&self, turn: u64, server: ServerInfo, origin: Origin) {
+        // A server nobody is signed in to has no token to wait for.
+        let token = if server.user_id.is_some() { self.token(&server.id).await } else { None };
+        let had = token.is_some();
+        let r = connection::connect_to_server(&self.0.device, ServerInfo { access_token: token, ..server }, true).await;
+        let setup_done = r.public_info.as_ref().and_then(|i| i.startup_wizard_completed);
+        let server = ServerInfo { access_token: None, ..r.server };
+        match (connection::decide(&r.state, origin, setup_done), r.client) {
+            (Outcome::SignedIn, Some(client)) => match session::complete_sign_in(&client).await {
+                Ok(signed) => drop(self.enter(turn, server, &client, r.public_info, signed, None)),
+                Err(e) if connection::token_refused(&e) => self.refused(turn, server).await,
+                Err(e) => {
+                    log::warn!("signed in, but: {e}");
+                    self.unreachable(turn, server, origin);
+                }
+            },
+            (Outcome::Login | Outcome::Wizard, _) if had => self.refused(turn, server).await,
+            (Outcome::Login | Outcome::Wizard, _) => {
+                let Some(server) = self.in_turn(turn, |_| session::save_server(&self.0.storage, server)) else { return };
+                self.login(turn, server).await;
+            }
+            (Outcome::ErrorPage(kind), _) => self.show(turn, SignInState::CannotConnect { server, kind }),
+            (Outcome::Alert { github: true, .. }, _) => self.refuse(turn, Problem::TooOld),
+            _ => self.refuse(turn, Problem::NoAnswer),
+        }
+    }
+
+    fn unreachable(&self, turn: u64, server: ServerInfo, origin: Origin) {
+        match origin {
+            Origin::Startup => self.show(turn, SignInState::CannotConnect { server, kind: ErrorKind::Unavailable }),
+            _ => self.refuse(turn, Problem::NoAnswer),
+        }
+    }
+
+    /// The kept token is good for nothing any more.
+    async fn refused(&self, turn: u64, server: ServerInfo) {
+        let server = self.in_turn(turn, |_| {
+            self.forget_token(&server.id);
+            let server = session::save_server(&self.0.storage, server);
+            session::forget_user(&self.0.storage, &server.id);
+            ServerInfo { user_id: None, ..server }
+        });
+        if let Some(server) = server {
+            self.login(turn, server).await;
+        }
+    }
+
+    // ------------------------------------------------------------ signing in
+
+    /// A client of its own for each attempt: one that comes too late cannot leave its token in
+    /// another's.
+    fn client(&self, server: &ServerInfo) -> Option<Client> {
+        connection::client_for(&self.0.device, server.address()?).ok()
+    }
+
+    async fn login(&self, turn: u64, server: ServerInfo) {
+        let (mut users, mut offered, mut disclaimer) = (Vec::new(), false, None);
+        if let Some(c) = self.client(&server) {
+            let answers = tokio::join!(
+                timeout(PAGE_TIMEOUT, c.get_public_users()),
+                timeout(PAGE_TIMEOUT, c.get_quick_connect_enabled()),
+                timeout(PAGE_TIMEOUT, c.get_branding_options()),
+            );
+            users = answers.0.ok().and_then(Result::ok).unwrap_or_default();
+            offered = answers.1.ok().and_then(Result::ok).unwrap_or(false);
+            disclaimer = answers.2.ok().and_then(Result::ok).and_then(|b| b.login_disclaimer).filter(|d| !d.trim().is_empty());
+        }
+        let quick_connect = if offered { QuickConnect::Offered } else { QuickConnect::Off };
+        self.show(turn, SignInState::Login { server, users, disclaimer, quick_connect, busy: false, problem: None });
+    }
+
+    /// Asks until somebody approved the code. None: the turn is over.
+    async fn approved(&self, turn: u64, server: &ServerInfo) -> Option<Result<(Client, AuthenticationResult), Problem>> {
+        let Some(client) = self.client(server) else { return Some(Err(Problem::NoAnswer)) };
+        let asked = match client.initiate_quick_connect().await {
+            Ok(asked) => asked,
+            Err(e) => {
+                log::warn!("quick connect: {e}");
+                return Some(Err(if e.status().is_some() { Problem::QuickConnectEnded } else { Problem::NoAnswer }));
+            }
+        };
+        let (Some(secret), Some(code)) = (asked.secret, asked.code) else { return Some(Err(Problem::QuickConnectEnded)) };
+        self.in_turn(turn, |s| {
+            s.send_modify(|s| {
+                if let SignInState::Login { quick_connect, .. } = s {
+                    *quick_connect = QuickConnect::Waiting { code };
+                }
+            });
+        })?;
+        loop {
+            sleep(self.0.options.quick_connect_every).await;
+            self.in_turn(turn, |_| ())?;
+            match client.get_quick_connect_state(&secret).await {
+                Ok(now) if now.authenticated == Some(true) => break,
+                Ok(_) => {}
+                // The server knows nothing of it any more. A question that is only lost is asked again.
+                Err(e) if e.status().is_some_and(|s| s.is_client_error()) => return Some(Err(Problem::QuickConnectEnded)),
+                Err(e) => log::info!("quick connect: {e}"),
+            }
+        }
+        // (Cancelled during the last question.)
+        self.in_turn(turn, |_| ())?;
+        let auth = client.authenticate_with_quick_connect(&QuickConnectDto { secret: Some(secret) }).await;
+        Some(auth.map(|auth| (client, auth)).map_err(|_| Problem::QuickConnectEnded))
+    }
+
+    /// The server gave a token (AUTH-112, AUTH-113).
+    async fn authenticated(&self, turn: u64, mut server: ServerInfo, client: Client, auth: AuthenticationResult, remember: bool) {
+        connection::apply_auth(&mut server, &client, &auth);
+        let (signed, info) = tokio::join!(session::complete_sign_in(&client), client.get_public_system_info());
+        match signed {
+            Ok(signed) => {
+                if !self.enter(turn, server, &client, info.ok(), signed, Some(remember)) {
+                    self.give_back(&client);
+                }
+            }
+            Err(e) => {
+                log::warn!("signed in, but: {e}");
+                self.give_back(&client);
+                self.login_says(turn, Problem::NoAnswer);
+            }
+        }
+    }
+
+    /// Shows the user in, unless the turn is over. `remember` None: signed in with the kept token.
+    fn enter(&self, turn: u64, server: ServerInfo, client: &Client, public_info: Option<PublicSystemInfo>, signed: SignedIn, remember: Option<bool>) -> bool {
+        let settings = UserSettings::from_dto(self.0.app.clone(), &client.user_id().unwrap_or_default(), &server.id, signed.display_prefs);
+        session::send_changes(&settings, client);
+        self.in_turn(turn, |state| {
+            let id = server.id.clone();
+            match (remember, server.access_token.clone()) {
+                (Some(true), Some(token)) => self.with_tokens(move |t| {
+                    if let Err(e) = t.set(&id, &token) {
+                        // Signed in all the same, until the program ends.
+                        log::warn!("the sign-in could not be kept: {e:#}");
+                    }
+                }),
+                (Some(_), _) => self.forget_token(&id),
+                (None, _) => {}
+            }
+            let server = session::save_server(&self.0.storage, server);
+            let session = Session { server, client: client.clone(), user: signed.user, public_info, settings };
+            state.send_replace(SignInState::SignedIn(Arc::new(session)));
+        })
+        .is_some()
+    }
+
+    /// Tells the server that this token is not used any more, and takes it from the client.
+    fn give_back(&self, client: &Client) {
+        // A client of its own for the request: this one has no token from now on.
+        let own = client.base_url().and_then(|u| connection::client_for(&self.0.device, u.as_str()).ok());
+        let token = client.token();
+        client.set_token(None);
+        client.set_user_id(None);
+        if let Some(own) = own.filter(|_| token.is_some()) {
+            own.set_token(token);
+            runtime::handle().spawn(async move { timeout(PAGE_TIMEOUT, own.report_session_ended()).await });
+        }
+    }
+
+    // ------------------------------------------------------------ tokens
+
+    /// In the order asked for.
+    fn with_tokens(&self, job: impl FnOnce(&dyn TokenStore) + Send + 'static) {
+        let _ = self.0.tokens.send(Box::new(job));
+    }
+
+    fn forget_token(&self, server_id: &str) {
+        let id = server_id.to_owned();
+        self.with_tokens(move |t| t.remove(&id));
+    }
+
+    async fn token(&self, server_id: &str) -> Option<String> {
+        let ((tell, told), id) = (oneshot::channel(), server_id.to_owned());
+        self.with_tokens(move |t| drop(tell.send(t.get(&id))));
+        told.await.ok()?.filter(|t| !t.is_empty())
+    }
+}
+
+/// A server as the local network knows it (AUTH-052).
+fn from_the_network(s: discovery::DiscoveredServer) -> ServerInfo {
+    ServerInfo {
+        local_address: Some(connection::discovered_local_address(&s.address, s.endpoint_address.as_deref())),
+        last_connection_mode: Some(ConnectionMode::Local),
+        id: s.id,
+        name: s.name,
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tokens::MemoryTokens;
+    use super::*;
+
+    fn quiet() -> SignIn {
+        let device = DeviceInfo { client: "esseFiN".into(), device: "test".into(), device_id: "t".into(), version: "0".into() };
+        let options = Options { look_for_servers: false, ..Default::default() };
+        SignIn::with(Storage::in_memory(), Arc::new(MemoryTokens::default()), device, options)
+    }
+
+    fn answer(id: &str, from: &str) -> ServerInfo {
+        from_the_network(discovery::DiscoveredServer { id: id.into(), name: id.into(), address: "http://172.17.0.2:8096".into(), endpoint_address: Some(from.into()) })
+    }
+
+    fn lists(s: &SignIn) -> (Vec<String>, Vec<String>, bool) {
+        let SignInState::Servers { saved, found, busy, .. } = s.shown() else { panic!("no server list") };
+        let addresses = |l: Vec<ServerInfo>| l.iter().map(|s| s.address().unwrap_or_default().to_owned()).collect();
+        (addresses(saved), addresses(found), busy)
+    }
+
+    #[test]
+    fn servers_of_the_network_fill_the_list_that_is_on_screen() {
+        let s = quiet();
+        session::save_server(&s.0.storage, ServerInfo { id: "den".into(), local_address: Some("http://10.0.0.9:8096".into()), user_id: Some("u".into()), ..Default::default() });
+        s.show_servers();
+        // Also while a server is being tried.
+        s.take_over(s.servers(true));
+        s.found(1, vec![answer("den", "10.0.0.5:0"), answer("attic", "10.0.0.6:0")]);
+        assert_eq!(lists(&s), (vec!["http://10.0.0.5:8096".into()], vec!["http://10.0.0.6:8096".into()], true));
+        assert_eq!(s.saved()[0].user_id.as_deref(), Some("u"));
+        assert!(session::saved_servers(&s.0.storage).get("attic").is_none(), "only found, not chosen");
+    }
+
+    #[test]
+    fn a_search_that_is_over_changes_nothing() {
+        let s = quiet();
+        s.show_servers();
+        s.show_servers();
+        s.found(1, vec![answer("attic", "10.0.0.6:0")]);
+        assert_eq!(lists(&s).1, Vec::<String>::new());
+        s.start();
+        s.found(3, vec![answer("attic", "10.0.0.6:0")]);
+        assert_eq!(lists(&s).1.len(), 1, "without a saved server a start opens the list");
+    }
+}

@@ -1,0 +1,524 @@
+//! Signing in, against the pretend server. Nothing here asks the network for other servers or
+//! touches the keychain.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use essefin_engine::jellyfin::connection::{ConnectionMode, ErrorKind, ServerInfo};
+use essefin_engine::jellyfin::session::{Session, save_server, saved_servers};
+use essefin_engine::jellyfin::sign_in::{Options, Problem, QuickConnect, SignIn, SignInState as State};
+use essefin_engine::jellyfin::tokens::{MemoryTokens, TokenStore};
+use essefin_engine::runtime;
+use essefin_engine::settings::storage::Storage;
+use fake_server::{Answer, Fake, Rule, SERVER_ID, TOKEN, USER_ID};
+use jellyfin_api::DeviceInfo;
+use serde_json::json;
+use tokio::sync::watch;
+use tokio::time::sleep;
+
+fn run(test: impl Future<Output = ()>) {
+    runtime::handle().block_on(test);
+}
+
+/// One installation: what is on disk and in the keychain stays when the program is started again.
+struct Home {
+    storage: Storage,
+    tokens: Arc<dyn TokenStore>,
+}
+
+impl Home {
+    fn new() -> Self {
+        Self::with(MemoryTokens::default())
+    }
+    fn with(tokens: impl TokenStore + 'static) -> Self {
+        Self { storage: Storage::in_memory(), tokens: Arc::new(tokens) }
+    }
+    fn open(&self) -> (SignIn, watch::Receiver<State>) {
+        let device = DeviceInfo { client: "esseFiN".into(), device: "test".into(), device_id: "t".into(), version: "0".into() };
+        let options = Options { quick_connect_every: Duration::from_millis(50), look_for_servers: false };
+        let s = SignIn::with(self.storage.clone(), self.tokens.clone(), device, options);
+        let watch = s.watch();
+        (s, watch)
+    }
+    /// A server signed in to on an earlier day.
+    fn signed_in_to(&self, address: &str, id: &str) {
+        save_server(&self.storage, ServerInfo {
+            id: id.into(),
+            name: "Den".into(),
+            manual_address: Some(format!("http://{address}")),
+            last_connection_mode: Some(ConnectionMode::Manual),
+            user_id: Some(USER_ID.into()),
+            access_token: Some(TOKEN.into()),
+            ..Default::default()
+        });
+        self.tokens.set(id, TOKEN).unwrap();
+    }
+    fn token(&self) -> Option<String> {
+        self.tokens.get(SERVER_ID)
+    }
+}
+
+fn say(s: &State) -> String {
+    match s {
+        State::Starting => "Starting".into(),
+        State::Servers { saved, found, busy, problem } => format!("Servers {{ {} saved, {} found, busy: {busy}, {problem:?} }}", saved.len(), found.len()),
+        State::Login { server, users, quick_connect, busy, problem, .. } => {
+            format!("Login {{ {:?}, {} users, {quick_connect:?}, busy: {busy}, {problem:?} }}", server.name, users.len())
+        }
+        State::CannotConnect { kind, .. } => format!("CannotConnect {{ {kind:?} }}"),
+        State::SignedIn(s) => format!("SignedIn({:?})", s.user.name),
+    }
+}
+
+/// Waits for a state that fits and returns it.
+async fn until(watch: &mut watch::Receiver<State>, what: &str, fits: impl Fn(&State) -> bool) -> State {
+    if let Ok(s) = tokio::time::timeout(Duration::from_secs(5), watch.wait_for(|s| fits(s))).await {
+        return s.unwrap().clone();
+    }
+    panic!("waited for {what}, but it is {}", say(&watch.borrow()));
+}
+
+async fn until_login(watch: &mut watch::Receiver<State>) -> (ServerInfo, Option<Problem>) {
+    match until(watch, "the sign-in page", |s| matches!(s, State::Login { busy: false, .. })).await {
+        State::Login { server, problem, .. } => (server, problem),
+        _ => unreachable!(),
+    }
+}
+
+async fn until_signed_in(watch: &mut watch::Receiver<State>) -> Arc<Session> {
+    match until(watch, "somebody signed in", |s| matches!(s, State::SignedIn(_))).await {
+        State::SignedIn(s) => s,
+        _ => unreachable!(),
+    }
+}
+
+async fn until_problem(watch: &mut watch::Receiver<State>) -> Problem {
+    match until(watch, "a problem on the server list", |s| matches!(s, State::Servers { busy: false, problem: Some(_), .. })).await {
+        State::Servers { problem: Some(p), .. } => p,
+        _ => unreachable!(),
+    }
+}
+
+/// The token is written after the window went on.
+async fn until_token(home: &Home, token: Option<&str>) {
+    let end = Instant::now() + Duration::from_secs(5);
+    while home.token().as_deref() != token {
+        assert!(Instant::now() < end, "the token is {:?}, not {token:?}", home.token());
+        sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// On the sign-in page of a new server.
+async fn at_the_door(home: &Home) -> (Fake, SignIn, watch::Receiver<State>) {
+    let fake = fake_server::start(0).await;
+    let (s, mut watch) = home.open();
+    s.show_servers();
+    s.add_server(&fake.addr.to_string());
+    until_login(&mut watch).await;
+    (fake, s, watch)
+}
+
+async fn code(watch: &mut watch::Receiver<State>) -> String {
+    match until(watch, "a code", |s| matches!(s, State::Login { quick_connect: QuickConnect::Waiting { .. }, .. })).await {
+        State::Login { quick_connect: QuickConnect::Waiting { code }, .. } => code,
+        _ => unreachable!(),
+    }
+}
+
+fn answer(fake: &Fake, path: &str, answer: Answer) {
+    fake.rule(Rule { path: path.into(), answer, ..Default::default() });
+}
+
+#[test]
+fn a_typed_address_leads_to_the_sign_in_page() {
+    run(async {
+        let home = Home::new();
+        let (_fake, _s, mut watch) = at_the_door(&home).await;
+        let State::Login { server, users, disclaimer, quick_connect, problem, .. } = watch.borrow_and_update().clone() else { panic!() };
+        assert_eq!((server.name.as_str(), users.len(), quick_connect, problem), ("Fake Jellyfin", 1, QuickConnect::Offered, None));
+        assert!(disclaimer.unwrap().contains("fake server"));
+        assert_eq!(saved_servers(&home.storage).servers.len(), 1);
+    });
+}
+
+#[test]
+fn an_address_with_nothing_behind_it_says_so() {
+    run(async {
+        let (s, mut watch) = Home::new().open();
+        s.show_servers();
+        for nothing in ["127.0.0.1:9", "", "not an address"] {
+            s.add_server(nothing);
+            assert_eq!(until_problem(&mut watch).await, Problem::NoAnswer, "{nothing:?}");
+            s.show_servers();
+            until(&mut watch, "a clean list", |s| matches!(s, State::Servers { problem: None, .. })).await;
+        }
+    });
+}
+
+#[test]
+fn an_address_with_something_else_behind_it_says_so() {
+    run(async {
+        for other in [Answer::Status(404), Answer::Json(json!({ "hello": "there" })), Answer::Json(json!([1, 2]))] {
+            let fake = fake_server::start(0).await;
+            answer(&fake, "/System/Info/Public", other.clone());
+            let (s, mut watch) = Home::new().open();
+            s.add_server(&fake.addr.to_string());
+            assert_eq!(until_problem(&mut watch).await, Problem::NotAServer, "{other:?}");
+        }
+    });
+}
+
+#[test]
+fn a_server_that_is_too_old_says_so() {
+    run(async {
+        let fake = fake_server::start(0).await;
+        answer(&fake, "/System/Info/Public", Answer::Json(json!({ "Id": SERVER_ID, "ServerName": "Old", "Version": "10.8.13" })));
+        let home = Home::new();
+        let (s, mut watch) = home.open();
+        s.add_server(&fake.addr.to_string());
+        assert_eq!(until_problem(&mut watch).await, Problem::TooOld);
+        assert!(saved_servers(&home.storage).servers.is_empty());
+    });
+}
+
+#[test]
+fn the_right_password_signs_in_and_is_remembered() {
+    run(async {
+        let home = Home::new();
+        let (_fake, s, mut watch) = at_the_door(&home).await;
+        s.password("demo", "", true);
+        let session = until_signed_in(&mut watch).await;
+        assert_eq!((session.user.name.as_deref(), session.user_id().as_str()), (Some("demo"), USER_ID));
+        assert_eq!((session.client.token().as_deref(), session.server.access_token.as_deref()), (Some(TOKEN), None));
+        assert_eq!(session.server_version(), Some((10, 11, 0)));
+        until_token(&home, Some(TOKEN)).await;
+
+        let (again, mut watch) = home.open();
+        again.start();
+        assert_eq!(until_signed_in(&mut watch).await.server.name, "Fake Jellyfin");
+    });
+}
+
+#[test]
+fn an_address_typed_again_needs_no_second_password() {
+    run(async {
+        let home = Home::new();
+        let fake = fake_server::start(0).await;
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        let (s, mut watch) = home.open();
+        s.show_servers();
+        s.add_server(&fake.addr.to_string());
+        until_signed_in(&mut watch).await;
+    });
+}
+
+#[test]
+fn not_remembered_means_no_token_is_kept() {
+    run(async {
+        let home = Home::new();
+        // Not even the one of another day.
+        home.tokens.set(SERVER_ID, "old").unwrap();
+        let (_fake, s, mut watch) = at_the_door(&home).await;
+        s.password("demo", "", false);
+        until_signed_in(&mut watch).await;
+        until_token(&home, None).await;
+
+        let (again, mut watch) = home.open();
+        again.start();
+        assert_eq!(until_login(&mut watch).await.0.id, SERVER_ID);
+        assert_eq!(home.token(), None);
+    });
+}
+
+#[test]
+fn a_wrong_password_says_so() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        for (status, problem) in [(401, Problem::WrongPassword), (403, Problem::NotAllowed), (500, Problem::NoAnswer)] {
+            answer(&fake, "/Users/AuthenticateByName", Answer::Status(status));
+            s.password("demo", "wrong", true);
+            until(&mut watch, "an attempt", |s| matches!(s, State::Login { problem: Some(p), .. } if *p == problem)).await;
+            let (server, _) = until_login(&mut watch).await;
+            assert_eq!(server.name, "Fake Jellyfin");
+        }
+        assert_eq!(home.token(), None);
+        fake.clear();
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+    });
+}
+
+#[test]
+fn a_refused_token_leads_to_the_sign_in_page() {
+    run(async {
+        let home = Home::new();
+        let fake = fake_server::start(0).await;
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        fake.revoke_tokens();
+        let (s, mut watch) = home.open();
+        s.start();
+        assert_eq!(until_login(&mut watch).await, (saved_servers(&home.storage).sorted()[0].clone(), None));
+        until_token(&home, None).await;
+    });
+}
+
+/// Asking for the password again would not help, and the token may be good.
+#[test]
+fn a_server_in_trouble_does_not_cost_the_sign_in() {
+    run(async {
+        let home = Home::new();
+        let fake = fake_server::start(0).await;
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        answer(&fake, "/System/Info", Answer::Status(503));
+        answer(&fake, "/System/Info/Public", Answer::Normal);
+        let (s, mut watch) = home.open();
+        s.start();
+        until(&mut watch, "the error page", |s| matches!(s, State::CannotConnect { kind: ErrorKind::Unavailable, .. })).await;
+        assert_eq!(home.token().as_deref(), Some(TOKEN));
+        fake.clear();
+        s.try_again();
+        until_signed_in(&mut watch).await;
+    });
+}
+
+#[test]
+fn a_server_that_is_off_can_be_tried_again() {
+    let other = tokio::runtime::Runtime::new().unwrap();
+    let addr = other.block_on(fake_server::spawn(0));
+    other.shutdown_timeout(Duration::from_secs(2));
+    run(async {
+        let home = Home::new();
+        home.signed_in_to(&addr.to_string(), SERVER_ID);
+        let (s, mut watch) = home.open();
+        s.start();
+        let state = until(&mut watch, "the error page", |s| matches!(s, State::CannotConnect { .. })).await;
+        let State::CannotConnect { server, kind } = state else { unreachable!() };
+        assert_eq!((server.name.as_str(), kind), ("Den", ErrorKind::Unavailable));
+        fake_server::start(addr.port()).await;
+        s.try_again();
+        until_signed_in(&mut watch).await;
+    });
+}
+
+#[test]
+fn another_server_at_the_address_can_be_used_anyway() {
+    run(async {
+        let home = Home::new();
+        let fake = fake_server::start(0).await;
+        home.signed_in_to(&fake.addr.to_string(), "another");
+        let (s, mut watch) = home.open();
+        s.start();
+        until(&mut watch, "the error page", |s| matches!(s, State::CannotConnect { kind: ErrorKind::Mismatch, .. })).await;
+        assert!(fake.seen().iter().all(|r| !r.auth.as_deref().unwrap_or_default().contains(TOKEN)), "the token is not for this server");
+        s.connect_anyway();
+        assert_eq!(until_login(&mut watch).await.0.id, SERVER_ID);
+        assert_eq!(saved_servers(&home.storage).servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), [SERVER_ID]);
+        assert_eq!(home.tokens.get("another"), None);
+    });
+}
+
+#[test]
+fn quick_connect_signs_in_when_approved() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        s.quick_connect();
+        let code = code(&mut watch).await;
+        assert!(fake.approve_quick_connect(&code));
+        assert_eq!(until_signed_in(&mut watch).await.user.name.as_deref(), Some("demo"));
+        until_token(&home, Some(TOKEN)).await;
+    });
+}
+
+#[test]
+fn quick_connect_cancelled_stays_signed_out() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        s.quick_connect();
+        let code = code(&mut watch).await;
+        s.cancel_quick_connect();
+        assert!(fake.approve_quick_connect(&code));
+        sleep(Duration::from_secs(1)).await;
+        assert_eq!(say(&watch.borrow_and_update()), r#"Login { "Fake Jellyfin", 1 users, Offered, busy: false, None }"#);
+        assert_eq!(home.token(), None);
+    });
+}
+
+/// Closed while the server is already handing out the token: it is given back.
+#[test]
+fn quick_connect_cancelled_at_the_last_moment_stays_signed_out() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        fake.rule(Rule { path: "/Users/AuthenticateWithQuickConnect".into(), delay: Duration::from_millis(400), ..Default::default() });
+        s.quick_connect();
+        let code = code(&mut watch).await;
+        fake.approve_quick_connect(&code);
+        let asked = |path: &str| fake.seen().iter().any(|r| r.path == path);
+        while !asked("/Users/AuthenticateWithQuickConnect") {
+            sleep(Duration::from_millis(5)).await;
+        }
+        s.cancel_quick_connect();
+        sleep(Duration::from_secs(1)).await;
+        assert!(matches!(&*watch.borrow_and_update(), State::Login { quick_connect: QuickConnect::Offered, busy: false, .. }));
+        assert_eq!(home.token(), None);
+        assert!(asked("/Sessions/Logout"));
+    });
+}
+
+#[test]
+fn quick_connect_that_ran_out_says_so() {
+    run(async {
+        let (fake, s, mut watch) = at_the_door(&Home::new()).await;
+        s.quick_connect();
+        code(&mut watch).await;
+        // One question that is lost is no end.
+        fake.rule(Rule { path: "/QuickConnect/Connect".into(), answer: Answer::Status(404), ..Default::default() });
+        let ended = |s: &State| matches!(s, State::Login { quick_connect: QuickConnect::Offered, problem: Some(Problem::QuickConnectEnded), busy: false, .. });
+        until(&mut watch, "the end of it", ended).await;
+        fake.clear();
+        s.quick_connect();
+        let code = code(&mut watch).await;
+        fake.approve_quick_connect(&code);
+        until_signed_in(&mut watch).await;
+    });
+}
+
+/// A keychain that waits for its own password.
+struct Slow;
+impl TokenStore for Slow {
+    fn get(&self, _: &str) -> Option<String> {
+        std::thread::sleep(Duration::from_secs(2));
+        Some(TOKEN.into())
+    }
+    fn set(&self, _: &str, _: &str) -> anyhow::Result<()> {
+        std::thread::sleep(Duration::from_secs(2));
+        Ok(())
+    }
+    fn remove(&self, _: &str) {
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
+#[test]
+fn a_slow_keychain_does_not_hold_the_caller() {
+    run(async {
+        let home = Home::with(Slow);
+        let fake = fake_server::start(0).await;
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        let (s, mut watch) = home.open();
+        let began = Instant::now();
+        s.start();
+        assert!(began.elapsed() < Duration::from_millis(50), "{:?}", began.elapsed());
+        // Nor the rest of the window.
+        s.show_servers();
+        until(&mut watch, "the server list", |s| matches!(s, State::Servers { saved, .. } if saved.len() == 1)).await;
+        assert!(began.elapsed() < Duration::from_millis(500), "{:?}", began.elapsed());
+    });
+}
+
+#[test]
+fn a_keychain_that_refuses_does_not_undo_the_sign_in() {
+    struct Refuses;
+    impl TokenStore for Refuses {
+        fn get(&self, _: &str) -> Option<String> {
+            None
+        }
+        fn set(&self, _: &str, _: &str) -> anyhow::Result<()> {
+            anyhow::bail!("locked")
+        }
+        fn remove(&self, _: &str) {}
+    }
+    run(async {
+        let (_fake, s, mut watch) = at_the_door(&Home::with(Refuses)).await;
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+        sleep(Duration::from_millis(200)).await;
+        assert!(matches!(&*watch.borrow_and_update(), State::SignedIn(_)));
+    });
+}
+
+#[test]
+fn signing_out_keeps_the_server() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        s.password("demo", "", true);
+        let session = until_signed_in(&mut watch).await;
+        until_token(&home, Some(TOKEN)).await;
+        s.sign_out();
+        // At once: nothing of the user is shown any longer.
+        assert!(matches!(&*watch.borrow_and_update(), State::Login { server, .. } if server.name == "Fake Jellyfin"));
+        until_login(&mut watch).await;
+        until_token(&home, None).await;
+        let saved = saved_servers(&home.storage).servers;
+        assert_eq!((saved.len(), saved[0].user_id.as_deref()), (1, None));
+        assert!(fake.seen().iter().any(|r| r.path == "/Sessions/Logout" && r.auth.as_deref().unwrap_or_default().contains(TOKEN)));
+        assert_eq!(session.client.token(), None, "nobody can go on with it");
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+    });
+}
+
+#[test]
+fn a_newer_command_wins() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        fake.rule(Rule { path: "/Users/AuthenticateByName".into(), delay: Duration::from_millis(400), ..Default::default() });
+        s.password("demo", "", true);
+        s.show_servers();
+        sleep(Duration::from_secs(1)).await;
+        assert_eq!(say(&watch.borrow_and_update()), "Servers { 1 saved, 0 found, busy: false, None }");
+        assert_eq!(home.token(), None);
+    });
+}
+
+#[test]
+fn a_server_can_be_chosen_and_forgotten() {
+    run(async {
+        let home = Home::new();
+        let fake = fake_server::start(0).await;
+        home.signed_in_to("127.0.0.1:9", "off");
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        let (s, mut watch) = home.open();
+        s.show_servers();
+        s.choose_server("off");
+        assert_eq!(until_problem(&mut watch).await, Problem::NoAnswer);
+        s.choose_server("nobody knows");
+        s.choose_server(SERVER_ID);
+        until_signed_in(&mut watch).await;
+        s.show_servers();
+        s.forget_server(SERVER_ID);
+        until(&mut watch, "a shorter list", |s| matches!(s, State::Servers { saved, .. } if saved.len() == 1 && saved[0].id == "off")).await;
+        until_token(&home, None).await;
+    });
+}
+
+#[test]
+fn without_a_server_it_starts_with_the_list() {
+    run(async {
+        let (s, mut watch) = Home::new().open();
+        s.start();
+        until(&mut watch, "the server list", |s| matches!(s, State::Servers { saved, busy: false, problem: None, .. } if saved.is_empty())).await;
+    });
+}
+
+#[test]
+fn what_a_user_sets_is_saved_on_the_server() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        s.password("demo", "", true);
+        let session = until_signed_in(&mut watch).await;
+        session.settings.set("homesection0", Some("nextup"), true);
+        session.settings.set("homesection1", Some("none"), true);
+        sleep(Duration::from_millis(500)).await;
+        let kept = fake.state().preferences(USER_ID);
+        assert_eq!((&kept["CustomPrefs"]["homesection0"], &kept["CustomPrefs"]["homesection1"]), (&json!("nextup"), &json!("none")));
+        let sent = fake.seen().iter().filter(|r| r.method == "POST" && r.path.starts_with("/DisplayPreferences/")).count();
+        assert_eq!(sent, 1, "changes that come together are sent together");
+    });
+}

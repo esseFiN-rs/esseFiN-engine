@@ -299,6 +299,11 @@ pub async fn try_reconnect(
     None
 }
 
+/// The server knows the token no longer, or its user may not come in.
+pub fn token_refused(e: &jellyfin_api::Error) -> bool {
+    matches!(e.status().map(|s| s.as_u16()), Some(401 | 403))
+}
+
 /// Outcome of connecting to one server (AUTH-034…AUTH-040).
 #[derive(Clone)]
 pub struct ConnectResult {
@@ -351,6 +356,11 @@ pub async fn connect_to_server(device: &DeviceInfo, saved: ServerInfo, auto_logi
                     server.local_address = Some(l);
                 }
             }
+            // The server is in trouble. The token may be good: nobody has to sign in again for that.
+            Err(e) if !token_refused(&e) => {
+                log::info!("the saved token could not be checked: {e}");
+                return ConnectResult { state: ConnectionState::Unavailable, server: saved, client: None, public_info: Some(info) };
+            }
             Err(e) => {
                 log::info!("saved token rejected: {e}");
                 server.access_token = None;
@@ -371,27 +381,58 @@ pub async fn update_saved_server_id(device: &DeviceInfo, s: &ServerInfo) -> Opti
     info.id.filter(|id| !id.is_empty())
 }
 
-/// Add a server by user-entered address (Add Server page, AUTH-08x): probe and build a record.
-pub async fn add_server(device: &DeviceInfo, address: &str) -> jellyfin_api::Result<(ServerInfo, Client, PublicSystemInfo)> {
-    let normalized = jellyfin_api::normalize_address(&normalize_address(address))?;
-    let addr = normalized.as_str().trim_end_matches('/').to_string();
-    let (client, info) = probe(device, &addr).await?;
-    if !version_supported(info.version.as_deref().unwrap_or_default()) {
-        return Err(jellyfin_api::Error::Other(format!(
-            "server version {} is not supported",
-            info.version.as_deref().unwrap_or("unknown")
-        )));
+/// Why no server was found at a typed address. The later says more than the earlier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum AddError {
+    NoAnswer,
+    /// Something answers, but it is no Jellyfin server.
+    NotAServer,
+    TooOld,
+}
+
+/// The server at an address as somebody types it (AUTH-091). With no scheme both are asked at
+/// once, and the answer over https counts first.
+pub async fn add_server(device: &DeviceInfo, typed: &str) -> Result<ServerInfo, AddError> {
+    let asked: Vec<_> = address_candidates(typed)
+        .into_iter()
+        .map(|address| {
+            let device = device.clone();
+            tokio::spawn(async move { server_at(&device, address).await })
+        })
+        .collect();
+    let mut why = AddError::NoAnswer;
+    for answer in asked {
+        match answer.await.unwrap_or(Err(AddError::NoAnswer)) {
+            Ok(server) => return Ok(server),
+            Err(e) => why = why.max(e),
+        }
     }
-    let server = ServerInfo {
-        id: info.id.clone().unwrap_or_default(),
-        name: info.server_name.clone().unwrap_or_default(),
-        manual_address: Some(addr),
-        local_address: info.local_address.clone().filter(|l| !l.is_empty()),
+    Err(why)
+}
+
+async fn server_at(device: &DeviceInfo, address: String) -> Result<ServerInfo, AddError> {
+    use jellyfin_api::Error;
+    let (_, info) = probe(device, &address).await.map_err(|e| {
+        log::info!("{address}: {e}");
+        match e {
+            Error::Status { .. } | Error::Decode(_) => AddError::NotAServer,
+            Error::Http(e) if e.is_decode() => AddError::NotAServer,
+            _ => AddError::NoAnswer,
+        }
+    })?;
+    let id = info.id.filter(|id| !id.is_empty()).ok_or(AddError::NotAServer)?;
+    if !version_supported(info.version.as_deref().unwrap_or_default()) {
+        return Err(AddError::TooOld);
+    }
+    Ok(ServerInfo {
+        id,
+        name: info.server_name.unwrap_or_default(),
+        manual_address: Some(address),
+        local_address: info.local_address.filter(|l| !l.is_empty()),
         last_connection_mode: Some(ConnectionMode::Manual),
         date_last_accessed: now_ms(),
         ..Default::default()
-    };
-    Ok((server, client, info))
+    })
 }
 
 /// Why sign-in failed (AUTH-111).
@@ -742,12 +783,11 @@ mod live_tests {
     fn add_server_probes_and_builds_record() {
         rt().block_on(async {
             let addr = fake_server::spawn(0).await;
-            let (server, _client, info) = add_server(&device(), &format!("{addr}")).await.unwrap();
+            let server = add_server(&device(), &format!("{addr}")).await.unwrap();
             assert_eq!(server.id, fake_server::SERVER_ID);
             assert_eq!(server.name, "Fake Jellyfin");
             assert_eq!(server.manual_address.as_deref(), Some(format!("http://{addr}").as_str()));
             assert_eq!(server.last_connection_mode, Some(ConnectionMode::Manual));
-            assert_eq!(info.version.as_deref(), Some("10.11.0"));
         });
     }
 

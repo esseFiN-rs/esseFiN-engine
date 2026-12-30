@@ -1,11 +1,14 @@
-//! This device's identity, the saved servers with their sign-ins, and the signed-in session
-//! (AUTH-030, AUTH-040, AUTH-087, AUTH-112…AUTH-115, AUTH-160…AUTH-162).
+//! This device's identity, the saved servers and the signed-in session (AUTH-030, AUTH-040,
+//! AUTH-087, AUTH-112…AUTH-115, AUTH-160…AUTH-162).
 
+use std::time::Duration;
+
+use jellyfin_api::generated::api::{GetDisplayPreferencesParams, UpdateDisplayPreferencesParams};
 use jellyfin_api::models::{DisplayPreferencesDto, PublicSystemInfo, UserDto, UserPolicy};
 use jellyfin_api::{Client, DeviceInfo};
 
 use super::connection::{self, Credentials, ServerInfo};
-use super::tokens::TokenStore;
+use crate::runtime;
 use crate::settings::storage::Storage;
 use crate::settings::user::{CLIENT_ID, DISPLAY_PREFERENCES_ID, UserSettings};
 
@@ -38,66 +41,41 @@ pub fn device_info(storage: &Storage, program: &str, version: &str) -> DeviceInf
     DeviceInfo { client: program.to_owned(), device: computer_name(program), device_id: device_id(storage), version: version.to_owned() }
 }
 
-/// The servers as they are in the settings: without tokens.
-fn list(storage: &Storage) -> Credentials {
+/// The saved servers, without tokens: those are in a [`TokenStore`](super::tokens::TokenStore),
+/// which may take its time, so nothing here waits for it.
+pub fn saved_servers(storage: &Storage) -> Credentials {
     storage.get_typed(connection::CREDENTIALS_KEY).unwrap_or_default()
 }
 
-fn save_list(storage: &Storage, c: &Credentials) {
-    let mut c = c.clone();
+fn change_servers<T>(storage: &Storage, change: impl FnOnce(&mut Credentials) -> T) -> T {
+    let mut c = saved_servers(storage);
+    let result = change(&mut c);
     c.servers.iter_mut().for_each(|s| s.access_token = None);
     storage.set_typed(connection::CREDENTIALS_KEY, &c);
+    result
 }
 
-fn keep_token(tokens: &dyn TokenStore, server: &ServerInfo) {
-    let Some(token) = server.access_token.as_deref().filter(|t| !t.is_empty()) else { return };
-    if let Err(e) = tokens.set(&server.id, token) {
-        // Signed in all the same, until the program ends.
-        log::warn!("the sign-in to {} could not be kept: {e:#}", server.name);
-    }
+/// Merges a server into the saved ones and returns the merged record, without a token.
+pub fn save_server(storage: &Storage, server: ServerInfo) -> ServerInfo {
+    let merged = change_servers(storage, |c| c.add_or_update(server).clone());
+    ServerInfo { access_token: None, ..merged }
 }
 
-/// The saved servers with their tokens.
-pub fn load_credentials(storage: &Storage, tokens: &dyn TokenStore) -> Credentials {
-    let mut c = list(storage);
-    c.servers.iter_mut().for_each(|s| s.access_token = tokens.get(&s.id));
-    c
+/// Signed out of this server: it stays in the list.
+pub fn forget_user(storage: &Storage, server_id: &str) {
+    change_servers(storage, |c| c.get_mut(server_id).map(|s| s.user_id = None));
 }
 
-pub fn save_credentials(storage: &Storage, tokens: &dyn TokenStore, c: &Credentials) {
-    save_list(storage, c);
-    c.servers.iter().for_each(|s| keep_token(tokens, s));
+pub fn remove_server(storage: &Storage, server_id: &str) {
+    change_servers(storage, |c| c.remove(server_id));
 }
 
-/// Merges a server into the saved ones and returns the merged record.
-pub fn persist_server(storage: &Storage, tokens: &dyn TokenStore, server: ServerInfo) -> ServerInfo {
-    let mut c = list(storage);
-    let mut merged = c.add_or_update(server).clone();
-    save_list(storage, &c);
-    if merged.has_token() {
-        keep_token(tokens, &merged);
-    } else {
-        merged.access_token = tokens.get(&merged.id);
-    }
-    merged
-}
-
-/// Forgets a server's token and user (signed out, or the token was refused).
-pub fn clear_server_token(storage: &Storage, tokens: &dyn TokenStore, server_id: &str) {
-    let mut c = list(storage);
-    if let Some(s) = c.get_mut(server_id) {
-        s.user_id = None;
-    }
-    save_list(storage, &c);
-    tokens.remove(server_id);
-}
-
-/// Forgets a server altogether.
-pub fn remove_server(storage: &Storage, tokens: &dyn TokenStore, server_id: &str) {
-    let mut c = list(storage);
-    c.remove(server_id);
-    save_list(storage, &c);
-    tokens.remove(server_id);
+/// Another server answers at the address of `old_id` (AUTH-043). None: there is no such server.
+pub fn replace_server(storage: &Storage, old_id: &str, new_id: &str) -> Option<ServerInfo> {
+    change_servers(storage, |c| {
+        c.replace_server_id(old_id, new_id);
+        c.get(new_id).cloned()
+    })
 }
 
 /// What is fetched after signing in (AUTH-113, AUTH-115).
@@ -112,7 +90,7 @@ pub async fn complete_sign_in(client: &Client) -> jellyfin_api::Result<SignedIn>
     let user = client.get_current_user().await?;
     let user_id = user.id.clone().unwrap_or_default();
     client.set_user_id(Some(user_id.clone()));
-    let params = jellyfin_api::generated::api::GetDisplayPreferencesParams { user_id: Some(user_id), ..Default::default() };
+    let params = GetDisplayPreferencesParams { user_id: Some(user_id), ..Default::default() };
     let display_prefs = client.get_display_preferences(DISPLAY_PREFERENCES_ID, CLIENT_ID, &params).await.unwrap_or_else(|e| {
         log::warn!("display preferences unavailable: {e}");
         DisplayPreferencesDto { custom_prefs: Some(Default::default()), ..Default::default() }
@@ -121,6 +99,22 @@ pub async fn complete_sign_in(client: &Client) -> jellyfin_api::Result<SignedIn>
         log::warn!("capabilities report failed: {e}");
     }
     Ok(SignedIn { user, display_prefs })
+}
+
+/// What this user sets is sent to the server, changes that come together at once (PREF-002).
+pub fn send_changes(settings: &UserSettings, client: &Client) {
+    let (pending, client) = (settings.pending(), client.clone());
+    settings.on_save_requested(move || {
+        let (pending, client) = (pending.clone(), client.clone());
+        runtime::handle().spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let Some(dto) = pending.take() else { return };
+            let params = UpdateDisplayPreferencesParams { user_id: client.user_id() };
+            if let Err(e) = client.update_display_preferences(DISPLAY_PREFERENCES_ID, CLIENT_ID, &params, &dto).await {
+                log::warn!("the display preferences could not be saved: {e}");
+            }
+        });
+    });
 }
 
 /// A user signed in to a server.
@@ -149,7 +143,6 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tokens::MemoryTokens;
     use super::*;
 
     fn server(id: &str, token: Option<&str>) -> ServerInfo {
@@ -174,47 +167,45 @@ mod tests {
 
     #[test]
     fn the_token_is_not_in_the_settings_file() {
-        let (s, t) = (Storage::in_memory(), MemoryTokens::default());
-        persist_server(&s, &t, server("x", Some("secret")));
+        let s = Storage::in_memory();
+        assert_eq!(save_server(&s, server("x", Some("secret"))).access_token, None);
         assert!(!s.get_string(connection::CREDENTIALS_KEY).unwrap().contains("secret"));
-        assert_eq!(load_credentials(&s, &t).get("x").unwrap().access_token.as_deref(), Some("secret"));
-        clear_server_token(&s, &t, "x");
-        assert_eq!(t.get("x"), None);
-        let left = load_credentials(&s, &t);
+        assert_eq!(saved_servers(&s).get("x").unwrap().user_id.as_deref(), Some("u"));
+    }
+
+    #[test]
+    fn signing_out_keeps_the_server() {
+        let s = Storage::in_memory();
+        save_server(&s, server("x", Some("secret")));
+        forget_user(&s, "x");
+        let left = saved_servers(&s);
         assert_eq!((left.get("x").unwrap().name.as_str(), left.get("x").unwrap().user_id.as_deref()), ("Den", None));
     }
 
     #[test]
-    fn news_of_a_server_keeps_its_sign_in() {
-        let (s, t) = (Storage::in_memory(), MemoryTokens::default());
-        persist_server(&s, &t, server("x", Some("secret")));
-        let merged = persist_server(&s, &t, ServerInfo { local_address: Some("http://10.0.0.2:8096".into()), ..server("x", None) });
-        assert_eq!((merged.access_token.as_deref(), merged.user_id.as_deref()), (Some("secret"), Some("u")));
+    fn news_of_a_server_keeps_its_user() {
+        let s = Storage::in_memory();
+        save_server(&s, server("x", Some("secret")));
+        let merged = save_server(&s, ServerInfo { local_address: Some("http://10.0.0.2:8096".into()), ..server("x", None) });
+        assert_eq!((merged.local_address.as_deref(), merged.user_id.as_deref()), (Some("http://10.0.0.2:8096"), Some("u")));
     }
 
     #[test]
-    fn a_forgotten_server_leaves_nothing() {
-        let (s, t) = (Storage::in_memory(), MemoryTokens::default());
-        persist_server(&s, &t, server("x", Some("one")));
-        persist_server(&s, &t, server("y", Some("two")));
-        remove_server(&s, &t, "x");
-        assert_eq!((t.get("x"), t.get("y").as_deref()), (None, Some("two")));
-        assert_eq!(load_credentials(&s, &t).servers.len(), 1);
+    fn a_forgotten_server_leaves_the_others() {
+        let s = Storage::in_memory();
+        save_server(&s, server("x", None));
+        save_server(&s, server("y", None));
+        remove_server(&s, "x");
+        assert_eq!(saved_servers(&s).servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["y"]);
     }
 
-    /// A keychain that refuses must not undo the sign-in.
     #[test]
-    fn a_token_that_cannot_be_kept_is_still_used() {
-        struct Refuses;
-        impl TokenStore for Refuses {
-            fn get(&self, _: &str) -> Option<String> {
-                None
-            }
-            fn set(&self, _: &str, _: &str) -> anyhow::Result<()> {
-                anyhow::bail!("locked")
-            }
-            fn remove(&self, _: &str) {}
-        }
-        assert_eq!(persist_server(&Storage::in_memory(), &Refuses, server("x", Some("secret"))).access_token.as_deref(), Some("secret"));
+    fn a_server_with_a_new_id_has_to_be_signed_in_to_again() {
+        let s = Storage::in_memory();
+        save_server(&s, server("x", Some("secret")));
+        let new = replace_server(&s, "x", "z").unwrap();
+        assert_eq!((new.name.as_str(), new.user_id), ("Den", None));
+        assert!(saved_servers(&s).get("x").is_none());
+        assert_eq!(replace_server(&s, "gone", "w"), None);
     }
 }
