@@ -1,0 +1,92 @@
+# Tests the engine on the three systems the desktop app is released for, and
+# compiles it for the two kinds of phone. Nothing is published.
+#
+# The engine is developed on Linux. This is where the other systems are
+# found out about, so a failure here is news, not noise.
+name: Check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test on ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The same machines the desktop app's release is built on.
+        include:
+          - name: Linux
+            os: ubuntu-22.04
+          - name: macOS
+            os: macos-15
+          - name: Windows
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install what the Linux build needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
+
+      # The tests read Japanese with the real IPADIC, which the build
+      # downloads. They open no sound device, keychain or server.
+      - name: Test
+        run: cargo test --locked
+
+  android:
+    name: Compile for Android
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked --version 4.1.2
+
+      # The machine comes with Android's NDK. cargo-ndk points the C compiler
+      # at it, which the TLS library's own C and assembly need. API 26
+      # (Android 8.0) is the oldest the sound output works on.
+      - name: Compile
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          cargo ndk --target arm64-v8a --target armeabi-v7a --target x86_64 --platform 26 check --lib --locked
+
+  ios:
+    name: Compile for iOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Compile for an iPhone
+        run: cargo check --lib --locked --target aarch64-apple-ios
+
+      - name: Compile for the simulator
+        run: cargo check --lib --locked --target aarch64-apple-ios-sim
