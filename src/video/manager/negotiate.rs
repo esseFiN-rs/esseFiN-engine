@@ -128,7 +128,7 @@ impl Manager {
         let retry = self.inner.borrow_mut().retry.take();
         let override_bitrate = self.inner.borrow_mut().bitrate_override.take();
         let (bitrate, auto) = match override_bitrate {
-            Some(b) => (Some(b), false),
+            Some((b, auto)) => (Some(b), auto),
             None => self.max_bitrate(api, item, ep, false).await,
         };
         let max = bitrate.map(|b| b.min(i32::MAX as i64) as i32);

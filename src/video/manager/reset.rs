@@ -80,7 +80,7 @@ impl Manager {
             {
                 let mut i = this.inner.borrow_mut();
                 i.play_options.media_source_id = n.source.id.clone().filter(|_| !live);
-                i.bitrate_override = n.max_bitrate;
+                i.bitrate_override = n.max_bitrate.map(|b| (b, n.auto_bitrate));
                 i.retry = retry;
                 i.stream_change = Some(StreamChange { live_stream_id: None, reset: Some(state) });
             }

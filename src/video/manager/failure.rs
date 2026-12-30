@@ -118,7 +118,7 @@ impl Manager {
             i.play_options.media_source_id = None;
             if let Some(x) = failure {
                 i.play_options.media_source_id = x.source_id;
-                i.bitrate_override = x.max_bitrate.filter(|_| x.change.is_some());
+                i.bitrate_override = x.max_bitrate.filter(|_| x.change.is_some()).map(|b| (b, false));
                 i.retry = if convert { x.convert.or(x.retry) } else { x.retry };
                 i.stream_change = x.change;
                 i.picked_before = Some(x.picked);

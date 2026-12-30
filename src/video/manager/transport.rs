@@ -323,13 +323,8 @@ impl Manager {
                 bitrate
             };
             ctx.app().set_max_streaming_bitrate(ep.is_in_network, mt, b);
-            this.inner.borrow_mut().bitrate_override = Some(b);
+            this.inner.borrow_mut().bitrate_override = Some((b, auto));
             this.change_stream(n.audio_index, n.chosen_subtitle());
-            if auto
-                && let Some(now) = this.inner.borrow_mut().now.as_mut()
-            {
-                now.auto_bitrate = true;
-            }
         });
     }
 

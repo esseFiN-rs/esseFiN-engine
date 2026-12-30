@@ -252,8 +252,9 @@ struct Inner {
     generation: u64,
     /// Next negotiation disables direct play (transcode retry, PLAY-068).
     retry: Option<RetryFlags>,
-    /// Max bitrate override from the quality menu for the next negotiation.
-    bitrate_override: Option<i64>,
+    /// The bitrate for the next negotiation in place of the usual one, and whether it was measured
+    /// ("Auto").
+    bitrate_override: Option<(i64, bool)>,
     /// Run the pre-play interceptors for the next start; `Some(is_first_item)`.
     intercept: Option<bool>,
     still_watching: StillWatching,
