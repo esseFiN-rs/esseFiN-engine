@@ -604,6 +604,54 @@ fn opening_the_server_list_stops_a_start() {
     });
 }
 
+/// As a program does when it ends, on a thread that knows no runtime.
+#[test]
+fn what_is_queued_can_be_waited_for() {
+    const SLOW: Duration = Duration::from_millis(200);
+    #[derive(Clone, Default)]
+    struct Slowly(Arc<MemoryTokens>);
+    impl TokenStore for Slowly {
+        fn get(&self, id: &str) -> Option<String> {
+            self.0.get(id)
+        }
+        fn set(&self, id: &str, token: &str) -> anyhow::Result<()> {
+            std::thread::sleep(SLOW);
+            self.0.set(id, token)
+        }
+        fn remove(&self, id: &str) {
+            std::thread::sleep(SLOW);
+            self.0.remove(id);
+        }
+    }
+    let home = Home::with(Slowly::default());
+    let wait = |s: &SignIn, limit: Duration| {
+        let began = Instant::now();
+        (s.finish(limit), began.elapsed())
+    };
+    let sign_in = |s: &SignIn, watch: &mut watch::Receiver<State>| {
+        s.password("demo", "", true);
+        run(async { drop(until_signed_in(watch).await) });
+    };
+    let (fake, s, mut watch) = runtime::handle().block_on(at_the_door(&home));
+    sign_in(&s, &mut watch);
+    assert!(wait(&s, Duration::from_secs(5)).0);
+    assert_eq!(home.token().as_deref(), Some(TOKEN));
+    assert!(wait(&s, Duration::from_secs(5)).1 < SLOW, "nothing is left to do");
+
+    fake.rule(Rule { path: "/Sessions/Logout".into(), delay: 2 * SLOW, ..Default::default() });
+    s.sign_out();
+    let (done, took) = wait(&s, Duration::from_secs(5));
+    assert!(done && took >= 2 * SLOW, "the server was told, too: {took:?}");
+    assert_eq!((home.token(), count(&fake, "/Sessions/Logout")), (None, 1));
+
+    // Not for ever.
+    answer(&fake, "/Sessions/Logout", Answer::Never);
+    sign_in(&s, &mut watch);
+    s.sign_out();
+    let (done, took) = wait(&s, SLOW);
+    assert!(!done && took < 5 * SLOW, "{took:?}");
+}
+
 #[test]
 fn a_keychain_that_refuses_does_not_undo_the_sign_in() {
     struct Refuses;

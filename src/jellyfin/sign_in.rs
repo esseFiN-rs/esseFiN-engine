@@ -8,7 +8,7 @@
 //! tokens are read and written one after the other on a thread for them. Nothing waits for it but a
 //! start with a kept token, and that only for a while: then the sign-in page is shown.
 
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use jellyfin_api::models::{AuthenticationResult, PublicSystemInfo, QuickConnectDto, UserDto};
@@ -36,11 +36,45 @@ struct Inner {
     device: DeviceInfo,
     options: Options,
     tokens: mpsc::UnboundedSender<TokenJob>,
+    queued: Arc<Queued>,
     state: watch::Sender<SignInState>,
     now: Shared<Now>,
 }
 
 type TokenJob = Box<dyn FnOnce(&dyn TokenStore) + Send>;
+
+/// How much is still to be done of what must not get lost when the program ends.
+#[derive(Default)]
+struct Queued {
+    left: Mutex<usize>,
+    done: Condvar,
+}
+
+/// One piece of it, until this is dropped.
+struct Piece(Arc<Queued>);
+
+impl Queued {
+    fn left(&self) -> MutexGuard<'_, usize> {
+        self.left.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn piece(self: &Arc<Self>) -> Piece {
+        *self.left() += 1;
+        Piece(self.clone())
+    }
+
+    fn wait(&self, limit: Duration) -> bool {
+        let left = self.done.wait_timeout_while(self.left(), limit, |left| *left > 0);
+        *left.unwrap_or_else(PoisonError::into_inner).0 == 0
+    }
+}
+
+impl Drop for Piece {
+    fn drop(&mut self) {
+        *self.0.left() -= 1;
+        self.0.done.notify_all();
+    }
+}
 
 /// Held while the state changes, and from the look that a change depends on: a turn cannot end, nor
 /// anybody be signed in, in between.
@@ -126,7 +160,7 @@ impl SignIn {
         });
         let app = AppSettings::new(storage.clone());
         let (state, now) = (watch::channel(SignInState::Starting).0, Shared::new(Now::default()));
-        Self(Arc::new(Inner { storage, app, device, options, tokens: jobs, state, now }))
+        Self(Arc::new(Inner { storage, app, device, options, tokens: jobs, queued: Arc::default(), state, now }))
     }
 
     pub fn watch(&self) -> watch::Receiver<SignInState> {
@@ -302,6 +336,13 @@ impl SignIn {
         self.next_turn(now, page);
         self.give_back(&session.client);
         self.ask(now, |s, turn| async move { s.login(turn, server).await });
+    }
+
+    /// For the end of a program: waits until the keychain has what is to be kept or forgotten and
+    /// the server knows of a sign-out, at most so long. It holds up the thread that calls it, which
+    /// may be any. False: something is not done yet.
+    pub fn finish(&self, limit: Duration) -> bool {
+        self.0.queued.wait(limit)
     }
 
     // ------------------------------------------------------------ turns
@@ -548,7 +589,7 @@ impl SignIn {
         self.in_turn(turn, |state| {
             let id = server.id.clone();
             match (remember, server.access_token.clone()) {
-                (Some(true), Some(token)) => self.with_tokens(move |t| {
+                (Some(true), Some(token)) => self.change_tokens(move |t| {
                     if let Err(e) = t.set(&id, &token) {
                         // Signed in all the same, until the program ends.
                         log::warn!("the sign-in could not be kept: {e:#}");
@@ -580,7 +621,11 @@ impl SignIn {
         client.set_user_id(None);
         if let Some(own) = own.filter(|_| token.is_some()) {
             own.set_token(token);
-            runtime::handle().spawn(async move { timeout(PAGE_TIMEOUT, own.report_session_ended()).await });
+            let piece = self.0.queued.piece();
+            runtime::handle().spawn(async move {
+                let _ = timeout(PAGE_TIMEOUT, own.report_session_ended()).await;
+                drop(piece);
+            });
         }
     }
 
@@ -591,9 +636,18 @@ impl SignIn {
         let _ = self.0.tokens.send(Box::new(job));
     }
 
+    /// As [`with_tokens`](Self::with_tokens), for what [`finish`](Self::finish) waits for.
+    fn change_tokens(&self, job: impl FnOnce(&dyn TokenStore) + Send + 'static) {
+        let piece = self.0.queued.piece();
+        self.with_tokens(move |t| {
+            job(t);
+            drop(piece);
+        });
+    }
+
     fn forget_token(&self, server_id: &str) {
         let id = server_id.to_owned();
-        self.with_tokens(move |t| t.remove(&id));
+        self.change_tokens(move |t| t.remove(&id));
     }
 
     /// None also when the keychain takes too long. What it says later is not used: the page would go
