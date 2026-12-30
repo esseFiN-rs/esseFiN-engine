@@ -3,4 +3,5 @@
 //! Each service has a handle that can be cloned and sent, a snapshot of what is true now that can
 //! be watched, and events for what happens once. None of them knows which toolkit draws it.
 
+pub mod jellyfin;
 pub mod runtime;
