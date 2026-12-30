@@ -73,10 +73,10 @@ pub fn base_name(name: &str) -> &str {
     let n = name.trim_start_matches("--");
     let n = n.strip_prefix("no-").filter(|b| is_listed(b)).unwrap_or(n);
     for s in LIST_SUFFIXES {
-        if let Some(b) = n.strip_suffix(s) {
-            if is_listed(b) {
-                return b;
-            }
+        if let Some(b) = n.strip_suffix(s)
+            && is_listed(b)
+        {
+            return b;
         }
     }
     n

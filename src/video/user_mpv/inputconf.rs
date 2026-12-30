@@ -149,10 +149,10 @@ impl InputDoc {
             }
             None => {
                 let eol = dominant_eol(self.lines.iter().map(|l| l.eol.as_str())).to_owned();
-                if let Some(last) = self.lines.last_mut() {
-                    if last.eol.is_empty() {
-                        last.eol = eol.clone();
-                    }
+                if let Some(last) = self.lines.last_mut()
+                    && last.eol.is_empty()
+                {
+                    last.eol = eol.clone();
                 }
                 let kind = parse_line(&raw);
                 self.lines.push(Line { raw, eol, kind });
@@ -164,10 +164,10 @@ impl InputDoc {
     pub fn remove_line(&mut self, i: usize) {
         if i < self.lines.len() {
             let removed = self.lines.remove(i);
-            if i == self.lines.len() && removed.eol.is_empty() {
-                if let Some(last) = self.lines.last_mut() {
-                    last.eol.clear();
-                }
+            if i == self.lines.len() && removed.eol.is_empty()
+                && let Some(last) = self.lines.last_mut()
+            {
+                last.eol.clear();
             }
         }
     }
@@ -370,12 +370,12 @@ impl InputDoc {
         let mut out = self.clone();
         let mut changed = false;
         for i in 0..out.lines.len() {
-            if let Kind::Binding(b) = &out.lines[i].kind {
-                if let Some(command) = app_safe_command(&b.command) {
-                    let b = Binding { command, ..b.clone() };
-                    out.set_binding(Some(i), &b);
-                    changed = true;
-                }
+            if let Kind::Binding(b) = &out.lines[i].kind
+                && let Some(command) = app_safe_command(&b.command)
+            {
+                let b = Binding { command, ..b.clone() };
+                out.set_binding(Some(i), &b);
+                changed = true;
             }
         }
         changed.then_some(out)

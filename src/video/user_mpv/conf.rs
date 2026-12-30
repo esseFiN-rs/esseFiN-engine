@@ -272,10 +272,10 @@ impl ConfDoc {
     pub fn profiles(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         for l in &self.lines {
-            if let Kind::Profile(p) = &l.kind {
-                if p != "default" && !out.contains(p) {
-                    out.push(p.clone());
-                }
+            if let Kind::Profile(p) = &l.kind
+                && p != "default" && !out.contains(p)
+            {
+                out.push(p.clone());
             }
         }
         out
@@ -310,10 +310,10 @@ impl ConfDoc {
         if i < self.lines.len() {
             let removed = self.lines.remove(i);
             // The new last line takes over a missing final newline.
-            if i == self.lines.len() && removed.eol.is_empty() {
-                if let Some(last) = self.lines.last_mut() {
-                    last.eol.clear();
-                }
+            if i == self.lines.len() && removed.eol.is_empty()
+                && let Some(last) = self.lines.last_mut()
+            {
+                last.eol.clear();
             }
             self.reparse();
         }
@@ -323,10 +323,10 @@ impl ConfDoc {
     fn insert_line(&mut self, at: usize, raw: String) {
         let eol = self.eol().to_owned();
         if at >= self.lines.len() {
-            if let Some(last) = self.lines.last_mut() {
-                if last.eol.is_empty() {
-                    last.eol = eol.clone();
-                }
+            if let Some(last) = self.lines.last_mut()
+                && last.eol.is_empty()
+            {
+                last.eol = eol.clone();
             }
             self.lines.push(Line { raw, eol, kind: Kind::Blank, profile: None });
         } else {
@@ -342,7 +342,7 @@ impl ConfDoc {
         let first_profile = self.lines.iter().position(|l| matches!(l.kind, Kind::Profile(_))).unwrap_or(self.lines.len());
         // The top level's first block ends at the first profile (a later `[default]` block
         // is not where new options go).
-        let last = self.options_in(profile).into_iter().filter(|(i, _)| profile.is_some() || *i < first_profile).last();
+        let last = self.options_in(profile).into_iter().rfind(|(i, _)| profile.is_some() || *i < first_profile);
         if let Some((i, _)) = last {
             return Some(i + 1);
         }

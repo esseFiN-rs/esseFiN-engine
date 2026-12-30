@@ -86,8 +86,7 @@ pub fn from_qt(name: &str) -> Option<String> {
     let mut m = KeyMods::default();
     let mut keypad = false;
     let mut rest = name;
-    loop {
-        let Some((head, tail)) = rest.split_once('+') else { break };
+    while let Some((head, tail)) = rest.split_once('+') {
         if tail.is_empty() {
             break; // "Ctrl++" → the key is "+"
         }
@@ -298,8 +297,7 @@ pub fn split_sequence(name: &str) -> Vec<String> {
 pub fn normalize_key(key: &str, known: &dyn Fn(&str) -> bool) -> Option<String> {
     let mut m = KeyMods::default();
     let mut rest = key;
-    loop {
-        let Some((head, tail)) = rest.split_once('+') else { break };
+    while let Some((head, tail)) = rest.split_once('+') {
         if tail.is_empty() {
             break;
         }
@@ -317,10 +315,10 @@ pub fn normalize_key(key: &str, known: &dyn Fn(&str) -> bool) -> Option<String> 
     if cs.next().is_none() {
         return Some(if first == '#' { with_mods(m, "SHARP") } else if first == ' ' { with_mods(m, "SPACE") } else { with_mods(m, rest) });
     }
-    if let Some(hex) = rest.strip_prefix("0x") {
-        if u32::from_str_radix(hex, 16).is_ok() {
-            return Some(with_mods(m, rest));
-        }
+    if let Some(hex) = rest.strip_prefix("0x")
+        && u32::from_str_radix(hex, 16).is_ok()
+    {
+        return Some(with_mods(m, rest));
     }
     let up = rest.to_ascii_uppercase();
     known(&up).then(|| with_mods(m, &up))

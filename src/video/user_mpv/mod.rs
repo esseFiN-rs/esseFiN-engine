@@ -202,6 +202,11 @@ impl UserMpv {
         (Self { dir, copy, sections: RefCell::new(sections) }, start)
     }
 
+    /// How many options the user's `mpv.conf` sets outside of profiles.
+    pub fn option_count(&self) -> usize {
+        user_options(&ConfDoc::parse(&files::read(&self.dir.conf()))).len()
+    }
+
     fn copy_again(&self) {
         if let Err(e) = files::refresh_mirror(&self.dir, &self.copy) {
             log::warn!("mpv runtime folder: {e}");

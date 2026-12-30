@@ -3,8 +3,6 @@
 //! The interface asks on its own thread and never waits: which keys mpv wants was read before
 //! ([`Forward::learn`]), and what goes to mpv is queued.
 
-use std::collections::BTreeMap;
-
 use mpv::{Mpv, Node};
 
 use super::keys::{self, KeyMods};
@@ -144,15 +142,6 @@ fn released_entry(down: &[(String, String, KeyMods)], name: &str, m: KeyMods) ->
         .or_else(|| down.iter().rposition(|(t, _, _)| t.to_lowercase() == name.to_lowercase()))
         // A printable key pressed with Shift, released after Shift.
         .or_else(|| (one(name) && !m.shift).then(|| down.iter().rposition(|(t, _, dm)| dm.shift && one(t))).flatten())
-}
-
-/// `input-bindings` for a test.
-#[cfg(test)]
-pub fn bindings(keys: &[(&str, i64)]) -> Node {
-    let one = |(key, priority): &(&str, i64)| {
-        Node::Map(BTreeMap::from([("key".to_string(), Node::from(*key)), ("priority".to_string(), Node::from(*priority))]))
-    };
-    Node::Array(keys.iter().map(one).collect())
 }
 
 #[cfg(test)]

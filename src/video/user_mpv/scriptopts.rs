@@ -68,10 +68,10 @@ impl ScriptOptsDoc {
             }
             None => {
                 let eol = dominant_eol(self.lines.iter().map(|l| l.eol.as_str())).to_owned();
-                if let Some(last) = self.lines.last_mut() {
-                    if last.eol.is_empty() {
-                        last.eol = eol.clone();
-                    }
+                if let Some(last) = self.lines.last_mut()
+                    && last.eol.is_empty()
+                {
+                    last.eol = eol.clone();
                 }
                 self.lines.push(Line { kind: parse_line(&raw), raw, eol });
                 self.lines.len() - 1
@@ -82,10 +82,10 @@ impl ScriptOptsDoc {
     pub fn remove_line(&mut self, i: usize) {
         if i < self.lines.len() {
             let removed = self.lines.remove(i);
-            if i == self.lines.len() && removed.eol.is_empty() {
-                if let Some(last) = self.lines.last_mut() {
-                    last.eol.clear();
-                }
+            if i == self.lines.len() && removed.eol.is_empty()
+                && let Some(last) = self.lines.last_mut()
+            {
+                last.eol.clear();
             }
         }
     }
