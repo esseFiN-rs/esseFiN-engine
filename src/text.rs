@@ -318,6 +318,11 @@ pub fn english(key: &str) -> String {
     lookup_chain(&[load_dict(FALLBACK_CULTURE)], key).map(str::to_string).unwrap_or_else(|| key.to_string())
 }
 
+/// Whether there is a text for `key`. For a program's tests: a missing one shows as its key.
+pub fn is_known(key: &str) -> bool {
+    lookup_chain(&[load_dict(FALLBACK_CULTURE)], strip_module(key)).is_some()
+}
+
 /// The texts in the language of the user. Whoever changes the language draws again what shows them.
 pub struct Texts {
     state: Shared<State>,
@@ -1201,6 +1206,13 @@ mod tests {
 
     fn dict(pairs: &[(&str, &str)]) -> Arc<Dict> {
         Arc::new(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect())
+    }
+
+    #[test]
+    fn a_program_can_ask_whether_there_is_a_text() {
+        assert!(is_known("ButtonSignIn"));
+        assert!(is_known("Home"), "also one that reads like its key");
+        assert!(!is_known("ButtonNobodyWrote"));
     }
 
     #[test]

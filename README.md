@@ -1,11 +1,41 @@
-# essefin-engine
+# esseFiN-engine
 
-The engine of esseFiN, a Jellyfin client: servers, sign-in, libraries and
-playback, with no window. It is built on
-[symphh-engine](https://github.com/symphh-rs/symphh-engine).
+The engine of [esseFiN](https://github.com/esseFiN-rs/esseFiN-desktop), a
+Jellyfin client: servers, sign-in, the home page's rows, cards, pictures,
+texts and the rules of playback, with no window. It is built on
+[symphh-engine](https://github.com/symphh-rs/symphh-engine), the engine of
+sympHH.
 
 It is not affiliated with Jellyfin.
 
+## Using it
+
+```toml
+[dependencies]
+essefin-engine = { git = "https://github.com/esseFiN-rs/esseFiN-engine", rev = "..." }
+```
+
+A program also has to name the two entries under `[patch.crates-io]` in this
+repository's `Cargo.toml`, since a patch counts only in the package that is
+being built. Before anything else it calls `essefin_engine::program::set_up`
+with its name and folders; without that, sympHH's folders are used.
+
+## The branches
+
+`main` is the engine. `symphh-engine` is a copy of that project with one change
+it does not have yet (a program can name its own part of the keychain); `main`
+takes it from there by commit. It goes away once the change is in symphh-engine
+itself.
+
+## Testing
+
     cargo test --workspace
+
+`crates/fake-server` is a pretend Jellyfin server, for the tests and for trying
+a program without a real one. It listens on this computer only:
+
+    cargo run -p fake-server
+
+## Licence
 
 GPL-3.0-only.

@@ -28,6 +28,7 @@ description = "The engine of esseFiN: Jellyfin and playback, with no window"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository = "https://github.com/esseFiN-rs/esseFiN-engine"
 rust-version.workspace = true
 publish = false
 
@@ -47,8 +48,10 @@ serde_json.workspace = true
 sha2 = "0.11"
 sys-locale = "0.3"
 # sympHH's engine: stored sign-ins now; music, lyrics and dictionaries later.
-# By path until the branch `essefin` is in its `main`, then by commit.
-symphh-engine = { path = "../symphh-engine-essefin" }
+# With one change of ours that it does not have yet, so it is taken from the branch
+# `symphh-engine` of this repository. The two lines under [patch.crates-io] name the
+# same commit: change them together.
+symphh-engine = { git = "https://github.com/esseFiN-rs/esseFiN-engine", rev = "11d43a2264e3eb5e6e4df200a570f1a307953873" }
 tokio.workspace = true
 url.workspace = true
 uuid.workspace = true
@@ -74,5 +77,5 @@ strip = "debuginfo"
 # symphh-engine's two changed decoders. A patch counts only in the package that
 # is being built, so a program on this engine has to name them too.
 [patch.crates-io]
-symphonia-codec-aac = { path = "../symphh-engine-essefin/vendor/symphonia-codec-aac" }
-symphonia = { path = "../symphh-engine-essefin/vendor/symphonia" }
+symphonia-codec-aac = { git = "https://github.com/esseFiN-rs/esseFiN-engine", rev = "11d43a2264e3eb5e6e4df200a570f1a307953873" }
+symphonia = { git = "https://github.com/esseFiN-rs/esseFiN-engine", rev = "11d43a2264e3eb5e6e4df200a570f1a307953873" }

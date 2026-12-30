@@ -3613,6 +3613,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "symphh-engine"
 version = "0.2.0"
+source = "git+https://github.com/esseFiN-rs/esseFiN-engine?rev=11d43a2264e3eb5e6e4df200a570f1a307953873#11d43a2264e3eb5e6e4df200a570f1a307953873"
 dependencies = [
  "anyhow",
  "dirs",
@@ -3636,6 +3637,7 @@ dependencies = [
 [[package]]
 name = "symphh-opus"
 version = "0.1.0"
+source = "git+https://github.com/esseFiN-rs/esseFiN-engine?rev=11d43a2264e3eb5e6e4df200a570f1a307953873#11d43a2264e3eb5e6e4df200a570f1a307953873"
 dependencies = [
  "opus1",
  "symphonia-core",
@@ -3644,6 +3646,7 @@ dependencies = [
 [[package]]
 name = "symphonia"
 version = "0.5.5"
+source = "git+https://github.com/esseFiN-rs/esseFiN-engine?rev=11d43a2264e3eb5e6e4df200a570f1a307953873#11d43a2264e3eb5e6e4df200a570f1a307953873"
 dependencies = [
  "lazy_static",
  "symphh-opus",
@@ -3686,6 +3689,7 @@ dependencies = [
 [[package]]
 name = "symphonia-codec-aac"
 version = "0.5.5"
+source = "git+https://github.com/esseFiN-rs/esseFiN-engine?rev=11d43a2264e3eb5e6e4df200a570f1a307953873#11d43a2264e3eb5e6e4df200a570f1a307953873"
 dependencies = [
  "lazy_static",
  "log",
