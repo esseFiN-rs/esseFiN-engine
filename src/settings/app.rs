@@ -9,7 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::storage::Storage;
-use super::{Shared, ThemeChoice};
+use super::{Shared, ColorStyle, ThemeChoice};
 
 /// JS `parseInt(value, 10)`: optional leading whitespace and sign, then leading digits.
 pub fn parse_int_js(value: &str) -> Option<i64> {
@@ -120,6 +120,16 @@ impl AppSettings {
     pub fn set_theme(&self, v: ThemeChoice) {
         let v = serde_json::to_value(v).ok();
         self.set("essefin-theme", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-color-style`: `faithful` (default), `tonal`, `vibrant`, `expressive` or `mono`.
+    pub fn color_style(&self) -> ColorStyle {
+        self.get("essefin-color-style", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or(ColorStyle::Faithful)
+    }
+    /// Set `essefin-color-style`.
+    pub fn set_color_style(&self, v: ColorStyle) {
+        let v = serde_json::to_value(v).ok();
+        self.set("essefin-color-style", v.as_ref().and_then(|v| v.as_str()), None);
     }
 
     /// `enableAutoLogin` (default true).
@@ -382,6 +392,19 @@ mod tests {
         assert_eq!(s.theme(), ThemeChoice::Black);
         s.set("essefin-theme", Some("purple"), None);
         assert_eq!(s.theme(), ThemeChoice::System);
+    }
+
+    /// As the owner has it in sympHH, not Material's calmer default.
+    #[test]
+    fn colours_stay_close_to_the_picture_unless_chosen() {
+        let s = AppSettings::new(Storage::in_memory());
+        assert_eq!(s.color_style(), ColorStyle::Faithful);
+        for c in [ColorStyle::Tonal, ColorStyle::Vibrant, ColorStyle::Expressive, ColorStyle::Mono, ColorStyle::Faithful] {
+            s.set_color_style(c);
+            assert_eq!(s.color_style(), c);
+        }
+        s.set("essefin-color-style", Some("purple"), None);
+        assert_eq!(s.color_style(), ColorStyle::Faithful);
     }
 
     #[test]
