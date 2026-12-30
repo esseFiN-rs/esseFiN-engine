@@ -9,10 +9,12 @@
 //! favourite marks are kept in memory (`data.rs`), and episodes can get Japanese subtitles
 //! (`study.rs`). What a user sets is kept too (`settings.rs`). Signing in,
 //! Quick Connect and refused tokens are in `signin.rs`. Each area has a file with its routes.
-//! [`Fake::more`] and [`Fake::live_tv`] add a long season, a playlist and other things, and Live TV.
+//! [`Fake::more`] and [`Fake::live_tv`] add a long season, a playlist and other things, and Live TV;
+//! [`Fake::many`] thousands of films and [`Fake::harbor`] a film with extras (`browse.rs`).
 //!
 //! The binary takes the same orders over HTTP (`control.rs`), for tests of the running app.
 
+mod browse;
 mod control;
 mod data;
 mod livetv;
