@@ -4,7 +4,7 @@
 //! Another order or filter keeps the old items until the new ones are there. A list that is read
 //! again keeps its place: what is looked at is read first, the rest when it is looked at.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -17,7 +17,7 @@ use tokio::sync::{broadcast, watch};
 use tokio::task::AbortHandle;
 use tokio::time::sleep;
 
-use super::changes::Change;
+use super::changes::{Change, Since, Told};
 use super::drawn::Look;
 use super::items::{Items, PIECE};
 use super::list_page::Refresh;
@@ -87,9 +87,7 @@ struct Work {
     more_wanted: bool,
     lists: u64,
     kept: HashMap<usize, Kept>,
-    /// What was told lately: an answer that is under way does not have it yet.
-    changes: VecDeque<(u64, Arc<Change>)>,
-    last_change: u64,
+    told: Told,
     questions: u64,
     question: Option<(u64, Vec<String>)>,
     tasks: Tasks,
@@ -121,14 +119,6 @@ struct Kept {
     old: bool,
 }
 
-/// When something was asked for.
-#[derive(Clone)]
-struct Since {
-    change: u64,
-    /// Marks that were on their way to the server.
-    under_way: Option<Arc<Change>>,
-}
-
 impl Drop for Inner {
     fn drop(&mut self) {
         let mut work = self.work.lock();
@@ -140,8 +130,6 @@ impl Drop for Inner {
 
 /// How often something that did not come is asked for again by itself.
 const TRIES: u32 = 4;
-/// As many changes are remembered for answers under way.
-const CHANGES: usize = 256;
 /// How long each of [`Library::backdrops`] stays.
 pub const BACKDROP_TIME: Duration = Duration::from_secs(10);
 
@@ -308,8 +296,7 @@ impl Library {
             more_wanted: false,
             lists: 0,
             kept: HashMap::new(),
-            changes: VecDeque::new(),
-            last_change: 0,
+            told: Told::default(),
             questions: 0,
             question: None,
             tasks: Tasks::default(),
@@ -720,24 +707,6 @@ impl Work {
         self.part_tries = 0;
     }
 
-    fn now(&self, session: &Session) -> Since {
-        let under_way = session.marks.under_way().and_then(|m| Change::of(&m, &session.user_id()));
-        Since { change: self.last_change, under_way: under_way.map(Arc::new) }
-    }
-
-    /// What changed while the server answered belongs on the answer.
-    fn fresh(&self, session: &Session, items: &mut [BaseItemDto], since: &Since) {
-        let told = self.changes.iter().filter(|(n, _)| *n > since.change).map(|(_, change)| change);
-        for change in since.under_way.iter().chain(told) {
-            items.iter_mut().for_each(|item| change.apply(item));
-        }
-        session.marks.overlay(items);
-    }
-
-    fn fresh_rows(&self, session: &Session, rows: &mut [ItemRow], since: &Since) {
-        rows.iter_mut().for_each(|r| self.fresh(session, Arc::make_mut(&mut r.items).as_mut_slice(), since));
-    }
-
     /// Other marks mean other items: "Next up", "Continue watching", a list of favourites.
     fn follows_marks(&self, change: Option<&Change>) -> bool {
         match (self.place.view(), self.place.refresh()) {
@@ -786,7 +755,7 @@ impl Inner {
         let live_tv = matches!(w.place.view(), TabView::Programs | TabView::Guide);
         self.show(w, |s| s.loading = !live_tv);
         let task = (!live_tv).then(|| {
-            let load = Load { library: Arc::downgrade(self), session: self.session.clone(), turn: w.turn, since: w.now(&self.session), new: w.new, tries };
+            let load = Load { library: Arc::downgrade(self), session: self.session.clone(), turn: w.turn, since: w.told.now(&self.session), new: w.new, tries };
             let old = w.source.clone().filter(|_| !w.new);
             let rows = if w.new { Arc::default() } else { self.state.borrow().rows.clone() };
             runtime::handle().spawn(load.run(w.place.clone(), old, self.wanted.borrow().clone(), rows, w.rows_read))
@@ -852,7 +821,7 @@ impl Inner {
 
     fn ask_part(self: &Arc<Self>, w: &mut Work, view: View, n: usize) {
         w.parts_made += 1;
-        let (id, since) = (w.parts_made, w.now(&self.session));
+        let (id, since) = (w.parts_made, w.told.now(&self.session));
         let (library, session, source, place) = (Arc::downgrade(self), self.session.clone(), w.source.clone(), w.place.clone());
         let old = if view == View::Rows { self.state.borrow().rows.clone() } else { Arc::default() };
         let task = runtime::handle().spawn(async move {
@@ -885,7 +854,7 @@ impl Inner {
                 let well = w.failed_parts.is_empty() && !w.failed_load;
                 match answer {
                     Answer::Items(mut page) => {
-                        w.fresh(&self.session, &mut page.items, since);
+                        w.told.fresh(&self.session, &mut page.items, since);
                         let source = w.source.clone();
                         self.show(w, |s| {
                             if well {
@@ -903,7 +872,7 @@ impl Inner {
                         let there = self.state.borrow().rows.clone();
                         let (count, upcoming) = (there.len().min(rows.len()), w.place.view() == TabView::Upcoming);
                         let own = if upcoming { 0 } else { count };
-                        w.fresh_rows(&self.session, &mut rows[own..], since);
+                        w.told.fresh_rows(&self.session, &mut rows[own..], since);
                         if !upcoming {
                             rows.splice(..count, there.iter().cloned());
                         }
@@ -965,11 +934,7 @@ impl Inner {
         }
         let Some(change) = Change::of(message, &self.session.user_id()) else { return };
         let change = Arc::new(change);
-        w.last_change += 1;
-        w.changes.push_back((w.last_change, change.clone()));
-        if w.changes.len() > CHANGES {
-            w.changes.pop_front();
-        }
+        w.told.tell(change.clone());
         w.kept.values_mut().for_each(|k| _ = k.state.apply(&change));
         self.state.send_if_modified(|s| s.apply(&change));
         if w.follows_marks(Some(&change)) {
@@ -1063,7 +1028,7 @@ impl Load {
     fn show_items(&self, Found { source, mut pieces }: Found) {
         self.change(|inner, w| {
             for (_, page) in &mut pieces {
-                w.fresh(&self.session, &mut page.items, &self.since);
+                w.told.fresh(&self.session, &mut page.items, &self.since);
             }
             let new = std::mem::take(&mut w.new);
             let same = !new && w.source.as_ref().is_some_and(|old| old.order == source.order && old.request.key() == source.request.key());
@@ -1118,7 +1083,7 @@ impl Load {
     fn show_rows(&self, mut rows: Vec<ItemRow>, end: Option<(usize, bool, Option<LoadProblem>)>) {
         let empty = rows.is_empty();
         let retry = self.change(|inner, w| {
-            w.fresh_rows(&self.session, &mut rows, &self.since);
+            w.told.fresh_rows(&self.session, &mut rows, &self.since);
             let new = std::mem::take(&mut w.new);
             w.lists += u64::from(new);
             w.source = None;

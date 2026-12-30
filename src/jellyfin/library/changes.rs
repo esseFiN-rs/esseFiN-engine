@@ -1,7 +1,7 @@
 //! What a message of the server changes about items that were read before: marks and positions
 //! (LIB-196), recordings that are planned (LIB-197).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use jellyfin_api::models::BaseItemDto;
@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::jellyfin::events::{self, UserDataChange, same_id};
 use crate::jellyfin::rows::ItemRow;
+use crate::jellyfin::session::Session;
 
 pub(crate) enum Change {
     /// By id: a message can name thousands of items, and be about a list of thousands.
@@ -81,6 +82,52 @@ impl Change {
             }
         }
         found
+    }
+}
+
+/// As many changes are remembered for answers under way.
+const LATELY: usize = 256;
+
+/// What was told lately. An answer that is on its way does not have it yet.
+#[derive(Default)]
+pub(crate) struct Told {
+    last: u64,
+    changes: VecDeque<(u64, Arc<Change>)>,
+}
+
+/// When something was asked for.
+#[derive(Clone)]
+pub(crate) struct Since {
+    change: u64,
+    /// Marks that were on their way to the server.
+    under_way: Option<Arc<Change>>,
+}
+
+impl Told {
+    pub fn tell(&mut self, change: Arc<Change>) {
+        self.last += 1;
+        self.changes.push_back((self.last, change));
+        if self.changes.len() > LATELY {
+            self.changes.pop_front();
+        }
+    }
+
+    pub fn now(&self, session: &Session) -> Since {
+        let under_way = session.marks.under_way().and_then(|m| Change::of(&m, &session.user_id()));
+        Since { change: self.last, under_way: under_way.map(Arc::new) }
+    }
+
+    /// What changed while the server answered belongs on the answer.
+    pub fn fresh(&self, session: &Session, items: &mut [BaseItemDto], since: &Since) {
+        let told = self.changes.iter().filter(|(n, _)| *n > since.change).map(|(_, change)| change);
+        for change in since.under_way.iter().chain(told) {
+            items.iter_mut().for_each(|item| change.apply(item));
+        }
+        session.marks.overlay(items);
+    }
+
+    pub fn fresh_rows(&self, session: &Session, rows: &mut [ItemRow], since: &Since) {
+        rows.iter_mut().for_each(|r| self.fresh(session, Arc::make_mut(&mut r.items).as_mut_slice(), since));
     }
 }
 

@@ -3,6 +3,7 @@
 pub mod cards;
 pub mod connection;
 pub mod events;
+pub mod favorites;
 pub mod home;
 pub mod images;
 pub mod items;
