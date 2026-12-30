@@ -28,10 +28,10 @@ struct ReleaseGroup {
     score: u32,
 }
 
-fn agent() -> ureq::Agent {
+pub(super) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
-        .user_agent(concat!("symphh/", env!("CARGO_PKG_VERSION")))
+        .user_agent(crate::program::user_agent())
         .build()
         .into()
 }

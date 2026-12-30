@@ -137,13 +137,17 @@ fn same_times(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.iter().zip(&b).all(|(a, b)| (a - b).abs() <= 0.5)
 }
 
+pub(super) fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(15)))
+        .user_agent(crate::program::user_agent())
+        .build()
+        .into()
+}
+
 /// The reply to a request, or `None` when the database has no such song.
 fn get(url: &str) -> Result<Option<String>> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .user_agent(concat!("symphh/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into();
+    let agent = agent();
     match agent.get(url).call() {
         Ok(mut reply) => Ok(Some(reply.body_mut().read_to_string().context("reading LRCLIB's reply")?)),
         Err(ureq::Error::StatusCode(404)) => Ok(None),

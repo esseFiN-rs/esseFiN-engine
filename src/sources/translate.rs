@@ -178,17 +178,21 @@ pub fn cached(lines: &[String], from: &str) -> Option<Translation> {
     Some(done)
 }
 
+pub(super) fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .user_agent(crate::program::user_agent())
+        .build()
+        .into()
+}
+
 /// Translate lyric lines to English. Blocking. Each distinct line is sent
 /// once (choruses repeat), and a complete result is cached.
 pub fn translate(lines: &[String], from: &str) -> Result<Translation> {
     if let Some(done) = cached(lines, from) {
         return Ok(done);
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .user_agent(concat!("symphh/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into();
+    let agent = agent();
     let mut known: HashMap<String, Option<String>> = HashMap::new();
     let mut cut_short = false;
     for line in lines {

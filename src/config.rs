@@ -691,8 +691,12 @@ pub struct Dirs {
 pub(crate) static GIVEN: Given<Dirs> = Given::new();
 
 /// Name the folders to keep files in, instead of the system's usual ones. The
-/// phone app does this once, before it asks anything else of the engine; the
-/// desktop program never does.
+/// phone app does this; the desktop program never does.
+///
+/// To be called once, before anything else of the engine is used. After a
+/// late call what is asked for next comes from the new folders, but nothing
+/// is moved into them, and paths already handed out are not rewritten: a
+/// song's cover, for one, still names the folder there was.
 pub fn set_dirs(dirs: Dirs) {
     GIVEN.set(dirs);
 }

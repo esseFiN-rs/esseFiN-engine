@@ -13,6 +13,7 @@ pub mod home;
 pub mod library;
 pub mod limiter;
 pub mod player;
+pub mod program;
 pub mod resample;
 pub mod romanize;
 pub mod scrobble;

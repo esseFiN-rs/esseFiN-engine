@@ -25,10 +25,10 @@ fn agent() -> ureq::Agent {
 
 /// The `Authorization` header Jellyfin expects. `device_id` is the source id.
 fn auth_header(device_id: &str, token: Option<&str>) -> String {
+    let (client, device) = (crate::program::client(), crate::program::device());
     let mut header = format!(
-        r#"MediaBrowser Client="symphh", Device="{}", DeviceId="{device_id}", Version="{}""#,
-        super::device(),
-        env!("CARGO_PKG_VERSION")
+        r#"MediaBrowser Client="{}", Device="{device}", DeviceId="{device_id}", Version="{}""#,
+        client.name, client.version
     );
     if let Some(token) = token {
         header.push_str(&format!(r#", Token="{token}""#));
@@ -460,7 +460,7 @@ mod tests {
     #[test]
     fn the_server_is_told_what_kind_of_device_this_is() {
         let server = StandIn::start(StandIn::json(r#"{"User":{"Id":"u1"},"AccessToken":"t1"}"#));
-        let held = crate::sources::DEVICE.hold();
+        let held = crate::program::DEVICE.hold();
         sign_in(&server.base, "src-1", "me", "pw").unwrap();
         crate::sources::set_device("Phone");
         sign_in(&server.base, "src-1", "me", "pw").unwrap();
@@ -472,6 +472,18 @@ mod tests {
             assert!(request.contains(&format!(r#"Device="{device}", DeviceId="src-1""#)), "{request}");
         }
         assert_eq!(asked.len(), 3);
+    }
+
+    #[test]
+    fn a_device_name_of_any_letters_does_not_stop_sign_in() {
+        let server = StandIn::start(StandIn::json(r#"{"User":{"Id":"u1"},"AccessToken":"t1"}"#));
+        let _held = crate::program::DEVICE.hold();
+        for (name, told) in [("7\" tablet\n", "7 tablet"), ("Aimer\u{2019}s iPhone", "Aimers iPhone")] {
+            crate::program::set_device(name);
+            sign_in(&server.base, "src-1", "me", "pw").unwrap();
+            let request = server.asked().pop().unwrap();
+            assert!(request.contains(&format!(r#"Device="{told}", DeviceId="src-1""#)), "{request}");
+        }
     }
 
     #[test]

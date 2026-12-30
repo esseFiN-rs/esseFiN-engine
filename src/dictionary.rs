@@ -206,17 +206,22 @@ impl std::fmt::Display for Cancelled {
 
 impl std::error::Error for Cancelled {}
 
+/// What asks for a dictionary of `bytes`.
+pub(crate) fn agent(bytes: u64) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(time_allowed(bytes)))
+        .user_agent(crate::program::user_agent())
+        .build()
+        .into()
+}
+
 /// Fetch a dictionary and install it in the folder all of them are kept in.
 /// `got` counts the bytes downloaded so far; setting `cancelled` stops it.
 /// Blocking. Earlier versions of the dictionary go once this one is in place.
 pub fn fetch(dictionary: Dictionary, got: &AtomicU64, cancelled: &AtomicBool) -> Result<()> {
     let root = root()?;
     let pin = dictionary.pin();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(time_allowed(pin.bytes)))
-        .user_agent(concat!("symphh/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into();
+    let agent = agent(pin.bytes);
     let mut response = agent.get(pin.url).call().context("connecting to GitHub")?;
     install(&root, pin, &mut response.body_mut().as_reader(), got, cancelled)?;
     for old in other_versions(&root, dictionary) {

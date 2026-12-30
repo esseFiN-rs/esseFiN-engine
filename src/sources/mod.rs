@@ -17,22 +17,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail};
 
 use crate::config::{SourceConfig, SourceKind};
-use crate::given::Given;
 use crate::library::{Locator, SourceArtist, Track};
 
-static DEVICE: Given<String> = Given::new();
-
-/// Say what kind of device this is, for the servers that ask, instead of
-/// "Desktop". The phone app does this once, before it asks anything else of
-/// the engine; the desktop program never does.
-pub fn set_device(name: &str) {
-    DEVICE.set(name.to_string());
-}
-
-/// The name that was given, or else "Desktop".
-fn device() -> String {
-    DEVICE.get().unwrap_or_else(|| "Desktop".to_string())
-}
+pub use crate::program::set_device;
 
 /// The kinds of server the Add server form offers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -852,6 +839,41 @@ impl StandIn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Everyone who is told what asks them something. The desktop program was
+    /// `symphh/` and its version to all of them before the engine was a
+    /// library, and is to stay that.
+    #[test]
+    fn everyone_asked_is_told_the_programs_name_and_version() {
+        let server = StandIn::start(StandIn::json(r#"{"User":{"Id":"u1"},"AccessToken":"t1"}"#));
+        let ask_everyone = || {
+            for agent in [crate::dictionary::agent(1), coverart::agent(), lrclib::agent(), translate::agent()] {
+                // A proxy set on this machine must not come between.
+                agent.get(&server.base).config().proxy(None).build().call().unwrap();
+            }
+            jellyfin::sign_in(&server.base, "src-1", "me", "pw").unwrap();
+        };
+        let held = crate::program::CLIENT.hold();
+        ask_everyone();
+        crate::program::set_client("symphh", "0.0.12-beta");
+        ask_everyone();
+        drop(held);
+        let header = |request: &str, name: &str| {
+            let mut lines = request.lines().filter_map(|line| line.split_once(": "));
+            lines.find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value.to_string())
+        };
+        let asked = server.asked();
+        assert_eq!(asked.len(), 10);
+        for (requests, version) in asked.chunks(5).zip([env!("CARGO_PKG_VERSION"), "0.0.12-beta"]) {
+            for request in &requests[..4] {
+                assert_eq!(header(request, "user-agent"), Some(format!("symphh/{version}")), "{request}");
+            }
+            let told = format!(
+                r#"MediaBrowser Client="symphh", Device="Desktop", DeviceId="src-1", Version="{version}""#
+            );
+            assert_eq!(header(&requests[4], "authorization"), Some(told));
+        }
+    }
 
     #[test]
     fn a_folder_has_no_biographies() {
