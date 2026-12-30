@@ -431,8 +431,7 @@ fn quick_connect_that_ran_out_says_so() {
         let (fake, s, mut watch) = at_the_door(&Home::new()).await;
         s.quick_connect(true);
         code(&mut watch).await;
-        // One question that is lost is no end.
-        fake.rule(Rule { path: "/QuickConnect/Connect".into(), answer: Answer::Status(404), ..Default::default() });
+        answer(&fake, "/QuickConnect/Connect", Answer::Status(404));
         let ended = |s: &State| matches!(s, State::Login { quick_connect: QuickConnect::Offered, problem: Some(Problem::QuickConnectEnded), busy: false, .. });
         until(&mut watch, "the end of it", ended).await;
         fake.clear();
@@ -440,6 +439,27 @@ fn quick_connect_that_ran_out_says_so() {
         let code = code(&mut watch).await;
         fake.approve_quick_connect(&code);
         until_signed_in(&mut watch).await;
+    });
+}
+
+/// One question that is lost is no end: the server is in trouble, or something in front of it
+/// answers in its place.
+#[test]
+fn quick_connect_asks_again_when_a_question_is_lost() {
+    run(async {
+        let (fake, s, mut watch) = at_the_door(&Home::new()).await;
+        for lost in [Answer::Status(503), Answer::Json(json!("Just a moment"))] {
+            fake.clear();
+            fake.rule(Rule { path: "/QuickConnect/Connect".into(), answer: lost.clone(), times: Some(2), ..Default::default() });
+            s.quick_connect(true);
+            let code = code(&mut watch).await;
+            soon("another question", || count(&fake, "/QuickConnect/Connect") > 2).await;
+            assert!(matches!(&*watch.borrow_and_update(), State::Login { quick_connect: QuickConnect::Waiting { .. }, problem: None, .. }), "{lost:?}");
+            fake.approve_quick_connect(&code);
+            until_signed_in(&mut watch).await;
+            s.sign_out();
+            until_login(&mut watch).await;
+        }
     });
 }
 
