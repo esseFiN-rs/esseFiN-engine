@@ -114,7 +114,8 @@ fn tracks_are_listed_and_chosen() {
         // A subtitle file of this computer.
         let file = s.folder.0.join("Film.en.srt");
         std::fs::write(&file, "1\n00:00:00,000 --> 00:00:59,000\nHello\n").unwrap();
-        s.player.add_subtitles(file);
+        assert!(s.now().playing.unwrap().can_add_subtitles);
+        s.player.add_subtitles(vec![file]);
         s.until("the added file", |p| p.tracks.subtitles.iter().any(|t| t.chosen && t.index > 4)).await;
         let line = s.player.observe("sub-text").await.unwrap();
         s.until("its line", |_| line.borrow().as_str() == Some("Hello")).await;

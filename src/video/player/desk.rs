@@ -757,6 +757,7 @@ impl Desk {
             length: if n.duration > 0.0 { n.duration } else { length },
             can_seek: n.can_seek(),
             can_reset: can_reset(&n.item),
+            can_add_subtitles: self.takes_files(),
             version: n.source.name.clone().filter(|_| several),
             method: Some(n.stream.play_method.clone()),
             chapters: self.chapters(&n),

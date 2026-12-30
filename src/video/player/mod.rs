@@ -359,15 +359,19 @@ impl Player {
         self.by_hand(move |d| d.set_second_subtitle(index));
     }
 
+    /// What a file dialog for [`Player::add_subtitles`] shows.
+    pub const SUBTITLE_FILES: &[&str] = tracks::EXTENSIONS;
+
     /// Whether a file can be added as subtitles, by its name: to say so while it is held over the
-    /// window.
+    /// window (the texts `SubDrop` and `SubDropBad`).
     pub fn takes_subtitles(name: &str) -> bool {
         tracks::takes(name)
     }
 
-    /// A subtitle file of this computer for what plays.
-    pub fn add_subtitles(&self, file: PathBuf) {
-        self.by_hand(move |d| d.add_subtitles(file));
+    /// Files of this computer for what plays, all that were chosen or dropped at once: subtitles,
+    /// or archives (zip, 7z) with some. When it is not clear which one fits, the finder asks.
+    pub fn add_subtitles(&self, files: Vec<PathBuf>) {
+        self.by_hand(move |d| d.add_subtitles(files));
     }
 
     /// In seconds; more is later.

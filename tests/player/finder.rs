@@ -202,6 +202,53 @@ fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
     z.finish().unwrap().into_inner()
 }
 
+/// Files of this computer: one archive, or several files at once.
+#[test]
+fn archives_of_this_computer() {
+    tell(async |s| {
+        // (Two: for a single one the server would be asked for the rest of the season.)
+        let (episode, next) = (s.episode(5, 60), s.episode(6, 60));
+        s.player.play(vec![episode.clone(), next], PlayOptions::default());
+        s.plays(&episode).await;
+        let look = Look::new(s);
+        let line = |n: u32| format!("1\n00:00:0{n},000 --> 00:00:0{n},900\nLine {n}\n");
+        let put = |name: &str, data: &[u8]| {
+            let path = s.folder.0.join(name);
+            std::fs::write(&path, data).unwrap();
+            path
+        };
+        let says = async |what: &str| s.event(what, |e| *e == PlayerEvent::Say(what.into())).await;
+        s.player.add_subtitles(vec![put("bad.zip", b"PK\x03\x04 and then nothing")]);
+        says("esseFiN can't open this archive.").await;
+        s.player.add_subtitles(vec![put("none.zip", &zipped(&[("readme.txt", "x")]))]);
+        says("No subtitles esseFiN can use in this file.").await;
+        s.player.add_subtitles(vec![put("film.mkv", b"\x1aE\xdf\xa3")]);
+        says("esseFiN can't use this file as subtitles").await;
+        assert!(added_one_on(s).is_none() && !look.now().open);
+
+        // One of them is for this episode: nothing is asked.
+        let season = [("Halls - 04.srt", line(4)), ("Halls - 05.srt", line(5)), ("Halls - 06.srt", line(6))];
+        s.player.add_subtitles(vec![put("season.zip", &zipped(&season.each_ref().map(|(n, t)| (*n, t.as_str()))))]);
+        s.until("the episode's", |_| added_one_on(s).is_some()).await;
+        assert_eq!((added_one_on(s), look.now().open), (Some(BASE + 1), false));
+        assert_eq!(s.now().tracks.subtitles.iter().filter(|t| t.index >= BASE).count(), 1);
+
+        // Two could be: the drawer opens for the question only, and closes with the answer.
+        let several = [("one.srt", line(1)), ("two.srt", line(2))].map(|(n, t)| put(n, t.as_bytes()));
+        s.player.add_subtitles(several.to_vec());
+        let files = look.until("the files", |f| f.open && f.view == FinderView::Files).await;
+        assert_eq!((files.heading.as_str(), files.deeper, files.rows.len()), ("Which file is it?", false, 2));
+        assert_eq!(asked(s, "/RemoteSearch"), 0, "the server is not asked");
+        let two = files.rows.iter().find(|r| r.title == "two.srt").unwrap();
+        look.finder.choose(two.id.clone());
+        look.until("closed", |f| !f.open).await;
+        s.until("the second", |_| added_one_on(s) == Some(BASE + 2)).await;
+        let text = s.player.observe("sub-text").await.unwrap();
+        s.player.seek(2.2);
+        s.until("its line", |_| text.borrow().as_str() == Some("Line 2")).await;
+    });
+}
+
 #[test]
 fn an_archive_asks_which_file_it_is() {
     tell(async |s| {
