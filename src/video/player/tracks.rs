@@ -8,7 +8,8 @@ use jellyfin_api::models::{MediaStream, MediaStreamType, SubtitleDeliveryMethod}
 use super::desk::Desk;
 use super::rules::{second_line_candidates, track_detail, track_name};
 use super::snapshot::{PlayerEvent, Track, Tracks};
-use crate::video::own_subtitles::{Added, Kind};
+use super::files::Found;
+use crate::video::own_subtitles::Kind;
 use crate::video::{own_subtitles, show_memory, subtitle_offset};
 
 fn row(s: &MediaStream, chosen: i32, duplicate: bool) -> Track {
@@ -152,24 +153,9 @@ impl Desk {
         let Some(now) = self.now().filter(|n| n.is_video()) else { return };
         let d = self.clone();
         tokio::task::spawn_local(async move {
-            let source = now.source.id.as_deref();
             let read = tokio::task::spawn_blocking(move || read_subtitles(&file)).await;
-            let added = match read.ok().flatten() {
-                Some(a) => own_subtitles::add(&d.ctx, &now.item, source, a).await.map_err(|e| log::warn!("subtitle file: {e}")).ok(),
-                None => None,
-            };
-            let Some(index) = added else { return d.tell(PlayerEvent::Say(d.tr("SubDropBad"))) };
-            own_subtitles::chosen(&d.ctx, &now.item, source, index);
-            let Some(now) = d.now().filter(|n| n.item.id == now.item.id) else { return };
-            let here = |s: &MediaStream| s.index == Some(index);
-            if !now.source.media_streams.iter().flatten().any(here)
-                && let Some(s) = own_subtitles::streams(&d.ctx, &now.item, now.source.id.as_deref()).into_iter().find(here)
-            {
-                d.ctx.playback.add_stream(s);
-            }
-            d.set_subtitle(index);
-            subtitle_offset::track_changed(&d.ctx);
-            d.flash("subtitles", &d.tr("SubAdded"));
+            let Some(found) = read.ok().flatten() else { return d.tell(PlayerEvent::Say(d.tr("SubDropBad"))) };
+            d.put(&now.item, now.source.id.as_deref(), found, "SubAdded").await;
         });
     }
 }
@@ -180,21 +166,14 @@ pub fn takes(name: &str) -> bool {
 }
 
 /// None: it is no subtitle file, or too large for one.
-fn read_subtitles(file: &Path) -> Option<Added> {
+fn read_subtitles(file: &Path) -> Option<Found> {
     const MOST: u64 = 200 << 20;
     let name = file.file_name()?.to_string_lossy().into_owned();
     let kind = Kind::of(&name);
     if kind.ext().is_empty() || file.metadata().ok()?.len() > MOST {
         return None;
     }
-    Some(Added { lang: language_in(&name), name, kind, data: std::fs::read(file).ok()?, from: own_subtitles::From::File })
-}
-
-/// "Film.en.srt" is in English. (What the text itself says is looked at from stage 3 on.)
-fn language_in(name: &str) -> Option<String> {
-    let mut parts = name.rsplit('.').skip(1).take(3);
-    let code = parts.find(|p| !["sdh", "cc", "forced", "default"].contains(&p.to_ascii_lowercase().as_str()))?;
-    ((2..=3).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphabetic())).then(|| code.to_ascii_lowercase())
+    Some(Found { name, kind, data: std::fs::read(file).ok()?, lang: None, from: own_subtitles::From::File })
 }
 
 #[cfg(test)]
@@ -235,14 +214,6 @@ mod tests {
         assert_eq!(names(&lists(&streams, 1, -1, -1, "Off").subtitles)[0], "*Off");
         assert!(lists(&streams, 1, -1, -1, "Off").second.is_empty(), "no second line without a first");
         assert!(lists(&streams[..3], 1, -1, -1, "Off").subtitles.is_empty(), "nothing to switch off");
-    }
-
-    #[test]
-    fn the_language_in_a_files_name() {
-        let of = |n: &str| language_in(n);
-        assert_eq!(of("Film.2019.en.srt").as_deref(), Some("en"));
-        assert_eq!(of("Film.JPN.forced.ass").as_deref(), Some("jpn"));
-        assert_eq!((of("Film.srt"), of("Film.2019.srt"), of("Some Film.srt")), (None, None, None));
     }
 
     #[test]

@@ -19,6 +19,7 @@ use super::probe::Probe;
 use super::skips::SkipChain;
 use super::snapshot::*;
 use super::visit::Visit;
+use super::finder::{self, FinderState};
 use super::{Keys, failed, rules, sleep, tracks};
 use crate::jellyfin::images;
 use crate::jellyfin::items;
@@ -47,12 +48,18 @@ const TRACKS_AGAIN: Duration = Duration::from_millis(250);
 pub struct Out {
     pub state: watch::Sender<PlayerState>,
     pub position: watch::Sender<Position>,
+    pub finder: watch::Sender<FinderState>,
     pub events: broadcast::Sender<PlayerEvent>,
 }
 
 impl Out {
     pub fn new() -> Self {
-        Self { state: watch::channel(Self::nothing()).0, position: watch::channel(Position::default()).0, events: broadcast::channel(64).0 }
+        Self {
+            state: watch::channel(Self::nothing()).0,
+            position: watch::channel(Position::default()).0,
+            finder: watch::channel(FinderState::default()).0,
+            events: broadcast::channel(64).0,
+        }
     }
 
     fn nothing() -> PlayerState {
@@ -63,6 +70,7 @@ impl Out {
     pub fn clear(&self) {
         self.state.send_replace(Self::nothing());
         self.position.send_replace(Position::default());
+        self.finder.send_replace(FinderState::default());
     }
 }
 
@@ -104,6 +112,7 @@ pub struct Desk {
     pub(super) offers: Offers,
     pub(super) sleep: sleep::State,
     pub(super) failed: failed::State,
+    pub(super) finder: finder::Holder,
     pub(super) visit: RefCell<Visit>,
     pub(super) stale: RefCell<Vec<String>>,
     pub(super) skips: RefCell<SkipChain>,
@@ -155,6 +164,7 @@ impl Desk {
             offers: Offers::default(),
             sleep: Default::default(),
             failed: Default::default(),
+            finder: Default::default(),
             visit: Default::default(),
             stale: Default::default(),
             skips: Default::default(),
@@ -480,6 +490,9 @@ impl Desk {
         self.refresh();
         self.lift_subtitles();
         self.start_segments();
+        if !same {
+            finder::started(self);
+        }
     }
 
     fn stopped(self: &Rc<Self>, next: bool) {
@@ -532,6 +545,7 @@ impl Desk {
         if self.shown(|s| s.open) {
             return;
         }
+        finder::leave(self, true);
         self.show(|s| s.open = true);
         // No time comes while it is paused: "Ends at" moves on with the clock all the same.
         let clock = self.every(Duration::from_secs(1), |d| {
@@ -560,6 +574,7 @@ impl Desk {
     fn over(self: &Rc<Self>) {
         self.set_sleep(media_rules::sleep::Sleep::Off, None);
         self.dismiss();
+        finder::leave(self, false);
         *self.clock.borrow_mut() = None;
         self.end_skips();
         self.reset_at.set(None);
@@ -804,6 +819,7 @@ impl Desk {
             }
         });
         self.refresh_delay();
+        finder::draw(self);
     }
 
     /// Some choices land a moment later (a file is fetched, a stream starts again).

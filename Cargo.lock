@@ -1116,6 +1116,7 @@ name = "essefin-engine"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "blurhash",
  "chrono",
  "fake-server",
@@ -1132,11 +1133,13 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "subtitle-files",
  "symphh-engine",
  "sys-locale",
  "tokio",
  "url",
  "uuid",
+ "zip",
 ]
 
 [[package]]

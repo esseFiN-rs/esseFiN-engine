@@ -35,6 +35,7 @@ publish = false
 [dependencies]
 jellyfin-api.workspace = true
 anyhow.workspace = true
+base64 = "0.22"
 blurhash = "0.2"
 chrono.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
@@ -47,6 +48,7 @@ mpv = { path = "crates/mpv" }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
+subtitle-files = { path = "crates/subtitle-files" }
 sys-locale = "0.3"
 # sympHH's engine: stored sign-ins now; music, lyrics and dictionaries later.
 # With one change of ours that it does not have yet, so it is taken from the branch
@@ -64,6 +66,8 @@ libloading.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+# Packs the archives of a story.
+zip = { version = "9.9.0", default-features = false }
 
 # The disk is small: no debug information, no incremental copies.
 [profile.dev]

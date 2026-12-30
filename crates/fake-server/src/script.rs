@@ -39,6 +39,8 @@ pub enum Answer {
     Status(u16),
     /// 200 with this body. The request changes nothing.
     Json(Value),
+    /// 200 with these bytes. The request changes nothing.
+    Bytes(Vec<u8>),
     /// The connection stays open without an answer.
     Never,
 }
@@ -194,6 +196,7 @@ pub(crate) async fn follow(Shared(state): Shared<State>, request: Request, next:
             Answer::Normal => {}
             Answer::Status(code) => return StatusCode::from_u16(code).expect("a status code").into_response(),
             Answer::Json(v) => return Json(v).into_response(),
+            Answer::Bytes(b) => return b.into_response(),
             Answer::Never => std::future::pending().await,
         }
     }

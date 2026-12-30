@@ -16,6 +16,7 @@ use media_rules::store::{JsonFile, write_atomic};
 use media_rules::tracks::OwnChoice;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+pub use subtitle_files::names::Kind;
 
 use super::world::World;
 
@@ -23,61 +24,6 @@ pub const BASE: i32 = media_rules::tracks::OWN_BASE;
 
 pub fn is_own(index: i32) -> bool {
     media_rules::tracks::is_own(index)
-}
-
-/// What kind of file it is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Kind {
-    Srt,
-    /// Also `.ssa`.
-    Ass,
-    Vtt,
-    Pgs,
-    Archive,
-    #[default]
-    Other,
-}
-
-impl Kind {
-    /// By the extension alone.
-    pub fn of(name: &str) -> Self {
-        let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-        match ext.as_str() {
-            "srt" => Self::Srt,
-            "ass" | "ssa" => Self::Ass,
-            "vtt" => Self::Vtt,
-            "sup" => Self::Pgs,
-            "zip" | "7z" => Self::Archive,
-            _ => Self::Other,
-        }
-    }
-
-    pub fn is_text(self) -> bool {
-        matches!(self, Self::Srt | Self::Ass | Self::Vtt)
-    }
-
-    /// The extension of a stored file; empty for what is not stored.
-    pub fn ext(self) -> &'static str {
-        match self {
-            Self::Srt => "srt",
-            Self::Ass => "ass",
-            Self::Vtt => "vtt",
-            Self::Pgs => "sup",
-            Self::Archive | Self::Other => "",
-        }
-    }
-
-    /// The `codec` of a stream made from it; empty for what is no track.
-    pub fn codec(self) -> &'static str {
-        match self {
-            Self::Srt => "subrip",
-            Self::Ass => "ass",
-            Self::Vtt => "webvtt",
-            Self::Pgs => "pgssub",
-            Self::Archive | Self::Other => "",
-        }
-    }
 }
 
 /// Where a file came from.
@@ -410,12 +356,12 @@ impl Store {
         self.tracks(key, None).iter().find(|f| f.id == id).map(Entry::index)
     }
 
-    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
+    #[allow(dead_code)] // Jimaku (stage 3) asks for it
     fn season(&self, key: &Key) -> Option<Season> {
         self.file.read(|i| i.seasons.get(key).cloned())
     }
 
-    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
+    #[allow(dead_code)] // Jimaku (stage 3) asks for it
     fn set_season(&self, key: Key, s: Season) {
         self.file.change(|i| {
             i.seasons.insert(key, Season { at: now(), ..s });

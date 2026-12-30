@@ -353,6 +353,9 @@ pub enum PlayerEvent {
     Level(Level),
     /// Skipped by key or button: how many seconds since the first press of this run.
     Skipped { back: bool, secs: i64, for_time: Duration },
+    /// Subtitle files were added to this item on its details page, or taken away, or another one is
+    /// on at its next start.
+    SubtitlesChanged { item: String },
     /// A frame was saved here.
     FrameSaved { text: String, file: PathBuf },
     /// Text to say and a frame for the clipboard: pixels, or a file.

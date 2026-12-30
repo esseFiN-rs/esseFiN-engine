@@ -6,6 +6,8 @@
 mod desk;
 mod display;
 mod failed;
+mod files;
+mod finder;
 mod frame;
 mod input;
 pub mod keys;
@@ -36,6 +38,7 @@ use tokio::sync::{broadcast, mpsc as channel, oneshot, watch};
 pub use self::desk::Around;
 use self::desk::{Desk, Out};
 pub use self::display::Display;
+pub use self::finder::{Finder, FinderMark, FinderQuestion, FinderRow, FinderState, FinderView};
 pub use self::frame::Target as FrameTarget;
 use self::keys::PlayerKey;
 pub use self::menus::Menu;
@@ -126,6 +129,11 @@ impl Player {
 
     pub fn events(&self) -> broadcast::Receiver<PlayerEvent> {
         self.shared.out.events.subscribe()
+    }
+
+    /// "Find subtitles": opened with [`Wants::FindSubtitles`] and by the panel.
+    pub fn finder(&self) -> Finder {
+        Finder(self.clone())
     }
 
     // ------------------------------------------------------------------------------ drawing
