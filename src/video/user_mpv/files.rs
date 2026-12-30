@@ -237,7 +237,8 @@ pub fn trash_script(dir: &MpvDir, file: &str) -> io::Result<PathBuf> {
     let src = dir.scripts().join(file);
     std::fs::create_dir_all(dir.trash())?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let dst = dir.trash().join(format!("{stamp}-{file}"));
+    // (Two in the same moment: none takes the place of the other.)
+    let dst = (stamp..).map(|n| dir.trash().join(format!("{n}-{file}"))).find(|p| !p.exists()).unwrap();
     std::fs::rename(&src, &dst)?;
     Ok(dst)
 }

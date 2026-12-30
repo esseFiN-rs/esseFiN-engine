@@ -185,6 +185,13 @@ pub struct Shows {
     pub without: &'static [&'static str],
 }
 
+impl Shows {
+    pub fn has(&self, s: &Shortcut) -> bool {
+        let missing = self.tv_input && !s.tv || self.tv_layout && matches!(s.text, "MiniPlayer" | "LockTouch");
+        !missing && !self.without.contains(&s.key)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShortcutRow {
     /// The name of a group: it has no keys.
@@ -196,10 +203,7 @@ pub struct ShortcutRow {
 
 /// The sheet: a heading per group, then one row per action with all its keys.
 pub fn rows(tr: &dyn Fn(&str) -> String, shows: Shows, os: Os) -> Vec<ShortcutRow> {
-    let works = |s: &Shortcut| {
-        let missing = shows.tv_input && !s.tv || shows.tv_layout && matches!(s.text, "MiniPlayer" | "LockTouch");
-        !missing && !is_mouse(s.key) && !shows.without.contains(&s.key)
-    };
+    let works = |s: &Shortcut| shows.has(s) && !is_mouse(s.key);
     let mut out: Vec<ShortcutRow> = Vec::new();
     for (group, heading) in [(Group::Everywhere, "KeysEverywhere"), (Group::Pages, "KeysPages"), (Group::Player, "KeysPlayer"), (Group::Japanese, "JapaneseSubtitlesCardTitle")] {
         let of_group: Vec<&Shortcut> = SHORTCUTS.iter().filter(|s| s.group == group && works(s)).collect();

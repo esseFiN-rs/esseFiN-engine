@@ -3,6 +3,7 @@
 //!
 //! No command waits for mpv or for the server. What draws the video brings a [`Screen`].
 
+pub mod config;
 mod desk;
 mod display;
 mod failed;
@@ -38,6 +39,7 @@ use jellyfin_api::models::{BaseItemDto, SessionInfoDto};
 use mpv::{Mpv, Node};
 use tokio::sync::{broadcast, mpsc as channel, oneshot, watch};
 
+pub use self::config::{ConfigState, MpvConfig};
 pub use self::desk::Around;
 use self::desk::{Desk, Out};
 pub use self::display::Display;
@@ -143,6 +145,11 @@ impl Player {
     /// Playback info: opened with [`Wants::Statistics`].
     pub fn info(&self) -> Info {
         Info(self.clone())
+    }
+
+    /// "Player configuration (mpv)", which the settings open.
+    pub fn mpv_config(&self) -> MpvConfig {
+        MpvConfig(self.clone())
     }
 
     // ------------------------------------------------------------------------------ drawing

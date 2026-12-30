@@ -2,6 +2,7 @@
 //! never a window: `ao=null`, and `vo=null` or an OpenGL context without a window. Without libmpv
 //! nothing is told.
 
+mod config;
 #[cfg(target_os = "linux")]
 mod drawing;
 mod finder;

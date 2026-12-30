@@ -6,7 +6,9 @@
 //! the options that belong to the program ([`protected`]). What wins, from low to high: mpv's
 //! defaults, the program's start options, the settings, the user's `mpv.conf`, "Extra options".
 
+pub mod catalog;
 pub mod conf;
+pub mod diagnostics;
 pub mod files;
 pub mod forward;
 pub mod inputconf;
@@ -29,9 +31,11 @@ use inputconf::InputDoc;
 /// Settings (section `other`) holding the disabled script names.
 pub const SETTINGS_SECTION: &str = "other";
 pub const DISABLED_SCRIPTS_KEY: &str = "mpv_disabled_scripts";
+/// And which tabs of the configuration page show their file as text.
+pub const EDITOR_MODES_KEY: &str = "mpv_editor_modes";
 
 /// Options of a profile that say when it applies, not what it sets.
-const PROFILE_OPTIONS: &[&str] = &["profile-desc", "profile-cond", "profile-restore"];
+pub const PROFILE_OPTIONS: &[&str] = &["profile-desc", "profile-cond", "profile-restore"];
 
 /// A user-facing message: an i18n key with positional arguments (`{0}`, `{1}`), optionally
 /// wrapping a detail message that is rendered into the last argument.
@@ -202,6 +206,11 @@ impl UserMpv {
         (Self { dir, copy, sections: RefCell::new(sections) }, start)
     }
 
+    /// What this mpv knows. It is asked once and then kept in the cache.
+    pub fn catalog(&self, core: &Core) -> catalog::Catalog {
+        catalog::Catalog::cached(core.mpv(), &self.copy.with_file_name("mpv-catalog.json"))
+    }
+
     /// How many options the user's `mpv.conf` sets outside of profiles.
     pub fn option_count(&self) -> usize {
         user_options(&ConfDoc::parse(&files::read(&self.dir.conf()))).len()
@@ -333,7 +342,7 @@ fn profile_copy(doc: &ConfDoc, name: &str, tmp: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::rc::Rc;
     use std::sync::Arc;
 
@@ -345,10 +354,14 @@ mod tests {
     use crate::video::core::{LoadOptions, Start};
     use crate::video::stage::{silent, tell, until};
 
+    /// A message in English.
+    pub fn en(m: &Msg) -> String {
+        let texts = crate::text::Texts::with_os_locale(Some("en-us"), Some("en-US"));
+        m.render(&|k, a| texts.tr_args(k, a))
+    }
+
     #[test]
     fn messages_render_with_details() {
-        let texts = crate::text::Texts::with_os_locale(Some("en-us"), Some("en-US"));
-        let en = |m: &Msg| m.render(&|k, a| texts.tr_args(k, a));
         assert_eq!(en(&Msg::new("MpvConfErrRange", &["0", "1000"]).about("volume")), "“volume” must be 0–1000");
         assert_eq!(en(&Msg::new("MpvConfLine", &["12", "x"])), "Line 12: x");
     }
@@ -480,6 +493,35 @@ mod tests {
             assert!(!s.press("x"));
             assert!(s.press("y"));
             until("the new binding", || s.text("contrast") == "8").await;
+        });
+    }
+
+    #[test]
+    fn mpv_tells_what_it_knows_and_how_it_reads_lists() {
+        tell(async || {
+            let s = Stage::new("knows", &[]);
+            let cat = s.own.catalog(&s.core);
+            assert!(cat.options.len() > 500 && cat.commands.len() > 80 && cat.properties.len() > 200 && cat.is_key_name("PGUP"));
+            // (From its place in the cache, it is the same.)
+            let again = s.own.catalog(&s.core);
+            assert!(again.options == cat.options && again.is_key_name("PGUP"));
+            // (The largest number there is, is not a limit that anybody wants to read.)
+            assert_eq!((cat.options["cache-pause-wait"].min, cat.options["cache-pause-wait"].max), (Some(0.0), None));
+            let [files, words] = ["glsl-shaders", "alang"].map(|n| cat.options[n].separator());
+            assert_eq!((files, words), (if cfg!(windows) { ';' } else { ':' }, ','));
+            // Every list is read back as it was written with the separator of its kind.
+            let mut checked = Vec::new();
+            for o in cat.options.values().filter(|o| o.control() == catalog::Control::List && !protected::is_protected(&o.name)) {
+                let sep = o.separator().to_string();
+                if s.core.mpv().set_property(&o.name, Node::String(["a.x", "b.x"].join(&sep))).is_err() {
+                    continue;
+                }
+                let read = s.core.mpv().get_property(&o.name).unwrap();
+                let read: Vec<_> = read.as_array().into_iter().flatten().filter_map(Node::as_str).collect();
+                assert_eq!(read, ["a.x", "b.x"], "{}", o.name);
+                checked.push(o.name.as_str());
+            }
+            assert!(checked.contains(&"glsl-shaders") && checked.contains(&"alang") && checked.contains(&"sub-file-paths"), "{checked:?}");
         });
     }
 

@@ -12,6 +12,7 @@ use media_rules::volume::Wheel;
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
+use super::config::{self, ConfigState};
 use super::display::Display;
 use super::frame::Jobs;
 use super::matching::Before;
@@ -53,6 +54,7 @@ pub struct Out {
     pub position: watch::Sender<Position>,
     pub finder: watch::Sender<FinderState>,
     pub info: watch::Sender<InfoState>,
+    pub config: watch::Sender<ConfigState>,
     pub events: broadcast::Sender<PlayerEvent>,
 }
 
@@ -63,6 +65,7 @@ impl Out {
             position: watch::channel(Position::default()).0,
             finder: watch::channel(FinderState::default()).0,
             info: watch::channel(InfoState::default()).0,
+            config: watch::channel(ConfigState::default()).0,
             events: broadcast::channel(64).0,
         }
     }
@@ -77,6 +80,7 @@ impl Out {
         self.position.send_replace(Position::default());
         self.finder.send_replace(FinderState::default());
         self.info.send_replace(InfoState::default());
+        self.config.send_replace(ConfigState::default());
     }
 }
 
@@ -127,6 +131,7 @@ pub struct Desk {
     pub(super) failed: failed::State,
     pub(super) finder: finder::Holder,
     pub(super) info: info::Holder,
+    pub(super) config: config::Holder,
     pub(super) place: Arc<Place>,
     pub(super) log: Arc<Log>,
     /// The program draws the picture with a [`Screen`](super::Screen).
@@ -189,6 +194,7 @@ impl Desk {
             failed: Default::default(),
             finder: Default::default(),
             info: Default::default(),
+            config: Default::default(),
             place,
             log,
             screened: !drawn,
