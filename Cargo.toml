@@ -1,0 +1,49 @@
+[package]
+name = "symphh-engine"
+version = "0.1.0"
+edition = "2024"
+description = "The engine of sympHH: music sources, the library, lyrics and the sound, with no window"
+license = "GPL-3.0-only"
+repository = "https://github.com/symphh-rs/symphh-engine"
+
+[dependencies]
+anyhow = "1.0.105"
+dirs = "7.0.0"
+image = "0.25"
+# Splits Japanese lyrics into words. It reads with a dictionary from a folder
+# (see src/dictionary.rs), memory-mapped, so none is inside the program.
+lindera = { version = "7.4.2", default-features = false, features = ["mmap"] }
+lofty = "0.26.0"
+log = "0.4.35"
+md5 = "0.8.1"
+pinyin = "0.11.0"
+rodio = "0.23.0"
+# Converts songs to the rate of the output (see src/resample.rs).
+rubato = { version = "5.2", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+unicode-normalization = "0.1"
+ureq = "3.6.0"
+# Unpacks a downloaded dictionary. Deflate only, in Rust, which is all those use.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+# The tests read with the real IPADIC, built into the test program only.
+lindera = { version = "7.4.2", default-features = false, features = ["mmap", "embed-ipadic"] }
+
+# The system keychain, where a desktop keeps sign-in tokens. Not for phones,
+# where this version does not build for iOS and has no store for Android; they
+# keep tokens in a file (see src/secrets.rs, which names the same systems).
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "freebsd"))'.dependencies]
+keyring = "4.2.0"
+
+# Symphonia's AAC decoder with one change: songs with more than two channels
+# are played, their channels in the order FLAC has (see vendor/README.md).
+#
+# A patch counts only in the package that is being built, so this one covers
+# this crate's own tests. A program that uses the engine has to name the same
+# patch in its own Cargo.toml (see README.md), or it gets the published
+# decoder and surround AAC is refused.
+[patch.crates-io]
+symphonia-codec-aac = { path = "vendor/symphonia-codec-aac" }

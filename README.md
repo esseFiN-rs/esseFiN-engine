@@ -1,0 +1,71 @@
+# symphh-engine
+
+The engine of [sympHH](https://github.com/symphh-rs/symphh-player), a music
+player for local folders, Navidrome and other Subsonic servers, and Jellyfin.
+This is everything the player does that needs no window, as a Rust library:
+
+- **Sources and the library.** Reading folders and servers, one library across
+  them, search, covers, playlists a server keeps.
+- **The sound.** Decoding, a ten-band equaliser, volume levelling from
+  ReplayGain, crossfade, gapless playback, speed, a resampler, a limiter, and
+  the mix of surround songs down to stereo.
+- **Lyrics.** From files, tags, servers and lrclib.net; timed lines; readings
+  for Chinese, Japanese and Korean, with furigana from a Japanese dictionary;
+  translation.
+- **What is kept.** Settings, sources, the saved queue, likes and playlists,
+  the play record, sign-in tokens, and telling a server what was played.
+
+It has no user interface and draws nothing. The desktop app is built on GPUI
+and a phone app is being made; the engine is what they are meant to share.
+
+This is early software, taken out of the desktop app's repository on
+2026-12-30. Its interface is whatever the desktop app needed and will change.
+It is developed and tested on Linux. Nothing has been built for Windows,
+macOS, Android or iOS from this repository yet.
+
+Like sympHH itself, nearly all of this code was written by AI (Claude) under
+its owner's direction. Every commit says so in a co-author line.
+
+## Using it
+
+```toml
+[dependencies]
+symphh-engine = { git = "https://github.com/symphh-rs/symphh-engine" }
+
+# Without this, AAC songs with more than two channels are refused: the engine
+# plays them with a changed copy of Symphonia's AAC decoder (vendor/README.md),
+# and a patch only counts in the package being built.
+[patch.crates-io]
+symphonia-codec-aac = { git = "https://github.com/symphh-rs/symphh-engine" }
+```
+
+Before anything else, a program on a phone tells the engine where its files
+go and what kind of device it is:
+
+```rust
+symphh_engine::config::set_dirs(symphh_engine::config::Dirs { config, data, cache });
+symphh_engine::sources::set_device("Phone");
+```
+
+A desktop program needs neither: the engine then uses the system's usual
+folders, with `symphh` under each.
+
+Sign-in tokens go to the system keychain on Linux, macOS and Windows, and to
+a file only the user can read where there is no keychain to use. A password
+is never stored.
+
+## Testing
+
+```bash
+cargo test
+```
+
+The tests read Japanese with the real IPADIC dictionary, so the first run
+downloads it. They need no sound card, no keychain and no server.
+
+## Licence
+
+GNU General Public License, version 3. See [LICENSE](LICENSE).
+
+`vendor/symphonia-codec-aac` is a changed copy of a crate under the Mozilla
+Public License 2.0 and stays under it, as its file headers say.
