@@ -7,6 +7,8 @@
 //! - `POST /fake/clear` forgets the rules and the requests seen.
 //! - `POST /fake/push` sends its body over the web sockets.
 //! - `POST /fake/japanese` gives the episodes their Japanese track.
+//! - `POST /fake/approve` with `{"code"}` approves a Quick Connect request; 404 if there is none.
+//! - `POST /fake/revoke`: the server takes no token until the next sign-in.
 //! - `GET /fake/seen`: `[method, path, query, body]` of each request.
 
 use std::time::Duration;
@@ -58,6 +60,13 @@ pub(crate) fn routes() -> Router<State> {
         }))
         .route("/fake/japanese", post(|Shared(s): Shared<State>| async move {
             fake(s).japanese_episodes();
+            StatusCode::NO_CONTENT
+        }))
+        .route("/fake/approve", post(|Shared(s): Shared<State>, Json(v): Json<Value>| async move {
+            if fake(s).approve_quick_connect(v["code"].as_str().unwrap_or_default()) { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND }
+        }))
+        .route("/fake/revoke", post(|Shared(s): Shared<State>| async move {
+            fake(s).revoke_tokens();
             StatusCode::NO_CONTENT
         }))
         .route("/fake/seen", get(|Shared(s): Shared<State>| async move {

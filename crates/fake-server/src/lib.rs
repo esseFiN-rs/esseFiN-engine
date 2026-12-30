@@ -7,7 +7,8 @@
 //! In tests, [`start`] gives a [`Fake`]: rules make single requests slow, fail or hang, `seen`
 //! lists every request, `push` sends a message over the web socket. Positions, watched and
 //! favourite marks are kept in memory (`data.rs`), and episodes can get Japanese subtitles
-//! (`study.rs`). What a user sets is kept too (`settings.rs`). Each area has a file with its routes.
+//! (`study.rs`). What a user sets is kept too (`settings.rs`). Signing in,
+//! Quick Connect and refused tokens are in `signin.rs`. Each area has a file with its routes.
 //! [`Fake::more`] and [`Fake::live_tv`] add a long season, a playlist and other things, and Live TV.
 //!
 //! The binary takes the same orders over HTTP (`control.rs`), for tests of the running app.
@@ -18,6 +19,7 @@ mod livetv;
 mod more;
 mod script;
 mod settings;
+mod signin;
 mod study;
 mod subs;
 
@@ -177,10 +179,6 @@ async fn public_info(Shared(s): Shared<State>) -> Json<Value> {
                  "ProductName": "Jellyfin Server", "Id": SERVER_ID, "StartupWizardCompleted": true }))
 }
 
-async fn auth(Shared(s): Shared<State>) -> Json<Value> {
-    Json(json!({ "User": s.user(USER_ID), "AccessToken": TOKEN, "ServerId": SERVER_ID, "SessionInfo": {} }))
-}
-
 async fn item(Shared(s): Shared<State>, Path(id_): Path<String>) -> Response {
     match s.item(&id_) {
         Some(v) => Json(v).into_response(),
@@ -252,6 +250,7 @@ fn router(state: State) -> Router {
         .merge(more::routes())
         .merge(livetv::routes())
         .merge(control::routes())
+        .merge(signin::routes())
         .route("/System/Info/Public", get(public_info))
         .route("/System/Info", get(|s: Shared<State>, headers: axum::http::HeaderMap| async move {
             let auth = headers.get("Authorization").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
@@ -259,8 +258,6 @@ fn router(state: State) -> Router {
         }))
         .route("/System/Endpoint", get(|| async { Json(json!({ "IsLocal": true, "IsInNetwork": true })) }))
         .route("/web/config.json", get(|| async { Json(json!({ "menuLinks": [], "themes": [] })) }))
-        .route("/Users/AuthenticateByName", post(auth))
-        .route("/QuickConnect/Enabled", get(|| async { Json(json!(true)) }))
         .route("/Branding/Configuration", get(|| async {
             // FAKE_LOGIN_DISCLAIMER=<markdown>: override the login disclaimer (AUTH-107 review).
             let disclaimer = std::env::var("FAKE_LOGIN_DISCLAIMER").unwrap_or_else(|_| "This is a fake server for development.".into());

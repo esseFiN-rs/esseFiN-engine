@@ -258,3 +258,40 @@ async fn settings_are_kept_per_user() {
     assert_eq!(c.get_user_by_id(other).await.unwrap().configuration.unwrap(), cfg);
     assert_eq!(fake.state().configuration(fake_server::USER_ID)["EnableNextEpisodeAutoPlay"], true);
 }
+
+#[tokio::test]
+async fn quick_connect_waits_for_its_approval() {
+    let fake = start(0).await;
+    let c = client(&fake);
+    c.set_token(None);
+    let asked = c.initiate_quick_connect().await.unwrap();
+    let (secret, code) = (asked.secret.unwrap(), asked.code.unwrap());
+    assert_eq!((code.len(), asked.authenticated), (6, Some(false)));
+    let body = jellyfin_api::models::QuickConnectDto { secret: Some(secret.clone()) };
+    assert_eq!(c.get_quick_connect_state(&secret).await.unwrap().authenticated, Some(false));
+    assert_eq!(c.authenticate_with_quick_connect(&body).await.unwrap_err().status().unwrap().as_u16(), 401);
+
+    assert!(!fake.approve_quick_connect("nobody asked"));
+    assert!(fake.approve_quick_connect(&code));
+    assert_eq!(c.get_quick_connect_state(&secret).await.unwrap().authenticated, Some(true));
+    assert_eq!(c.authenticate_with_quick_connect(&body).await.unwrap().access_token.as_deref(), Some(TOKEN));
+
+    // A request is good for one sign-in, and one that nobody made is not known.
+    for unknown in [secret.as_str(), "something else"] {
+        assert_eq!(c.get_quick_connect_state(unknown).await.unwrap_err().status().unwrap().as_u16(), 404);
+    }
+}
+
+#[tokio::test]
+async fn revoked_tokens_are_refused_until_the_next_sign_in() {
+    let fake = start(0).await;
+    let c = client(&fake);
+    assert!(c.get_system_info().await.is_ok() && c.get_current_user().await.is_ok());
+    fake.revoke_tokens();
+    assert!(c.get_system_info().await.unwrap_err().is_unauthorized());
+    assert!(c.get_current_user().await.unwrap_err().is_unauthorized());
+    assert!(c.get_public_system_info().await.is_ok(), "for that nobody needs to be signed in");
+    let body = jellyfin_api::models::AuthenticateUserByName { username: Some("demo".into()), pw: Some(String::new()) };
+    c.authenticate_user_by_name(&body).await.unwrap();
+    assert!(c.get_system_info().await.is_ok());
+}

@@ -197,6 +197,9 @@ pub(crate) async fn follow(Shared(state): Shared<State>, request: Request, next:
             Answer::Never => std::future::pending().await,
         }
     }
+    if state.refuses(parts.uri.path()) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     next.run(Request::from_parts(parts, Body::from(body))).await
 }
 
