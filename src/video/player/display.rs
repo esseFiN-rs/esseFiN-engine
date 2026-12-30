@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use super::desk::Desk;
+use super::info;
 use super::tracks::frame_rate;
 use crate::video::core::LoadGate;
 use crate::video::manager::PlaybackEvent;
@@ -45,6 +46,7 @@ impl Desk {
     /// There is a place to draw (true), or it went.
     pub fn place(self: &Rc<Self>, there: bool) {
         self.drawn.set(there);
+        info::place_changes(self);
         if !there {
             return self.place_went.set(Some(Instant::now()));
         }
@@ -71,9 +73,12 @@ impl Desk {
         if !should_switch(s.get_bool("video", "refreshrate.auto_switch"), self.around.get().fullscreen, fps) {
             return None;
         }
-        if !self.display.as_ref()?.switch_for(fps, s.get_bool("video", "refreshrate.avoid_25hz_30hz")) {
+        let (display, before) = (self.display.as_ref()?, self.rate_before.get());
+        let before = before.or_else(|| display.rate());
+        if !display.switch_for(fps, s.get_bool("video", "refreshrate.avoid_25hz_30hz")) {
             return None;
         }
+        self.rate_before.set(before);
         self.read_display();
         let secs = s.get_f64("video", "refreshrate.delay").unwrap_or(3.0).max(0.0);
         Some(Duration::try_from_secs_f64(secs).unwrap_or(Duration::from_secs(3)))
@@ -90,6 +95,7 @@ impl Desk {
     }
 
     pub(super) fn restore_display(&self) {
+        self.rate_before.set(None);
         if self.display.as_ref().is_some_and(|d| d.restore()) {
             self.read_display();
         }

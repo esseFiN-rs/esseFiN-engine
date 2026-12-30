@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use mpv::{Mpv, RenderContext, WindowSystem};
 
+use super::info::LinuxSession;
 use crate::settings::Shared;
 
 /// How long a new screen waits for mpv, which starts on the player's thread.
@@ -109,6 +110,7 @@ pub struct Place {
     came: Condvar,
     taken: AtomicBool,
     times: Shared<Times>,
+    session: Shared<Option<LinuxSession>>,
 }
 
 impl Place {
@@ -139,6 +141,11 @@ impl Place {
             Machine::Missing(why) => Err(ScreenError::Missing(why.clone())),
             Machine::Coming => Err(ScreenError::Late),
         }
+    }
+
+    /// What the last screen was made with.
+    pub fn session(&self) -> Option<LinuxSession> {
+        *self.session.lock()
     }
 
     pub fn drawing(&self) -> Drawing {
@@ -180,6 +187,12 @@ impl Screen {
         if place.taken.swap(true, Ordering::AcqRel) {
             return Err(ScreenError::Taken);
         }
+        let session = match system {
+            WindowSystem::Wayland(_) => Some(LinuxSession::Wayland),
+            WindowSystem::X11(_) if std::env::var_os("WAYLAND_DISPLAY").is_some() => Some(LinuxSession::XWayland),
+            WindowSystem::X11(_) => Some(LinuxSession::X11),
+            WindowSystem::Unknown => None,
+        };
         // SAFETY: `Player::screen` asks the same of its caller.
         let made = unsafe { mpv.create_render_context_on(get_proc_address, system) };
         let mut gl = made.map_err(|e| {
@@ -187,6 +200,7 @@ impl Screen {
             ScreenError::OpenGl(e.to_string())
         })?;
         gl.set_update_callback(frame_due);
+        *place.session.lock() = session;
         *place.times.lock() = Times { now: Drawing { on: true, ..Default::default() }, ..Default::default() };
         tell(true);
         Ok(Self { gl: Some(gl), place, tell: Box::new(tell), size: Cell::default() })

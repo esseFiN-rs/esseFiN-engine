@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use super::desk::{Desk, can_reset};
+use super::info;
 use super::rules::{self, RATES, chapter_index, quality_aside};
 use super::seeks::rate_name;
 use super::snapshot::{PlayerEvent, Row, Wants, time};
@@ -201,7 +202,7 @@ impl Desk {
             rows.push(Row::action("lock", self.tr("LockTouch"), "lock", "T"));
         }
         rows.push(Row::action("shortcuts", self.tr("KeyboardShortcuts"), "keyboard", "F1"));
-        rows.push(Row { chosen: around.statistics, ..Row::action("stats", self.tr("PlaybackData"), "info_outline", "I") });
+        rows.push(Row { chosen: around.statistics || info::chosen(self), ..Row::action("stats", self.tr("PlaybackData"), "info_outline", "I") });
         if can_reset(&n.item) {
             rows.push(Row::action("reset", self.tr("ResetPlayer"), "restart_alt", "Shift+R"));
         }

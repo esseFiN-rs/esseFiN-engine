@@ -855,6 +855,9 @@ impl Core {
     pub fn muted(&self) -> bool {
         self.inner.borrow().muted
     }
+    pub fn display_rate(&self) -> Option<f64> {
+        self.inner.borrow().display_rate
+    }
     /// The display refresh rate changed (or was first measured): update `display-fps-override`
     /// and the per-refresh-rate audio delay (DESK-121, DESK-143).
     pub fn set_display_rate(&self, get: config::Get, rate: Option<f64>) {

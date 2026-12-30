@@ -1,0 +1,24 @@
+# Real capture (mpv v0.42.0, libplacebo v7.414, RTX 5060 Laptop, Windows 11), one native VO
+# initialisation. One message per line: "[prefix] text"; indented lines continue the message
+# above (libplacebo indents its device properties with four spaces).
+[cplayer] Starting playback...
+[vo/gpu-next/d3d11] Using Direct3D 11 feature level 12_1
+[vo/gpu-next/d3d11] Device Name: NVIDIA GeForce RTX 5060 Laptop GPU
+[vo/gpu-next/d3d11] Device ID: 10de:2d59 (rev a1)
+[vo/gpu-next/d3d11] LUID: 000000000001b124
+[vo/gpu-next/d3d11] Using DXGI 1.2+
+[vo/gpu-next/d3d11] Queried output: \\.\DISPLAY6, 1920x1080 @ 8 bits, colorspace: RGB_FULL_G22_NONE_P709 (0)
+[vo/gpu-next/d3d11] Selected swapchain format R8G8B8A8_UNORM (28), attempting to utilize it.
+[vo/gpu-next/d3d11] Using flip-model presentation
+[vo/gpu-next/libplacebo] Using DXGI 1.2+
+[vo/gpu-next/libplacebo] Using Direct3D 11 feature level 12_1
+[vo/gpu-next/libplacebo] Direct3D 11 device properties:
+    Device Name: NVIDIA GeForce RTX 5060 Laptop GPU
+    Device ID: 10de:2d59 (rev a1)
+    LUID: 000000000001b124
+    Driver version: 32.0.15.9595
+[vo/gpu-next/libplacebo] Using flip-model presentation
+[vo/gpu-next/libplacebo] Initial swap chain configuration: format: R10G10B10A2_UNORM, color space: RGB_FULL_G22_NONE_P709.
+[vo/gpu-next/libplacebo] Attempting to reconfigure swap chain format: R8G8B8A8_UNORM -> R10G10B10A2_UNORM
+[vd] Using hardware decoding (d3d11va).
+[cplayer] VO: [gpu-next] 1280x720 d3d11[nv12]

@@ -141,7 +141,7 @@ fn open(session: &Arc<Session>, options: Options, shared: &Shared) -> anyhow::Re
         let _ = events.send(PlayerEvent::Say(text));
     };
     let ctx = World::new(session.clone(), settings, texts, &folder, core, say);
-    Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, listening, display, drawn: !drawn, keys: shared.keys.clone() }))
+    Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, listening, display, drawn: !drawn, keys: shared.keys.clone(), place: shared.place.clone(), log: shared.log.clone() }))
 }
 
 /// What comes from outside: settings that change, and the server. It ends with the tasks.

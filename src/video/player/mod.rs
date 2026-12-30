@@ -10,6 +10,7 @@ mod files;
 mod finder;
 mod matching;
 mod frame;
+pub mod info;
 mod input;
 pub mod keys;
 mod menus;
@@ -42,6 +43,7 @@ use self::desk::{Desk, Out};
 pub use self::display::Display;
 pub use self::finder::{Finder, FinderMark, FinderQuestion, FinderRow, FinderState, FinderView};
 pub use self::frame::Target as FrameTarget;
+pub use self::info::{Info, InfoState};
 use self::keys::PlayerKey;
 pub use self::menus::Menu;
 pub use self::probe::Facts;
@@ -136,6 +138,11 @@ impl Player {
     /// "Find subtitles": opened with [`Wants::FindSubtitles`] and by the panel.
     pub fn finder(&self) -> Finder {
         Finder(self.clone())
+    }
+
+    /// Playback info: opened with [`Wants::Statistics`].
+    pub fn info(&self) -> Info {
+        Info(self.clone())
     }
 
     // ------------------------------------------------------------------------------ drawing
