@@ -16,8 +16,29 @@ use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
 
+use crate::given::Given;
+
+/// What the keychain keeps the secrets under.
+static SERVICE: Given<String> = Given::new();
+
+/// Say under which name the system's keychain keeps the secrets, instead of
+/// `symphh`, so that two programs built on the engine do not find each
+/// other's. A phone has no keychain and needs none.
+///
+/// To be called once, before anything else of the engine is used: what was
+/// kept under another name is not found under this one. An empty name is as if
+/// none had been given.
+pub fn set_service(name: &str) {
+    let name = name.trim();
+    SERVICE.set(if name.is_empty() { OWN_SERVICE } else { name }.to_string());
+}
+
+const OWN_SERVICE: &str = "symphh";
+
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "freebsd"))]
-const SERVICE: &str = "symphh";
+fn service() -> String {
+    SERVICE.get().unwrap_or_else(|| OWN_SERVICE.to_string())
+}
 
 /// Where a secret ended up.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,7 +49,7 @@ pub enum Store {
 
 pub fn set(id: &str, secret: &str) -> Result<Store> {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "freebsd"))]
-    match keyring::Entry::new(SERVICE, id).and_then(|e| e.set_password(secret)) {
+    match keyring::Entry::new(&service(), id).and_then(|e| e.set_password(secret)) {
         Ok(()) => {
             // Don't leave an older copy behind in the fallback file.
             let _ = file_remove(id);
@@ -44,7 +65,7 @@ pub fn set(id: &str, secret: &str) -> Result<Store> {
 
 pub fn get(id: &str) -> Result<Option<String>> {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "freebsd"))]
-    if let Ok(secret) = keyring::Entry::new(SERVICE, id).and_then(|e| e.get_password()) {
+    if let Ok(secret) = keyring::Entry::new(&service(), id).and_then(|e| e.get_password()) {
         return Ok(Some(secret));
     }
     Ok(file_load()?.remove(id))
@@ -52,7 +73,7 @@ pub fn get(id: &str) -> Result<Option<String>> {
 
 pub fn delete(id: &str) -> Result<()> {
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "freebsd"))]
-    if let Ok(entry) = keyring::Entry::new(SERVICE, id) {
+    if let Ok(entry) = keyring::Entry::new(&service(), id) {
         let _ = entry.delete_credential();
     }
     file_remove(id)
@@ -124,6 +145,19 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::config::{Dirs, GIVEN, set_dirs};
+
+    /// Only the name: with the keychain itself a test would change what the
+    /// user has in it.
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "freebsd"))]
+    #[test]
+    fn a_program_can_name_its_own_part_of_the_keychain() {
+        let _held = SERVICE.hold();
+        assert_eq!(service(), "symphh");
+        set_service("essefin");
+        assert_eq!(service(), "essefin");
+        set_service("  ");
+        assert_eq!(service(), "symphh", "no name is as if none had been given");
+    }
 
     /// The file store by its own functions: `set`, `get` and `delete` would
     /// use the keychain of whoever runs the tests.

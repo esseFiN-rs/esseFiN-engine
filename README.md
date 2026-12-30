@@ -77,7 +77,12 @@ Two more things to know:
 
 Sign-in tokens go to the system keychain on Linux, macOS and Windows, and to
 a file only the user can read where there is no keychain to use. A password
-is never stored.
+is never stored. In the keychain they are under the name `symphh`; another
+program names its own before anything else, or the two would share them:
+
+```rust
+symphh_engine::secrets::set_service("essefin");
+```
 
 ## Testing
 
