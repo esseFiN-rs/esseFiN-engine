@@ -814,9 +814,12 @@ fn keep_output<S>(
 /// `play` and `seek` may wait for the output to read on, and where it has
 /// stopped they never return. That is so when the output is lost, which
 /// `output_lost` tells, and on iOS during an interruption such as a call,
-/// which is not reported here: the app has to know of it by itself. Do not
-/// call them then. A call that hangs cannot be helped from outside, as a
-/// `Player` is not `Sync`: no other thread can open the output again for it.
+/// which is not reported here: the app has to know of it by itself. It may
+/// also be so after a failure the output reports as `StreamInvalidated`, which
+/// is not counted as lost yet (see `Reports::take`), so `output_lost` stays
+/// false for it. Do not call them then. A call that hangs cannot be helped
+/// from outside, as a `Player` is not `Sync`: no other thread can open the
+/// output again for it.
 pub struct Player {
     decks: [Deck; 2],
     /// The deck carrying the current track.

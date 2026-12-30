@@ -65,7 +65,9 @@ Two more things to know:
   8.0 (API 26) is the oldest that works.
 - `Player::play` and `Player::seek` never return on an output that has stopped.
   Ask `output_lost()` first, and on iOS do not call them during an interruption
-  such as a phone call, which the engine is not told of.
+  such as a phone call, which the engine is not told of. `output_lost()` does
+  not tell of every failure of an output yet; the documentation of `Player`
+  says which.
 
 Sign-in tokens go to the system keychain on Linux, macOS and Windows, and to
 a file only the user can read where there is no keychain to use. A password
