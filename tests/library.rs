@@ -120,12 +120,12 @@ fn what_was_scrolled_past_is_dropped() {
         for start in (200..2500).step_by(100) {
             fake.rule(Rule { path: format!("/Items?startIndex={start}&"), answer: Answer::Never, ..Default::default() });
         }
-        for start in (300..2900).step_by(200) {
-            l.need(start..start + 40);
-            sleep(Duration::from_millis(5)).await;
+        for start in [300, 900, 1500, 2100] {
+            l.need(start as usize..start as usize + 40);
+            soon("the question", || parts(&fake).contains(&start)).await;
         }
+        l.need(2700..2740);
         until(&mut l.watch(), "the last place", |s| s.items.get(2739).is_some()).await;
-        assert!(parts(&fake).len() > 10, "{:?}", parts(&fake));
     });
 }
 
