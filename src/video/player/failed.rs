@@ -77,6 +77,9 @@ impl Desk {
 
     pub(super) fn ask_after_failure(self: &Rc<Self>, reason: &str, cause: Cause, convertible: bool, server: bool) {
         self.dismiss();
+        if self.ended_with_its_place() {
+            return self.go_on();
+        }
         let round = self.failed.round.get();
         let repeated = self.failed.failures.borrow_mut().count(Instant::now());
         let (d, reason) = (self.clone(), reason.to_owned());

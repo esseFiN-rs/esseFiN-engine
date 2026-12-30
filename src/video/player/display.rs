@@ -2,7 +2,7 @@
 //! (DESK-121, DESK-139…DESK-143), when the user wants that and the program can do it.
 
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::desk::Desk;
 use super::tracks::frame_rate;
@@ -19,6 +19,9 @@ pub trait Display: Send {
     /// Back to the rate before the first change. True: it changed.
     fn restore(&self) -> bool;
 }
+
+/// An end so soon after the place to draw went has to do with it.
+const WENT: Duration = Duration::from_secs(3);
 
 /// Whether the screen is to follow this video at all.
 fn should_switch(wanted: bool, fullscreen: bool, fps: f64) -> bool {
@@ -43,14 +46,22 @@ impl Desk {
     pub fn place(self: &Rc<Self>, there: bool) {
         self.drawn.set(there);
         if !there {
-            return;
+            return self.place_went.set(Some(Instant::now()));
         }
         let waited = self.gate.take().is_some_and(|g| !g.is_open());
-        // mpv switches the video off when its place goes. (While a file is still to be opened it
-        // chooses the track by itself.)
-        if !waited && self.now().is_some_and(|n| n.is_video()) {
-            let _ = self.ctx.core.mpv().command_async(0, &["set", "vid", "auto"]);
+        // mpv switches the video off when its place goes, and only a number brings it back. The next
+        // file chooses for itself again. (One that is still to be opened does that now.)
+        if !waited && let Some(track) = self.video_track.get().filter(|_| self.now().is_some_and(|n| n.is_video())) {
+            for vid in [track.to_string().as_str(), "auto"] {
+                let _ = self.ctx.core.mpv().command_async(0, &["set", "vid", vid]);
+            }
         }
+    }
+
+    /// Whether a playback that just ended did so for want of a place to draw: a film without sound
+    /// has nothing else to go on with.
+    pub(super) fn ended_with_its_place(&self) -> bool {
+        self.place_went.take().is_some_and(|at| at.elapsed() < WENT)
     }
 
     /// How long the screen needs to settle, when its rate changed.

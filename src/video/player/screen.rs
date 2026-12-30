@@ -220,11 +220,13 @@ impl Screen {
 
 impl Drop for Screen {
     fn drop(&mut self) {
+        // (First: a film without sound ends when mpv loses the place to draw, and the player has to
+        // know why.)
+        (self.tell)(false);
         // (mpv gives the context back before anybody can make the next one.)
         self.gl = None;
         self.place.times.lock().now.on = false;
         self.place.taken.store(false, Ordering::Release);
-        (self.tell)(false);
     }
 }
 

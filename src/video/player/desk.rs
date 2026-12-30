@@ -104,6 +104,9 @@ pub struct Desk {
     keys: Arc<Keys>,
     /// An entry of the queue that was just taken out.
     removed: RefCell<Option<Removed>>,
+    /// When the place to draw went last, and mpv's number of the video track that was drawn.
+    pub(super) place_went: Cell<Option<Instant>>,
+    pub(super) video_track: Cell<Option<i64>>,
     /// A file waits for a place to draw.
     pub(super) gate: RefCell<Option<LoadGate>>,
     /// There is a place to draw, or none is needed.
@@ -149,6 +152,8 @@ impl Desk {
             display,
             keys,
             removed: Default::default(),
+            place_went: Cell::default(),
+            video_track: Cell::default(),
             gate: Default::default(),
             drawn: Cell::new(drawn),
             forgotten: Default::default(),
@@ -277,6 +282,7 @@ impl Desk {
                 self.refresh_tracks();
             }
             CoreEvent::FileLoaded => {
+                self.video_track.set(self.ctx.core.mpv().get_i64("current-tracks/video/id").ok());
                 self.refresh_tracks();
                 self.learn_keys();
             }

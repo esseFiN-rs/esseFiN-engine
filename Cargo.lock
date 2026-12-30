@@ -1106,6 +1106,7 @@ dependencies = [
  "image",
  "include_dir",
  "jellyfin-api",
+ "libloading",
  "log",
  "lru",
  "media-rules",
