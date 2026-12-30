@@ -6,13 +6,11 @@ use super::core::Core;
 
 /// Runs a story as the player's thread does. Without libmpv it is not told.
 pub fn tell(story: impl AsyncFnOnce()) {
-    let _ = crate::runtime::handle();
     if let Err(e) = mpv::Mpv::create() {
         eprintln!("skipped, there is no libmpv: {e}");
         return;
     }
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    tokio::task::LocalSet::new().block_on(&rt, story());
+    crate::runtime::handle().block_on(tokio::task::LocalSet::new().run_until(story()));
 }
 
 /// Never a sound, never a window.

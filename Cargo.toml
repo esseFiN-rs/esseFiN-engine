@@ -60,6 +60,7 @@ uuid.workspace = true
 [dev-dependencies]
 fake-server = { path = "crates/fake-server" }
 jellyfin-api.workspace = true
+reqwest.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
