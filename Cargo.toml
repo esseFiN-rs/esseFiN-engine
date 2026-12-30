@@ -1,6 +1,6 @@
 [package]
 name = "symphh-engine"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "The engine of sympHH: music sources, the library, lyrics and the sound, with no window"
 license = "GPL-3.0-only"
@@ -52,9 +52,13 @@ keyring = "4.2.0"
 # Symphonia's AAC decoder with one change: songs with more than two channels
 # are played, their channels in the order FLAC has (see vendor/README.md).
 #
-# A patch counts only in the package that is being built, so this one covers
+# A patch counts only in the package that is being built, so these two cover
 # this crate's own tests. A program that uses the engine has to name the same
-# patch in its own Cargo.toml (see README.md), or it gets the published
-# decoder and surround AAC is refused.
+# patches in its own Cargo.toml (see README.md), or it gets the published
+# crates: surround AAC is refused, and Opus is not played.
 [patch.crates-io]
 symphonia-codec-aac = { path = "vendor/symphonia-codec-aac" }
+# Symphonia's own crate, which holds its list of decoders, with one change:
+# Opus is on the list (see vendor/README.md). rodio reads that list and no
+# other.
+symphonia = { path = "vendor/symphonia" }
