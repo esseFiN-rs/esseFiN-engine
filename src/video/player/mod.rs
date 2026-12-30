@@ -18,6 +18,7 @@ mod probe;
 pub mod rules;
 mod screen;
 mod seeks;
+pub mod shortcuts;
 mod skips;
 mod sleep;
 mod snapshot;

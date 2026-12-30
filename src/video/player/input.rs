@@ -58,7 +58,9 @@ impl Desk {
             P::InfoSize => wants(Wants::StatisticsSize),
             P::InfoPage(step) => wants(Wants::StatisticsPage(step)),
             // (Those for a Japanese track, and for an English line under it, come with stage 3.)
-            _ => {}
+            P::English | P::Furigana | P::PauseAtEnd | P::ReplayLine | P::SubtitleList | P::SearchWindow | P::AlignPrevious | P::AlignNext | P::SaveWordOrLine => {}
+            // (Done above, or nothing more than the controls.)
+            P::PlayPause | P::FindSubtitles | P::LockTouch | P::MiniPlayer | P::SaveFrame | P::SaveFramePlain | P::CopyFrame | P::Leave | P::Controls | P::Taken => {}
         }
     }
 }
