@@ -51,6 +51,7 @@ pub struct Credit {
 
 /// The second line of a program: when, on which channel, and whether it is recorded (ITEM-032).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)] // Three of them on a page.
 pub enum ProgramFact {
     Text(String),
     Channel(Link),

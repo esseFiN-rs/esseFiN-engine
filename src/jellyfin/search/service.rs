@@ -412,8 +412,8 @@ async fn find(search: Weak<Inner>, session: Arc<Session>, turn: u64, text: Strin
         let current = in_turn(&search, turn, |search, tasks, s| {
             let mut groups = groups;
             for g in &mut groups {
-                fresh(search, tasks, Arc::make_mut(&mut g.all));
-                fresh(search, tasks, Arc::make_mut(&mut g.row.items));
+                fresh(search, tasks, Arc::make_mut(&mut g.all).as_mut_slice());
+                fresh(search, tasks, Arc::make_mut(&mut g.row.items).as_mut_slice());
                 // Shown in full while more was on its way.
                 let before = s.groups.iter().find(|b| b.row.id == g.row.id && s.found_for.as_ref() == Some(&text));
                 if before.is_some_and(|b| b.more() == 0 && b.all.len() == g.all.len()) {
@@ -436,7 +436,7 @@ async fn find(search: Weak<Inner>, session: Arc<Session>, turn: u64, text: Strin
 }
 
 /// An answer may be older than what was told since it was asked for.
-fn fresh(search: &Inner, tasks: &Tasks, items: &mut Vec<BaseItemDto>) {
+fn fresh(search: &Inner, tasks: &Tasks, items: &mut [BaseItemDto]) {
     items.iter_mut().for_each(|i| change(i, &tasks.since));
     search.session.marks.overlay(items);
 }

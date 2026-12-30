@@ -127,9 +127,11 @@ pub struct Group {
     pub show_year: bool,
 }
 
+type Fits = Box<dyn Fn(&BaseItemDto) -> bool>;
+
 pub fn collection_groups(items: &[BaseItemDto]) -> Vec<Group> {
     let kind = |k: K| move |i: &BaseItemDto| i.r#type == Some(k.clone());
-    let groups: [(&'static str, Box<dyn Fn(&BaseItemDto) -> bool>); 8] = [
+    let groups: [(&'static str, Fits); 8] = [
         ("Movies", Box::new(kind(K::Movie))),
         ("Series", Box::new(kind(K::Series))),
         ("Episodes", Box::new(kind(K::Episode))),

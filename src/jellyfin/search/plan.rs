@@ -59,6 +59,7 @@ impl Group {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)] // Seven at a time, and nearly always the large one.
 enum Ask {
     Persons(GetPersonsParams),
     Studios(GetStudiosParams),
