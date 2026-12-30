@@ -89,7 +89,7 @@ impl Offsets {
     }
 
     /// mpv reports `now`. True when it was not set through here.
-    fn from_outside(&self, item: Option<&str>, now: f64) -> bool {
+    fn is_from_outside(&self, item: Option<&str>, now: f64) -> bool {
         self.knows(item) && self.track.is_some() && !same(now, self.set)
     }
 }
@@ -231,7 +231,7 @@ pub fn on_delay(ctx: &World) {
     // (The event may be an old one: what counts is the value now.)
     let now = ctx.core.subtitle_delay_secs();
     let item = ctx.playback.now_playing().and_then(|n| n.item.id);
-    if ctx.offsets.with(|s| s.from_outside(item.as_deref(), now)) {
+    if ctx.offsets.with(|s| s.is_from_outside(item.as_deref(), now)) {
         by_user(ctx, now);
     }
 }
@@ -272,7 +272,7 @@ mod tests {
         o.track(A, 3, none, none);
         o.user(1.5);
         assert_eq!(o.track(Some("b"), 3, none, none), None, "the player has not started it yet");
-        assert!(!o.from_outside(Some("b"), 0.0), "the reset between two items is nobody's wish");
+        assert!(!o.is_from_outside(Some("b"), 0.0), "the reset between two items is nobody's wish");
         o.start(Some("b".into()));
         assert_eq!(o.track(Some("b"), 3, none, none), begins(0.0, false));
         assert_eq!(o.track(Some("b"), 4, || Some(0.7), none), begins(0.7, true));
@@ -285,7 +285,7 @@ mod tests {
         o.track(A, 3, none, none);
         o.user(1.5);
         assert_eq!(o.track(A, 3, none, none), None);
-        assert!(!o.from_outside(A, 1.5));
+        assert!(!o.is_from_outside(A, 1.5));
     }
 
     #[test]
@@ -310,13 +310,13 @@ mod tests {
     #[test]
     fn changes_by_mpv_are_the_users() {
         let mut o = Offsets::default();
-        assert!(!o.from_outside(None, 0.3), "nothing plays");
+        assert!(!o.is_from_outside(None, 0.3), "nothing plays");
         o.start(Some("a".into()));
-        assert!(!o.from_outside(A, 0.3), "no track yet");
+        assert!(!o.is_from_outside(A, 0.3), "no track yet");
         o.track(A, 3, none, none);
-        assert!(o.from_outside(A, 0.1));
+        assert!(o.is_from_outside(A, 0.1));
         o.user(0.1);
-        assert!(!o.from_outside(A, 0.1));
+        assert!(!o.is_from_outside(A, 0.1));
     }
 
     #[test]

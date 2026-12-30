@@ -59,10 +59,10 @@ impl Manager {
             }
             CoreEvent::Duration(d) => {
                 // The source RunTimeTicks win; mpv's duration only fills in when there is none (PLAY-082).
-                if let Some(n) = self.inner.borrow_mut().now.as_mut() {
-                    if *d > 0.0 {
-                        n.duration = effective_duration(n.item.run_time_ticks, *d);
-                    }
+                if let Some(n) = self.inner.borrow_mut().now.as_mut()
+                    && *d > 0.0
+                {
+                    n.duration = effective_duration(n.item.run_time_ticks, *d);
                 }
             }
             CoreEvent::VideoVisible(v) => {
@@ -159,10 +159,10 @@ impl Manager {
                         i.direct_ok = i.queue.current_id().map(str::to_owned);
                     }
                 }
-                if self.inner.borrow().start_check.is_some() {
-                    if let Ok(pos) = self.player.mpv().get_f64("time-pos") {
-                        self.check_start(pos);
-                    }
+                if self.inner.borrow().start_check.is_some()
+                    && let Ok(pos) = self.player.mpv().get_f64("time-pos")
+                {
+                    self.check_start(pos);
                 }
             }
             CoreEvent::Ended(reason) => {

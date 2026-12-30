@@ -334,7 +334,7 @@ impl Core {
         let mpv = Mpv::create()?;
         let mut base = BTreeMap::new();
         for (k, v) in config::init_options(data_name).iter().chain(extra.iter()) {
-            if let Err(e) = mpv.set_option(&k, &v) {
+            if let Err(e) = mpv.set_option(k, v) {
                 log::warn!("mpv option {k}={v}: {e}");
             }
             base.insert(k.clone(), v.clone());
@@ -677,10 +677,10 @@ impl Core {
         }
         o.insert("pause".into(), if opts.autoplay { "no" } else { "yes" }.into());
         o.insert("ytdl".into(), if opts.ytdl { "yes" } else { "no" }.into());
-        if opts.ytdl {
-            if let Some(p) = super::trailers::ytdl_path() {
-                let _ = self.mpv.command(&["change-list", "script-opts", "append", &format!("ytdl_hook-ytdl_path={}", p.display())]);
-            }
+        if opts.ytdl
+            && let Some(p) = super::trailers::ytdl_path()
+        {
+            let _ = self.mpv.command(&["change-list", "script-opts", "append", &format!("ytdl_hook-ytdl_path={}", p.display())]);
         }
         if let Some(ua) = &opts.user_agent {
             o.insert("user-agent".into(), ua.as_str().into());
@@ -942,12 +942,11 @@ fn select_stream(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, tracks: &[Track], kind: 
                 // `select` makes it current immediately (primary only).
                 let flag = if secondary { "auto" } else { "select" };
                 let r = mpv.command(&[add, url.as_str(), flag]);
-                if secondary && r.is_ok() {
-                    if let Ok(list) = mpv.get_property("track-list") {
-                        if let Some(id) = tracks::find_external(&tracks::parse_track_list(&list), kind, url) {
-                            let _ = mpv.set_property(prop, id);
-                        }
-                    }
+                if secondary && r.is_ok()
+                    && let Ok(list) = mpv.get_property("track-list")
+                    && let Some(id) = tracks::find_external(&tracks::parse_track_list(&list), kind, url)
+                {
+                    let _ = mpv.set_property(prop, id);
                 }
                 r
             }
@@ -1053,10 +1052,10 @@ fn start_sound_timer(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, after: Duration) {
     };
     let (w, m) = (Rc::downgrade(inner), mpv.clone());
     later(after, move || {
-        if let Some(inner) = w.upgrade() {
-            if inner.borrow().sound_timer == id {
-                sound_due(&inner, &m);
-            }
+        if let Some(inner) = w.upgrade()
+            && inner.borrow().sound_timer == id
+        {
+            sound_due(&inner, &m);
         }
     })
     .let_go();
@@ -1326,11 +1325,9 @@ fn after_batch(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, out: &[CoreEvent]) {
                 }
             }
             CoreEvent::Position(p) => watch_stall(inner, mpv, *p),
-            CoreEvent::VideoAspect(a) => {
-                if inner.borrow().aspect_setting == "force_16_9_if_4_3" {
-                    for (k, v) in config::aspect_options("force_16_9_if_4_3", Some(*a)).unwrap_or_default() {
-                        let _ = mpv.set_property_string(&k, &v);
-                    }
+            CoreEvent::VideoAspect(a) if inner.borrow().aspect_setting == "force_16_9_if_4_3" => {
+                for (k, v) in config::aspect_options("force_16_9_if_4_3", Some(*a)).unwrap_or_default() {
+                    let _ = mpv.set_property_string(&k, &v);
                 }
             }
             _ => {}

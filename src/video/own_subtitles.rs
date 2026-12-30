@@ -410,10 +410,12 @@ impl Store {
         self.tracks(key, None).iter().find(|f| f.id == id).map(Entry::index)
     }
 
+    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     fn season(&self, key: &Key) -> Option<Season> {
         self.file.read(|i| i.seasons.get(key).cloned())
     }
 
+    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     fn set_season(&self, key: Key, s: Season) {
         self.file.change(|i| {
             i.seasons.insert(key, Season { at: now(), ..s });
@@ -486,6 +488,7 @@ impl Store {
         (count, files.iter().map(|f| f.1).sum())
     }
 
+    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     /// The file with corrected times for a track, or none any more. False: not written.
     fn set_fit(&self, key: &Key, source: &str, id: u32, text: Option<&str>) -> bool {
         let mark = fit_mark(key, source);
@@ -511,16 +514,19 @@ impl Store {
         written
     }
 
+    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     fn fit(&self, key: &Key, source: &str, id: u32) -> Option<String> {
         let name = self.file.read(|i| i.files.iter().find(|f| f.id == id)?.fit_for(key, Some(source)))?;
         std::fs::read_to_string(self.dir.join(name)).ok()
     }
 
+    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     /// What the item and its season remember, to be put back by `restore`.
     fn memory(&self, key: &Key, season: Option<&Key>) -> Memory {
         self.file.read(|i| Memory { item: i.items.get(key).cloned(), paused: season.and_then(|k| i.seasons.get(k)).map(|s| s.paused) })
     }
 
+    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     fn restore(&self, key: &Key, season: Option<&Key>, m: Memory) {
         self.file.change(|i| {
             match m.item {
@@ -555,6 +561,7 @@ impl Store {
 
 /// What an item remembers of its subtitles, at one moment.
 #[derive(Clone, Debug, Default)]
+#[allow(dead_code)] // (stage 3 as well)
 pub struct Memory {
     item: Option<Remembered>,
     paused: Option<bool>,

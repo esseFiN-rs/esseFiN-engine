@@ -77,7 +77,7 @@ pub fn next_chapter_time(chapters: &[f64], pos: f64) -> Option<f64> {
 /// queue item a missing chapter clamps to 0, otherwise `None` means "previous track" (PLAY-084).
 pub fn previous_chapter_time(chapters: &[f64], pos: f64, is_first_item: bool) -> Option<f64> {
     let target = pos - 10.0;
-    chapters.iter().copied().filter(|t| *t <= target).last().or(is_first_item.then_some(0.0))
+    chapters.iter().copied().rfind(|t| *t <= target).or(is_first_item.then_some(0.0))
 }
 
 /// The source of `next` whose Name matches the current version's Name (PLAY-048).

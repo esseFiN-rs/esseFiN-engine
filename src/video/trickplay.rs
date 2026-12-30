@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use jellyfin_api::models::TrickplayInfoDto;
 
 /// Pick the resolution: the highest width ≤ 20% of the screen width × DPR, else the smallest.
-pub fn choose<'a>(infos: &'a HashMap<String, TrickplayInfoDto>, screen_px: f64) -> Option<&'a TrickplayInfoDto> {
+pub fn choose(infos: &HashMap<String, TrickplayInfoDto>, screen_px: f64) -> Option<&TrickplayInfoDto> {
     let max = screen_px * 0.2;
     let mut all: Vec<&TrickplayInfoDto> = infos.values().filter(|i| i.width.unwrap_or(0) > 0).collect();
     all.sort_by_key(|i| i.width.unwrap_or(0));

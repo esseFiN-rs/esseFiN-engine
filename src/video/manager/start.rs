@@ -500,19 +500,19 @@ impl Manager {
         }
         let track = item.normalization_gain.map(f64::from);
         let mut album = item.album_normalization_gain.map(f64::from);
-        if album.is_none() {
-            if let Some(album_id) = item.album_id.clone() {
-                let api = api.clone();
-                let uid = api.user_id();
-                album = bg(async move { api.get_item(&album_id, &GetItemParams { user_id: uid }).await.ok() })
-                    .await
-                    .and_then(|a| a.normalization_gain.map(f64::from));
-            }
+        if album.is_none()
+            && let Some(album_id) = item.album_id.clone()
+        {
+            let api = api.clone();
+            let uid = api.user_id();
+            album = bg(async move { api.get_item(&album_id, &GetItemParams { user_id: uid }).await.ok() })
+                .await
+                .and_then(|a| a.normalization_gain.map(f64::from));
         }
-        if let Some(db) = normalization::gain_db(&mode, track, album) {
-            if let Err(e) = self.player.mpv().command(&["af", "add", &normalization::filter(db)]) {
-                log::warn!("normalization filter: {e}");
-            }
+        if let Some(db) = normalization::gain_db(&mode, track, album)
+            && let Err(e) = self.player.mpv().command(&["af", "add", &normalization::filter(db)])
+        {
+            log::warn!("normalization filter: {e}");
         }
     }
 

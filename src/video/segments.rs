@@ -150,17 +150,17 @@ impl SegmentTracker {
             return SegmentDecision::None;
         }
         let mut out = SegmentDecision::None;
-        if let Some(idx) = find_current_segment(&self.segments, t, self.last_index) {
-            if !self.last_ignored || self.last_index != idx {
-                self.last_ignored = false;
-                let seg = self.segments[idx].clone();
-                out = match self.action_of(&seg) {
-                    SegmentAction::Skip => self.skip(&seg),
-                    SegmentAction::AskToSkip => self.prompt(&seg),
-                    SegmentAction::None => SegmentDecision::None,
-                };
-                self.last_index = idx;
-            }
+        if let Some(idx) = find_current_segment(&self.segments, t, self.last_index)
+            && (!self.last_ignored || self.last_index != idx)
+        {
+            self.last_ignored = false;
+            let seg = self.segments[idx].clone();
+            out = match self.action_of(&seg) {
+                SegmentAction::Skip => self.skip(&seg),
+                SegmentAction::AskToSkip => self.prompt(&seg),
+                SegmentAction::None => SegmentDecision::None,
+            };
+            self.last_index = idx;
         }
         self.last_time = t;
         out
@@ -185,11 +185,11 @@ impl SegmentTracker {
     }
 
     fn prompt(&mut self, s: &MediaSegmentDto) -> SegmentDecision {
-        if let (Some(st), Some(e)) = (s.start_ticks.filter(|v| *v != 0), s.end_ticks.filter(|v| *v != 0)) {
-            if e - st < 3 * TICKS_PER_SECOND {
-                self.last_ignored = true;
-                return SegmentDecision::None;
-            }
+        if let (Some(st), Some(e)) = (s.start_ticks.filter(|v| *v != 0), s.end_ticks.filter(|v| *v != 0))
+            && e - st < 3 * TICKS_PER_SECOND
+        {
+            self.last_ignored = true;
+            return SegmentDecision::None;
         }
         SegmentDecision::Prompt(s.clone())
     }
@@ -356,10 +356,10 @@ mod tests {
         let mut t = 6 * S;
         while t < 40 * S {
             assert!(!p.left(t));
-            if let SegmentDecision::Prompt(s) = tr.on_time(t) {
-                if p.prompt(&s) {
-                    appeared += 1;
-                }
+            if let SegmentDecision::Prompt(s) = tr.on_time(t)
+                && p.prompt(&s)
+            {
+                appeared += 1;
             }
             if t == 14 * S {
                 p.expire();

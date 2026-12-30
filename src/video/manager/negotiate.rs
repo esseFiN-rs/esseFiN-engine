@@ -61,6 +61,7 @@ impl Manager {
     }
 
     /// Negotiate PlaybackInfo for `item` and build the mpv load (PLAY-037…PLAY-046).
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn negotiate(
         &self,
         api: &Client,
@@ -363,12 +364,12 @@ impl Manager {
         if self.inner.borrow().generation != generation {
             return;
         }
-        if burn_in_all_subtitles(always_burn_in, &method, video_direct) {
-            if let Some(n) = self.inner.borrow_mut().now.as_mut() {
-                for s in n.source.media_streams.iter_mut().flatten() {
-                    if s.r#type == Some(MediaStreamType::Subtitle) && !s.index.is_some_and(is_own) {
-                        s.delivery_method = Some(SubtitleDeliveryMethod::Encode);
-                    }
+        if burn_in_all_subtitles(always_burn_in, &method, video_direct)
+            && let Some(n) = self.inner.borrow_mut().now.as_mut()
+        {
+            for s in n.source.media_streams.iter_mut().flatten() {
+                if s.r#type == Some(MediaStreamType::Subtitle) && !s.index.is_some_and(is_own) {
+                    s.delivery_method = Some(SubtitleDeliveryMethod::Encode);
                 }
             }
         }

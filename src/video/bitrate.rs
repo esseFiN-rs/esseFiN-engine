@@ -27,12 +27,11 @@ pub fn last_measurement() -> Option<(f64, Instant)> {
 pub async fn detect(api: &Client, in_network: bool, force: bool) -> Option<i64> {
     let key = api.base_url().map(|u| u.to_string()).unwrap_or_default();
     let mut cache = CACHE.lock().await;
-    if !force {
-        if let Some((_, at, v)) = cache.iter().find(|(k, _, _)| *k == key) {
-            if at.elapsed() < CACHE_FOR {
-                return Some(*v);
-            }
-        }
+    if !force
+        && let Some((_, at, v)) = cache.iter().find(|(k, _, _)| *k == key)
+        && at.elapsed() < CACHE_FOR
+    {
+        return Some(*v);
     }
     let mut result = None;
     for (bytes, min_to_continue) in BITRATE_STAGES {

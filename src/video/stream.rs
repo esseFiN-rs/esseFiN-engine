@@ -163,10 +163,10 @@ pub fn external_subtitles(client: &Client, source: &MediaSourceInfo) -> Vec<(i32
 /// Rewrite relative subtitle DeliveryUrls to absolute ones (`useFullSubtitleUrls`).
 pub fn absolutize_streams(client: &Client, streams: &mut [MediaStream]) {
     for s in streams {
-        if let Some(u) = s.delivery_url.as_mut() {
-            if !s.is_external_url.unwrap_or(false) {
-                *u = absolute(client, u);
-            }
+        if let Some(u) = s.delivery_url.as_mut()
+            && !s.is_external_url.unwrap_or(false)
+        {
+            *u = absolute(client, u);
         }
     }
 }
@@ -227,10 +227,10 @@ fn build_options(steps: &[(i64, &str)], current_max: i64, enable_auto: bool, aut
     let selected = out.iter().position(|o| o.bitrate <= current_max);
     if enable_auto {
         let auto_text = selected.map(|i| out[i].name.clone());
-        if !auto_selected {
-            if let Some(i) = selected {
-                out[i].selected = true;
-            }
+        if !auto_selected
+            && let Some(i) = selected
+        {
+            out[i].selected = true;
         }
         out.insert(0, QualityOption { name: auto_label.into(), bitrate: 0, selected: auto_selected, auto_text });
     } else if let Some(i) = selected {

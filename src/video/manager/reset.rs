@@ -47,10 +47,10 @@ impl Manager {
             (ticks, i.generation, i.used_retry)
         };
         log::info!("player reset: {:.1} s{}{}", ticks_to_secs(ticks), if live { ", live" } else { "" }, if paused { ", paused" } else { "" });
-        if n.stream.play_method == PlayMethod::Transcode {
-            if let (Some(api), Some(psid)) = ((self.deps.api)(), n.stream.play_session_id.clone()) {
-                tokio::spawn(async move { stop_active_encodings(&api, &psid).await });
-            }
+        if n.stream.play_method == PlayMethod::Transcode
+            && let (Some(api), Some(psid)) = ((self.deps.api)(), n.stream.play_session_id.clone())
+        {
+            tokio::spawn(async move { stop_active_encodings(&api, &psid).await });
         }
         self.player.stop_quietly();
         let this = self.clone();

@@ -34,10 +34,10 @@ pub fn rank_stream(
         if s.display_title.is_some() && s.display_title == prev.display_title {
             score += 2;
         }
-        if let (Some(a), Some(b)) = (&s.language, &prev.language) {
-            if a != "und" && a == b {
-                score += 2;
-            }
+        if let (Some(a), Some(b)) = (&s.language, &prev.language)
+            && a != "und" && a == b
+        {
+            score += 2;
         }
         if score >= 3 && best.is_none_or(|(b, _)| score > b) {
             best = Some((score, s.index.unwrap_or(-1)));

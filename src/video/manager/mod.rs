@@ -137,6 +137,7 @@ pub struct PlaySettings {
 }
 
 /// What the manager asks others for.
+#[allow(clippy::type_complexity)]
 pub struct Deps {
     pub api: Box<dyn Fn() -> Option<Client>>,
     pub settings: Box<dyn Fn() -> PlaySettings>,
@@ -149,6 +150,8 @@ pub struct Deps {
     /// The speed the user chose for the show of the item.
     pub show_speed: Box<dyn Fn(&BaseItemDto) -> Option<f64>>,
 }
+
+type Listener = Rc<dyn Fn(&PlaybackEvent)>;
 
 /// The tracks of the item before that were found again in the next one (PLAY-053).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -236,7 +239,7 @@ struct Inner {
     now: Option<NowPlaying>,
     /// The loaded item is a quiet one (the queue may already stand on the next).
     now_quiet: bool,
-    listeners: Vec<(u64, Rc<dyn Fn(&PlaybackEvent)>)>,
+    listeners: Vec<(u64, Listener)>,
     next_listener: u64,
     throttle: ProgressThrottle,
     play_next_after_ended: bool,
@@ -522,10 +525,10 @@ impl Manager {
 
     /// Update the cached copy of an item (e.g. after refetching UserData).
     pub fn update_now_item(&self, item: BaseItemDto) {
-        if let Some(n) = self.inner.borrow_mut().now.as_mut() {
-            if n.item.id == item.id {
-                n.item = item;
-            }
+        if let Some(n) = self.inner.borrow_mut().now.as_mut()
+            && n.item.id == item.id
+        {
+            n.item = item;
         }
     }
 

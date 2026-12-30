@@ -1009,10 +1009,10 @@ impl DesktopSettings {
             _ => {}
         }
         let after = self.section_desc(SECTION_AUDIO);
-        if notify && before != after {
-            if let Some(desc) = after {
-                self.emit_group(&desc);
-            }
+        if notify && before != after
+            && let Some(desc) = after
+        {
+            self.emit_group(&desc);
         }
     }
 

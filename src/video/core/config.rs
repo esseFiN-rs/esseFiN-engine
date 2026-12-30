@@ -165,11 +165,11 @@ pub fn audio_config(get: Get, available_devices: Option<&[String]>) -> AudioConf
     if device.is_empty() {
         device = "auto".into();
     }
-    if let Some(list) = available_devices {
-        if device != "auto" && !list.iter().any(|d| d == &device) {
-            log::info!("Not using audio device {device} because it's not present.");
-            device = "auto".into();
-        }
+    if let Some(list) = available_devices
+        && device != "auto" && !list.iter().any(|d| d == &device)
+    {
+        log::info!("Not using audio device {device} because it's not present.");
+        device = "auto".into();
     }
     push(&mut o, "audio-device", device);
     push(&mut o, "audio-normalize-downmix", if b(get, "audio", "normalize") { "yes" } else { "no" });
@@ -358,10 +358,10 @@ fn strip_comment(s: &str) -> &str {
 /// and its `change-list` operation.
 pub fn list_change(name: &str) -> Option<(&str, &'static str)> {
     for op in ["append", "add", "pre", "set", "clr", "remove", "del", "toggle"] {
-        if let Some(base) = name.strip_suffix(op).and_then(|b| b.strip_suffix('-')) {
-            if !base.is_empty() {
-                return Some((base, op));
-            }
+        if let Some(base) = name.strip_suffix(op).and_then(|b| b.strip_suffix('-'))
+            && !base.is_empty()
+        {
+            return Some((base, op));
         }
     }
     None
@@ -456,7 +456,7 @@ mod tests {
         let o = video_options(&getter(&[]), None);
         assert_eq!(get(&o, "hwdec"), Some("auto-copy"));
         assert_eq!(get(&o, "video-sync"), Some("audio"));
-        assert_eq!(["", "copy", "enabled", "osx_compat"].map(|s| hwdec(s)), [("auto-copy", "no"), ("auto-copy", "no"), ("auto", "no"), ("auto", "uyvy422")]);
+        assert_eq!(["", "copy", "enabled", "osx_compat"].map(hwdec), [("auto-copy", "no"), ("auto-copy", "no"), ("auto", "no"), ("auto", "uyvy422")]);
     }
 
     #[test]

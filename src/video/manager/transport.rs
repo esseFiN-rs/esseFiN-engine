@@ -290,10 +290,10 @@ impl Manager {
             i.start.on = true;
         }
         // Stop the old transcode first (`DELETE /Videos/ActiveEncodings`, apiclient; not in the stable spec).
-        if n.stream.play_method == PlayMethod::Transcode {
-            if let (Some(api), Some(psid)) = ((self.deps.api)(), n.stream.play_session_id.clone()) {
-                tokio::spawn(async move { stop_active_encodings(&api, &psid).await });
-            }
+        if n.stream.play_method == PlayMethod::Transcode
+            && let (Some(api), Some(psid)) = ((self.deps.api)(), n.stream.play_session_id.clone())
+        {
+            tokio::spawn(async move { stop_active_encodings(&api, &psid).await });
         }
         let this = self.clone();
         spawn_local(async move {
@@ -325,10 +325,10 @@ impl Manager {
             ctx.app().set_max_streaming_bitrate(ep.is_in_network, mt, b);
             this.inner.borrow_mut().bitrate_override = Some(b);
             this.change_stream(n.audio_index, n.chosen_subtitle());
-            if auto {
-                if let Some(now) = this.inner.borrow_mut().now.as_mut() {
-                    now.auto_bitrate = true;
-                }
+            if auto
+                && let Some(now) = this.inner.borrow_mut().now.as_mut()
+            {
+                now.auto_bitrate = true;
             }
         });
     }
