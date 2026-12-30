@@ -12,7 +12,13 @@ dirs = "7.0.0"
 image = "0.25"
 # Splits Japanese lyrics into words. It reads with a dictionary from a folder
 # (see src/dictionary.rs), memory-mapped, so none is inside the program.
-lindera = { version = "7.4.2", default-features = false, features = ["mmap"] }
+#
+# This version and no other: the dictionaries the engine downloads are the
+# ones published for it, checked against checksums written into
+# src/dictionary.rs, and a test there holds the lock file to the same version.
+# That test reads this repository's lock file only, so a program built on the
+# engine must not be able to take another lindera by itself.
+lindera = { version = "=7.4.2", default-features = false, features = ["mmap"] }
 lofty = "0.26.0"
 log = "0.4.35"
 md5 = "0.8.1"
@@ -35,7 +41,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 
 [dev-dependencies]
 # The tests read with the real IPADIC, built into the test program only.
-lindera = { version = "7.4.2", default-features = false, features = ["mmap", "embed-ipadic"] }
+lindera = { version = "=7.4.2", default-features = false, features = ["mmap", "embed-ipadic"] }
 
 # The system keychain, where a desktop keeps sign-in tokens. Not for phones,
 # where this version does not build for iOS and has no store for Android; they

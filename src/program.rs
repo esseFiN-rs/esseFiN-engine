@@ -54,7 +54,7 @@ pub fn client() -> Client {
 }
 
 /// What sites are told is asking them: `symphh/0.1.0`.
-pub(crate) fn user_agent() -> String {
+pub fn user_agent() -> String {
     let Client { name, version } = client();
     format!("{name}/{version}")
 }
