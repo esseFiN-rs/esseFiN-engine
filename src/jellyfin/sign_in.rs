@@ -701,7 +701,8 @@ mod tests {
         let client = s.client(&server).unwrap();
         let settings = UserSettings::from_dto(s.0.app.clone(), "u", "den", Default::default());
         let live = Live::new(client.clone());
-        SignInState::SignedIn(Arc::new(Session { server, client, user: UserDto::default(), public_info: None, settings, live }))
+        let (marks, revealed) = (Marks::new(client.clone(), "u".into(), live.teller()), Revealed::new(live.teller()));
+        SignInState::SignedIn(Arc::new(Session { server, client, user: UserDto::default(), public_info: None, settings, live, marks, revealed }))
     }
 
     fn login_page() -> SignInState {
