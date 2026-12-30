@@ -12,7 +12,7 @@ use super::expand::expand_items;
 use super::rules::{Left, StartCheck, VideoCheck, error_key, matching_source_id};
 use super::{Carried, FailedPlay, Failure, MainAfterIntros, Manager, PlayOptions, PlaybackEvent, StreamChange, bg};
 use crate::video::queue::ShuffleMode;
-use crate::video::{core, experimental, normalization, subtitle_style};
+use crate::video::{experimental, normalization, subtitle_style};
 
 impl Manager {
     /// Play items (PLAY-016…PLAY-023).
@@ -448,33 +448,22 @@ impl Manager {
         self.check_burn_in(&api, settings.always_burn_in, generation).await;
     }
 
-    /// How the user wants subtitles to look (PREF-155/176/177), then the desktop's own
-    /// `subtitles.*` settings on top (only non-default values are set there, PLAY-103).
+    /// How the user wants subtitles to look (PREF-155/176/177), from mpv's own look on. The settings
+    /// for subtitles, his `mpv.conf` and "Extra options" stand over that (PLY-486).
     pub fn apply_subtitle_style(&self) {
         let Some(ctx) = self.ctx() else { return };
         let appearance = ctx.session.settings.subtitle_appearance_settings(None);
         let render_pgs = ctx.app().get("subtitlerenderpgs", None).as_deref() == Some("true");
         let mpv = self.player.mpv();
-        for (k, v) in subtitle_style::subtitle_reset_options() {
-            let _ = mpv.set_property_string(k, v);
-        }
-        for (k, v) in subtitle_style::mpv_options(&appearance, render_pgs) {
-            if let Err(e) = mpv.set_property_string(k, &v) {
+        let reset = subtitle_style::subtitle_reset_options();
+        let own = subtitle_style::mpv_options(&appearance, render_pgs);
+        for (k, v) in reset.iter().copied().chain(own.iter().map(|(k, v)| (*k, v.as_str()))) {
+            if let Err(e) = mpv.set_property_string(k, v) {
                 log::debug!("subtitle style {k}={v}: {e}");
             }
         }
-        for (k, v) in core::config::subtitle_options(&|sec, key| ctx.settings.get(sec, key)) {
-            let _ = mpv.set_property_string(&k, &v);
-        }
-        // "Manual MPV Configuration" overrides everything above (DESK-171); the reset would
-        // otherwise drop its `sub-*` lines on every start.
-        if let serde_json::Value::String(conf) = ctx.settings.get("other", "other_conf") {
-            for (k, v) in core::config::parse_other_conf(&conf) {
-                if let Err(e) = mpv.set_property_string(&k, &v) {
-                    log::warn!("mpv {k}={v}: {e}");
-                }
-            }
-        }
+        let options: Vec<&str> = reset.iter().map(|(k, _)| *k).chain(own.iter().map(|(k, _)| *k)).collect();
+        self.player.subtitles_over(&|sec, key| ctx.settings.get(sec, key), &options);
     }
 
     /// Interceptor rejection: tear down and fire `playbackcancelled` (PLAY-024).
