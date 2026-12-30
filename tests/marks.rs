@@ -158,3 +158,47 @@ fn an_episode_leaves_continue_watching_at_once() {
         until(&mut watch, "the episode again", |s| resume(s).is_some_and(|ids| ids.contains(&id(302)))).await;
     });
 }
+
+// ------------------------------------------------------------------ many at once
+
+fn some(range: std::ops::Range<u32>) -> Vec<BaseItemDto> {
+    range.map(|n| BaseItemDto { id: Some(id(n)), ..Default::default() }).collect()
+}
+
+#[test]
+fn many_marks_are_told_at_once_and_sent_a_few_at_a_time() {
+    run(async {
+        let fake = server().await;
+        let s = signed_in(&fake).await;
+        let mut news = s.live.listen();
+        fake.rule(Rule { path: "/UserPlayedItems/".into(), delay: Duration::from_millis(50), answer: fake_server::Answer::Json(serde_json::json!({})), ..Default::default() });
+        let began = std::time::Instant::now();
+        s.marks.all_played(&some(1000..1040), true);
+        let News::Message(m) = next(&mut news).await else { panic!("no message") };
+        assert_eq!(m["Data"]["UserDataList"].as_array().unwrap().len(), 40);
+        assert!(news.try_recv().is_err(), "one message says it all");
+        let sent = || fake.seen().iter().filter(|r| r.path.starts_with("/UserPlayedItems/")).count();
+        soon("every mark", || sent() == 40).await;
+        // Ten times four with 50 ms each; the last four are only on their way.
+        assert!(began.elapsed() >= Duration::from_millis(400), "{:?}", began.elapsed());
+    });
+}
+
+#[test]
+fn many_refused_marks_are_said_once() {
+    run(async {
+        let fake = server().await;
+        let s = signed_in(&fake).await;
+        let (mut events, mut news) = (s.marks.events(), s.live.listen());
+        fake.rule(Rule { path: "/UserPlayedItems/".into(), answer: fake_server::Answer::Json(serde_json::json!({})), ..Default::default() });
+        fake.rule(fails(&format!("/UserPlayedItems/{}", id(1003)), 500));
+        fake.rule(fails(&format!("/UserPlayedItems/{}", id(1005)), 500));
+        s.marks.all_played(&some(1000..1010), true);
+        assert_eq!(next(&mut events).await, MarkEvent::Say { text_key: "ItemNotUpdated", args: vec![], undo: None });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(events.try_recv().is_err());
+        assert_eq!(told(&mut news, 1003), [(Some(true), None), (Some(false), None)]);
+        s.marks.all_played(&some(1000..1001), false);
+        assert_eq!(told(&mut news, 1000), [(Some(false), None)]);
+    });
+}

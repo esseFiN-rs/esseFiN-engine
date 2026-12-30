@@ -9,8 +9,8 @@ use std::ops::Range;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-use jellyfin_api::generated::api::{GetItemParams, GetUserViewsParams};
-use jellyfin_api::models::BaseItemDto;
+use jellyfin_api::generated::api::{GetItemParams, GetItemsParams, GetUserViewsParams};
+use jellyfin_api::models::{BaseItemDto, ImageType, ItemSortBy};
 use media_rules::problem::{LoadProblem, load_problem};
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
@@ -121,6 +121,14 @@ struct Kept {
     old: bool,
 }
 
+/// When something was asked for.
+#[derive(Clone)]
+struct Since {
+    change: u64,
+    /// Marks that were on their way to the server.
+    under_way: Option<Arc<Change>>,
+}
+
 impl Drop for Inner {
     fn drop(&mut self) {
         let mut work = self.work.lock();
@@ -134,6 +142,8 @@ impl Drop for Inner {
 const TRIES: u32 = 4;
 /// As many changes are remembered for answers under way.
 const CHANGES: usize = 256;
+/// How long each of [`Library::backdrops`] stays.
+pub const BACKDROP_TIME: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy)]
 pub struct Timing {
@@ -496,6 +506,32 @@ impl Library {
         inner.retry(&mut w);
     }
 
+    /// Items whose backdrops go behind the page in turn, every [`BACKDROP_TIME`]; none if the user
+    /// does not want that (LIB-004).
+    pub async fn backdrops(&self) -> Vec<BaseItemDto> {
+        let session = &self.0.session;
+        let Some(tabs) = self.0.tabs.as_ref().filter(|_| session.settings.enable_backdrops()) else { return Vec::new() };
+        let types = views::backdrop_item_types(tabs.kind);
+        if types.is_empty() {
+            return Vec::new();
+        }
+        let params = GetItemsParams {
+            user_id: Some(session.user_id()),
+            parent_id: tabs.parent.clone(),
+            recursive: Some(true),
+            include_item_types: Some(types.to_vec()),
+            image_types: Some(vec![ImageType::Backdrop]),
+            sort_by: Some(vec![ItemSortBy::IsFavoriteOrLiked, ItemSortBy::Random]),
+            limit: Some(20),
+            enable_total_record_count: Some(false),
+            // From all libraries: nothing that is not for everybody.
+            max_official_rating: tabs.parent.is_none().then(|| "PG-13".to_owned()),
+            ..Default::default()
+        };
+        // Without an answer the page is as good.
+        session.client.get_items(&params).await.ok().and_then(|r| r.items).unwrap_or_default()
+    }
+
     // -------------------------------------------------------- several at once
 
     /// Selects item `i`, or takes it out.
@@ -684,15 +720,21 @@ impl Work {
         self.part_tries = 0;
     }
 
-    /// What was told since `since` belongs on an answer that was asked for before.
-    fn fresh(&self, session: &Session, items: &mut [BaseItemDto], since: u64) {
-        session.marks.overlay(items);
-        for (_, change) in self.changes.iter().filter(|(n, _)| *n > since) {
-            items.iter_mut().for_each(|item| change.apply(item));
-        }
+    fn now(&self, session: &Session) -> Since {
+        let under_way = session.marks.under_way().and_then(|m| Change::of(&m, &session.user_id()));
+        Since { change: self.last_change, under_way: under_way.map(Arc::new) }
     }
 
-    fn fresh_rows(&self, session: &Session, rows: &mut [ItemRow], since: u64) {
+    /// What changed while the server answered belongs on the answer.
+    fn fresh(&self, session: &Session, items: &mut [BaseItemDto], since: &Since) {
+        let told = self.changes.iter().filter(|(n, _)| *n > since.change).map(|(_, change)| change);
+        for change in since.under_way.iter().chain(told) {
+            items.iter_mut().for_each(|item| change.apply(item));
+        }
+        session.marks.overlay(items);
+    }
+
+    fn fresh_rows(&self, session: &Session, rows: &mut [ItemRow], since: &Since) {
         rows.iter_mut().for_each(|r| self.fresh(session, Arc::make_mut(&mut r.items).as_mut_slice(), since));
     }
 
@@ -744,7 +786,7 @@ impl Inner {
         let live_tv = matches!(w.place.view(), TabView::Programs | TabView::Guide);
         self.show(w, |s| s.loading = !live_tv);
         let task = (!live_tv).then(|| {
-            let load = Load { library: Arc::downgrade(self), session: self.session.clone(), turn: w.turn, since: w.last_change, new: w.new, tries };
+            let load = Load { library: Arc::downgrade(self), session: self.session.clone(), turn: w.turn, since: w.now(&self.session), new: w.new, tries };
             let old = w.source.clone().filter(|_| !w.new);
             let rows = if w.new { Arc::default() } else { self.state.borrow().rows.clone() };
             runtime::handle().spawn(load.run(w.place.clone(), old, self.wanted.borrow().clone(), rows, w.rows_read))
@@ -810,7 +852,7 @@ impl Inner {
 
     fn ask_part(self: &Arc<Self>, w: &mut Work, view: View, n: usize) {
         w.parts_made += 1;
-        let (id, since) = (w.parts_made, w.last_change);
+        let (id, since) = (w.parts_made, w.now(&self.session));
         let (library, session, source, place) = (Arc::downgrade(self), self.session.clone(), w.source.clone(), w.place.clone());
         let old = if view == View::Rows { self.state.borrow().rows.clone() } else { Arc::default() };
         let task = runtime::handle().spawn(async move {
@@ -820,13 +862,13 @@ impl Inner {
                 (Place::List(_), None) => return,
             };
             if let Some(inner) = library.upgrade() {
-                inner.part_done(n, id, since, answer);
+                inner.part_done(n, id, &since, answer);
             }
         });
         w.parts.insert(n, (id, task.abort_handle()));
     }
 
-    fn part_done(self: &Arc<Self>, n: usize, id: u64, since: u64, answer: jellyfin_api::Result<Answer>) {
+    fn part_done(self: &Arc<Self>, n: usize, id: u64, since: &Since, answer: jellyfin_api::Result<Answer>) {
         let mut guard = self.work.lock();
         let w = &mut *guard;
         if w.parts.get(&n).is_none_or(|(of, _)| *of != id) {
@@ -835,7 +877,7 @@ impl Inner {
         w.parts.remove(&n);
         match answer {
             Ok(answer) => {
-                w.stale.remove(&n);
+                let again = w.stale.remove(&n);
                 w.meanwhile.insert(n);
                 if w.failed_parts.is_empty() {
                     w.part_tries = 0;
@@ -853,6 +895,7 @@ impl Inner {
                                 Some(source) => s.put(&source, n, page),
                                 None => s.append(n, page.items),
                             }
+                            s.revision += u64::from(again);
                         });
                     }
                     Answer::Rows(Rows { mut rows, read, more, problem }) => {
@@ -970,7 +1013,7 @@ struct Load {
     library: Weak<Inner>,
     session: Arc<Session>,
     turn: u64,
-    since: u64,
+    since: Since,
     new: bool,
     tries: u32,
 }
@@ -1020,7 +1063,7 @@ impl Load {
     fn show_items(&self, Found { source, mut pieces }: Found) {
         self.change(|inner, w| {
             for (_, page) in &mut pieces {
-                w.fresh(&self.session, &mut page.items, self.since);
+                w.fresh(&self.session, &mut page.items, &self.since);
             }
             let new = std::mem::take(&mut w.new);
             let same = !new && w.source.as_ref().is_some_and(|old| old.order == source.order && old.request.key() == source.request.key());
@@ -1075,7 +1118,7 @@ impl Load {
     fn show_rows(&self, mut rows: Vec<ItemRow>, end: Option<(usize, bool, Option<LoadProblem>)>) {
         let empty = rows.is_empty();
         let retry = self.change(|inner, w| {
-            w.fresh_rows(&self.session, &mut rows, self.since);
+            w.fresh_rows(&self.session, &mut rows, &self.since);
             let new = std::mem::take(&mut w.new);
             w.lists += u64::from(new);
             w.source = None;

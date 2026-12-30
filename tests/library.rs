@@ -350,6 +350,25 @@ fn marks_show_at_once_and_stay_when_the_list_is_read_again() {
 }
 
 #[test]
+fn a_mark_made_while_the_server_answers_is_not_lost() {
+    run(async {
+        let (fake, session) = many(5).await;
+        let l = films(&session);
+        let s = then(&l).await;
+        let before: Vec<_> = s.items.iter().map(|(_, i)| i.clone()).collect();
+        // The server looks up the list, takes in the mark, and only then the list arrives.
+        fake.rule(Rule { path: "/Items?limit=100".into(), delay: Duration::from_millis(300), answer: Answer::Json(json!({ "Items": before, "TotalRecordCount": 5 })), ..Default::default() });
+        fake.rule(Rule { path: "/UserFavoriteItems".into(), delay: Duration::from_millis(50), answer: Answer::Json(json!({})), ..Default::default() });
+        session.marks.favorite(&before[2], true);
+        let favorite = |s: &LibraryState| s.items.get(2).unwrap().user_data.as_ref().unwrap().is_favorite == Some(true);
+        assert!(!favorite(&s));
+        until(&mut l.watch(), "the mark", favorite).await;
+        l.refresh();
+        assert!(favorite(&then(&l).await));
+    });
+}
+
+#[test]
 fn new_films_come_after_a_while_and_nothing_jumps() {
     run(async {
         let (fake, session) = many(300).await;
@@ -368,6 +387,45 @@ fn new_films_come_after_a_while_and_nothing_jumps() {
         assert_eq!(s.list, first.list);
         assert!(s.items.get(150).is_some() && s.items.get(0).is_some(), "nothing goes away meanwhile");
         assert!(parts(&fake).contains(&100), "what is looked at is read first: {:?}", parts(&fake));
+        assert!(!parts(&fake).contains(&0));
+        let name_before = name(&s, 90).to_owned();
+        l.need(80..100);
+        let s = until(&mut l.watch(), "the first part anew", |s| name(s, 90) != name_before).await;
+        assert!(s.revision > first.revision + 1, "its cards are other cards now");
+        assert!(parts(&fake).contains(&0));
+    });
+}
+
+#[test]
+fn next_up_follows_what_was_watched() {
+    run(async {
+        let (fake, session) = many(1).await;
+        let l = list(&session, ListQuery { item_type: Some("nextup".into()), ..Default::default() });
+        then(&l).await;
+        assert_eq!(asked(&fake, "/Shows/NextUp").len(), 1);
+        fake.push(marks(json!([{ "ItemId": id(1), "Played": true }])));
+        soon("the new answer", || asked(&fake, "/Shows/NextUp").len() == 2).await;
+        let films = films(&session);
+        then(&films).await;
+        let before = asked(&fake, "/Items").len();
+        fake.push(marks(json!([{ "ItemId": id(1), "Played": true }])));
+        soon("the new answer", || asked(&fake, "/Shows/NextUp").len() == 3).await;
+        assert_eq!(asked(&fake, "/Items").len(), before, "a library stays as it is");
+    });
+}
+
+#[test]
+fn a_page_that_is_drawn_can_say_what_it_needs() {
+    run(async {
+        let (_fake, session) = many(300).await;
+        let l = films(&session);
+        then(&l).await;
+        let watch = l.watch();
+        {
+            let _drawn = watch.borrow();
+            l.need(210..240);
+        }
+        until(&mut l.watch(), "that place", |s| s.items.get(239).is_some()).await;
     });
 }
 
@@ -428,6 +486,61 @@ fn a_tab_left_and_opened_again_is_there_at_once() {
         assert!(s.items.get(299).is_some() && asked(&fake, "/Items").is_empty());
         l.show_tab(99);
         assert_eq!(l.watch().borrow().tab, 0);
+    });
+}
+
+#[test]
+fn a_tab_that_was_left_follows_the_news() {
+    run(async {
+        let (fake, session) = many(300).await;
+        let l = films(&session);
+        let film = then(&l).await.items.get(3).unwrap().clone();
+        l.show_tab(1);
+        then(&l).await;
+        fake.push(marks(json!([{ "ItemId": film.id, "Played": true, "IsFavorite": true }])));
+        sleep(Duration::from_millis(100)).await;
+        l.show_tab(0);
+        let s = l.watch().borrow().clone();
+        assert_eq!(s.items.get(3).unwrap().user_data.as_ref().unwrap().is_favorite, Some(true));
+        l.show_tab(1);
+        fake.many(301);
+        fake.push(json!({ "MessageType": "LibraryChanged", "Data": { "ItemsAdded": [id(1)], "CollectionFolders": [id(MANY)] } }));
+        sleep(Duration::from_millis(100)).await;
+        l.show_tab(0);
+        assert_eq!(l.watch().borrow().items.len(), 300, "the old ones are there at once");
+        until(&mut l.watch(), "the new film", |s| s.items.len() == 301).await;
+    });
+}
+
+#[test]
+fn the_tab_a_user_starts_with() {
+    run(async {
+        let (_fake, session) = many(1).await;
+        session.settings.set(&format!("landing-{}", id(MANY)), Some("suggestions"), true);
+        let route = |kind, tab| Route::Library { kind, parent_id: Some(id(MANY)), collection_type: Some("movies".into()), tab };
+        let l = Library::with(session.clone(), &route(LibraryKind::Movies, None), QUIET).unwrap();
+        assert_eq!((l.watch().borrow().tab, l.watch().borrow().view), (1, View::Rows));
+        let l = Library::with(session.clone(), &route(LibraryKind::Movies, Some(99)), QUIET).unwrap();
+        assert_eq!(l.watch().borrow().tab, 0, "there is no such tab");
+        let l = Library::with(session.clone(), &Route::Library { kind: LibraryKind::LiveTv, parent_id: None, collection_type: Some("livetv".into()), tab: Some(0) }, QUIET).unwrap();
+        assert_eq!((l.watch().borrow().view, l.watch().borrow().loading), (View::LiveTv, false));
+        assert!(Library::with(session, &Route::home(), QUIET).is_none());
+    });
+}
+
+#[test]
+fn pictures_for_the_background() {
+    run(async {
+        let (fake, session) = many(3).await;
+        let l = films(&session);
+        session.settings.set("enableBackdrops", Some("false"), false);
+        assert!(l.backdrops().await.is_empty());
+        assert!(!asked(&fake, "/Items").iter().any(|q| q.contains("imageTypes=Backdrop")));
+        session.settings.set("enableBackdrops", Some("true"), false);
+        assert!(!l.backdrops().await.is_empty());
+        assert!(asked(&fake, "/Items").iter().any(|q| q.contains("imageTypes=Backdrop") && q.contains("limit=20")));
+        let l = list(&session, ListQuery::default());
+        assert!(l.backdrops().await.is_empty(), "a list has none");
     });
 }
 
@@ -508,6 +621,24 @@ fn a_list_of_favourites() {
         assert_eq!(s.title, Title::Key("Movies"));
         assert!(!s.items.is_empty());
         assert!(s.items.iter().all(|(_, i)| i.user_data.as_ref().unwrap().is_favorite == Some(true)));
+    });
+}
+
+#[test]
+fn programs_can_be_filtered_by_genre() {
+    run(async {
+        let (fake, session) = many(3).await;
+        fake.rule(Rule { path: "/LiveTv/Programs".into(), answer: Answer::Json(json!({ "Items": [{ "Id": id(1), "Name": "News", "Type": "Program" }], "TotalRecordCount": 1 })), ..Default::default() });
+        let l = list(&session, ListQuery { item_type: Some("Programs".into()), is_airing: Some(true), ..Default::default() });
+        assert_eq!(then(&l).await.items.len(), 1);
+        l.ask_filters();
+        let s = until(&mut l.watch(), "the genres", |s| s.filters.choices().any(|c| c.text == Title::Text("Drama".into()))).await;
+        l.pick_filter(&s.filters.choices().next().unwrap().id.clone());
+        assert!(then(&l).await.buttons.filtered);
+        l.ask_filters();
+        sleep(Duration::from_millis(50)).await;
+        assert_eq!(asked(&fake, "/Items/Filters2").len(), 1, "they are asked for once");
+        assert!(asked(&fake, "/LiveTv/Programs/Recommended").last().unwrap().contains("genreIds="));
     });
 }
 

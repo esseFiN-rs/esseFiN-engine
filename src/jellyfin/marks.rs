@@ -119,6 +119,16 @@ impl Changes {
     }
 }
 
+/// One press on its way to the server.
+struct Press {
+    id: String,
+    new: UserItemDataDto,
+    change: u64,
+    turn: Arc<tokio::sync::Mutex<()>>,
+    /// It is one on everything inside.
+    many: bool,
+}
+
 /// The part of the user data that belongs to `mark`: the other one may change meanwhile.
 fn part_of(ud: &UserItemDataDto, mark: Mark) -> UserItemDataDto {
     match mark {
@@ -208,7 +218,7 @@ impl Marks {
 
     /// Several items at once (LIB-212). Whoever selected them has been asked.
     pub fn all_played(&self, items: &[BaseItemDto], on: bool) {
-        items.iter().for_each(|i| self.set(i, Mark::Played, on));
+        self.set_all(items, Mark::Played, on);
     }
 
     /// Every unwatched episode of the series before this one is watched. Can be undone.
@@ -305,6 +315,13 @@ impl Marks {
         }
     }
 
+    /// What is under way now, as a `UserDataChanged` message. An answer that is asked for now may
+    /// come without it when the server has it already.
+    pub(crate) fn under_way(&self) -> Option<Value> {
+        let changes = self.0.changes.lock();
+        (!changes.is_empty()).then(|| message(&self.0.user_id, changes.iter().map(|((id, _), c)| (id.as_str(), &c.shown))))
+    }
+
     // ------------------------------------------------------------ inside
 
     fn tell(&self, news: News) {
@@ -353,37 +370,55 @@ impl Marks {
     }
 
     fn set(&self, item: &BaseItemDto, mark: Mark, on: bool) {
-        let Some(id) = item.id.clone() else { return };
-        let new = after_mark(item, mark, on);
-        let (change, turn) = {
+        self.set_all(std::slice::from_ref(item), mark, on);
+    }
+
+    /// All of them show at once. What fails goes back and is said once, when all are through.
+    fn set_all(&self, items: &[BaseItemDto], mark: Mark, on: bool) {
+        let list: Vec<Press> = {
             let mut changes = self.0.changes.lock();
-            let of = changes.entry((id.clone(), mark)).or_insert_with(|| Changes::new(part_of(&item.user_data.clone().unwrap_or_default(), mark)));
-            (of.ask(new.clone()), of.turn.clone())
-        };
-        self.show(&id, &new);
-        let (marks, many) = (self.clone(), mark == Mark::Played && takes_long(item));
-        runtime::handle().spawn(async move {
-            let my_turn = turn.lock().await;
-            let work = marks.send(&id, mark, on);
-            let r = if many { jellyfin_api::with_patience(MANY, work).await } else { work.await };
-            drop(my_turn);
-            let back = {
-                let mut changes = marks.0.changes.lock();
-                let key = (id.clone(), mark);
-                let Some(of) = changes.get_mut(&key) else { return };
-                let back = of.answered(change, r.is_ok().then_some(new));
-                if of.waiting == 0 {
-                    changes.remove(&key);
-                }
-                back
+            let press = |item: &BaseItemDto| {
+                let (id, new) = (item.id.clone()?, after_mark(item, mark, on));
+                let before = || Changes::new(part_of(&item.user_data.clone().unwrap_or_default(), mark));
+                let of = changes.entry((id.clone(), mark)).or_insert_with(before);
+                let (change, turn) = (of.ask(new.clone()), of.turn.clone());
+                Some(Press { id, new, change, turn, many: mark == Mark::Played && takes_long(item) })
             };
-            if let Some(ud) = back {
-                marks.show(&id, &ud);
+            items.iter().filter_map(press).collect()
+        };
+        if list.is_empty() {
+            return;
+        }
+        self.tell(News::Message(Arc::new(message(&self.0.user_id, list.iter().map(|p| (p.id.as_str(), &p.new))))));
+        let marks = self.clone();
+        runtime::handle().spawn(async move {
+            let sent = futures_util::stream::iter(list).map(|press| marks.carry_out(press, mark, on)).buffer_unordered(AT_ONCE);
+            let (back, errors): (Vec<_>, Vec<_>) = sent.unzip().await;
+            let back: Vec<(String, UserItemDataDto)> = back.into_iter().flatten().collect();
+            if !back.is_empty() {
+                marks.tell(News::Message(Arc::new(message(&marks.0.user_id, back.iter().map(|(id, ud)| (id.as_str(), ud))))));
             }
-            if let Err(e) = r {
+            if let Some(e) = errors.into_iter().flatten().next() {
                 marks.failed(&e);
             }
         });
+    }
+
+    /// Sends one change. What to show in its place if it was refused, and why it was.
+    async fn carry_out(&self, press: Press, mark: Mark, on: bool) -> (Option<(String, UserItemDataDto)>, Option<Error>) {
+        let Press { id, new, change, turn, many } = press;
+        let my_turn = turn.lock().await;
+        let work = self.send(&id, mark, on);
+        let r = if many { jellyfin_api::with_patience(MANY, work).await } else { work.await };
+        drop(my_turn);
+        let mut changes = self.0.changes.lock();
+        let key = (id, mark);
+        let Some(of) = changes.get_mut(&key) else { return (None, r.err()) };
+        let back = of.answered(change, r.is_ok().then_some(new));
+        if of.waiting == 0 {
+            changes.remove(&key);
+        }
+        (back.map(|ud| (key.0, ud)), r.err())
     }
 
     async fn send(&self, id: &str, mark: Mark, on: bool) -> Result<()> {
