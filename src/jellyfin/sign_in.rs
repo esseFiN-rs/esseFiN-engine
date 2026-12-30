@@ -325,6 +325,7 @@ impl SignIn {
     fn leave(&self, now: &mut Now) {
         let SignInState::SignedIn(session) = self.shown() else { return };
         session::forget_user(&self.0.storage, &session.server.id);
+        super::search::recent::clear(&session);
         self.forget_token(&session.server.id);
         let server = ServerInfo { user_id: None, ..session.server.clone() };
         let page = SignInState::Login {
