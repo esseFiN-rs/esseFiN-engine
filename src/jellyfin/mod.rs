@@ -3,8 +3,10 @@
 pub mod cards;
 pub mod connection;
 pub mod events;
+pub mod home;
 pub mod images;
 pub mod items;
+pub mod live;
 pub mod mediainfo;
 pub mod pictures;
 pub mod route;

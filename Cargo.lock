@@ -1108,6 +1108,7 @@ dependencies = [
  "jellyfin-api",
  "log",
  "lru",
+ "media-rules",
  "serde",
  "serde_json",
  "sha2",

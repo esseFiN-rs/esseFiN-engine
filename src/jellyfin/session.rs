@@ -8,6 +8,7 @@ use jellyfin_api::models::{DisplayPreferencesDto, PublicSystemInfo, UserDto, Use
 use jellyfin_api::{Client, DeviceInfo};
 
 use super::connection::{self, Credentials, ServerInfo};
+use super::live::Live;
 use crate::runtime;
 use crate::settings::storage::Storage;
 use crate::settings::user::{CLIENT_ID, DISPLAY_PREFERENCES_ID, UserSettings};
@@ -124,6 +125,8 @@ pub struct Session {
     pub user: UserDto,
     pub public_info: Option<PublicSystemInfo>,
     pub settings: UserSettings,
+    /// What the server tells by itself, as long as the session lasts.
+    pub live: Live,
 }
 
 impl Session {

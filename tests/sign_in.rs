@@ -99,13 +99,18 @@ async fn until_problem(watch: &mut watch::Receiver<State>) -> Problem {
     }
 }
 
+/// Waits for something that is no state, five seconds at most.
+async fn soon(what: &str, is_so: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(5);
+    while !is_so() {
+        assert!(Instant::now() < end, "waited for {what}");
+        sleep(Duration::from_millis(5)).await;
+    }
+}
+
 /// The token is written after the window went on.
 async fn until_token(home: &Home, token: Option<&str>) {
-    let end = Instant::now() + Duration::from_secs(5);
-    while home.token().as_deref() != token {
-        assert!(Instant::now() < end, "the token is {:?}, not {token:?}", home.token());
-        sleep(Duration::from_millis(10)).await;
-    }
+    soon(&format!("the token to be {token:?}"), || home.token().as_deref() == token).await;
 }
 
 /// On the sign-in page of a new server.
@@ -357,9 +362,7 @@ fn quick_connect_cancelled_at_the_last_moment_stays_signed_out() {
         let code = code(&mut watch).await;
         fake.approve_quick_connect(&code);
         let asked = |path: &str| fake.seen().iter().any(|r| r.path == path);
-        while !asked("/Users/AuthenticateWithQuickConnect") {
-            sleep(Duration::from_millis(5)).await;
-        }
+        soon("the last request", || asked("/Users/AuthenticateWithQuickConnect")).await;
         s.cancel_quick_connect();
         sleep(Duration::from_secs(1)).await;
         assert!(matches!(&*watch.borrow_and_update(), State::Login { quick_connect: QuickConnect::Offered, busy: false, .. }));

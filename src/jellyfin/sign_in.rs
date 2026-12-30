@@ -17,6 +17,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{sleep, timeout};
 
 use super::connection::{self, AddError, ConnectionMode, ErrorKind, Origin, Outcome, ServerInfo, SignInError};
+use super::live::Live;
 use super::session::{self, Session, SignedIn};
 use super::tokens::TokenStore;
 use crate::runtime;
@@ -490,7 +491,8 @@ impl SignIn {
                 (None, _) => {}
             }
             let server = session::save_server(&self.0.storage, server);
-            let session = Session { server, client: client.clone(), user: signed.user, public_info, settings };
+            let live = Live::new(client.clone());
+            let session = Session { server, client: client.clone(), user: signed.user, public_info, settings, live };
             state.send_replace(SignInState::SignedIn(Arc::new(session)));
         })
         .is_some()

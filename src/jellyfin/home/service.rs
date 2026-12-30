@@ -1,0 +1,346 @@
+//! The home service (SHELL-066…SHELL-091): keeps the rows of one user's home page.
+//!
+//! A page without rows shows them as they arrive, each when those above it are there, so that
+//! nothing moves down later. A page with rows changes once, at the end, and keeps the rows of
+//! what failed.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use futures_util::future::{BoxFuture, FutureExt};
+use futures_util::stream::{FuturesUnordered, StreamExt};
+use jellyfin_api::generated::api::GetUserViewsParams;
+use jellyfin_api::models::BaseItemDto;
+use media_rules::problem::{LoadProblem, load_problem, worst};
+use serde_json::Value;
+use tokio::sync::{broadcast, watch};
+use tokio::task::AbortHandle;
+use tokio::time::sleep;
+
+use super::sections::{self, Answer, From, HomeSettings, Part, Row, SectionKind, TimerEvent};
+use crate::jellyfin::events;
+use crate::jellyfin::live::News;
+use crate::jellyfin::session::Session;
+use crate::runtime;
+use crate::settings::Shared;
+
+/// Belongs to one session. What it does ends with its last copy.
+#[derive(Clone)]
+pub struct Home(Arc<Inner>);
+
+struct Inner {
+    session: Arc<Session>,
+    timing: Timing,
+    state: watch::Sender<HomeState>,
+    tasks: Shared<Tasks>,
+}
+
+/// Held while the state changes.
+#[derive(Default)]
+struct Tasks {
+    /// Only the last load changes anything.
+    turn: u64,
+    load: Option<AbortHandle>,
+    /// A load that is to come.
+    later: Option<AbortHandle>,
+    listen: Option<AbortHandle>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let tasks = std::mem::take(&mut *self.tasks.lock());
+        [tasks.load, tasks.later, tasks.listen].into_iter().flatten().for_each(|t| t.abort());
+    }
+}
+
+/// Requests at the same time, with the spotlight's one more.
+const AT_ONCE: usize = 5;
+/// How often rows that did not come are asked for again by themselves.
+const TRIES: u32 = 4;
+
+#[derive(Clone, Default)]
+pub struct HomeState {
+    pub libraries: Arc<Vec<BaseItemDto>>,
+    pub spotlight: Option<Arc<Spotlight>>,
+    /// It is not known yet whether there will be a spotlight: its place is kept.
+    pub spotlight_pending: bool,
+    pub rows: Arc<Vec<Row>>,
+    pub loading: bool,
+    /// Something did not come. With rows on the page it is a notice, without any it is the page.
+    pub problem: Option<LoadProblem>,
+}
+
+/// The item at the top of the page. Its texts are made by [`spotlight_info`](super::sections::spotlight_info).
+#[derive(Clone)]
+pub struct Spotlight {
+    pub item: BaseItemDto,
+    pub from: From,
+}
+
+#[derive(Clone, Copy)]
+pub struct Timing {
+    /// After this an empty page shows what is there, whatever is missing above it.
+    pub late: Duration,
+    /// How long changes are left to come together before the rows are read again.
+    pub settle: Duration,
+    /// Until rows that did not come are asked for again; each time twice as long, four times.
+    pub again: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self { late: Duration::from_secs(2), settle: Duration::from_secs(10), again: Duration::from_secs(15) }
+    }
+}
+
+impl Home {
+    /// Starts loading.
+    pub fn new(session: Arc<Session>) -> Self {
+        Self::with(session, Timing::default())
+    }
+
+    pub fn with(session: Arc<Session>, timing: Timing) -> Self {
+        let news = session.live.listen();
+        let state = watch::channel(HomeState { loading: true, spotlight_pending: true, ..Default::default() }).0;
+        let home = Self(Arc::new(Inner { session, timing, state, tasks: Shared::new(Tasks::default()) }));
+        let listen = runtime::handle().spawn(listen(Arc::downgrade(&home.0), news));
+        home.0.tasks.lock().listen = Some(listen.abort_handle());
+        home.load(0);
+        home
+    }
+
+    pub fn watch(&self) -> watch::Receiver<HomeState> {
+        self.0.state.subscribe()
+    }
+
+    /// Reads everything again: after a change of the settings, or because somebody asks for it.
+    pub fn refresh(&self) {
+        self.load(0);
+    }
+
+    /// A message of the server. Marks change at once; the rows are read again a while later.
+    pub fn apply(&self, message: &Value) {
+        let (data, user) = (&message["Data"], self.0.session.user_id());
+        let timer = match message["MessageType"].as_str().unwrap_or_default() {
+            "UserDataChanged" => {
+                self.0.state.send_if_modified(|s| {
+                    let rows = sections::apply_user_data(Arc::make_mut(&mut s.rows).as_mut_slice(), &user, data);
+                    let (whose, changes) = events::parse_user_data(data);
+                    let ours = whose.as_deref() == Some(user.as_str());
+                    let top = s.spotlight.as_mut().filter(|_| ours).map(Arc::make_mut);
+                    top.is_some_and(|top| changes.iter().fold(false, |any, c| events::apply_user_data(&mut top.item, c) || any)) || rows
+                });
+                if sections::user_data_affects(&self.0.state.borrow().rows) {
+                    self.load_in(self.0.timing.settle, 0);
+                }
+                return;
+            }
+            "LibraryChanged" => {
+                let rows = self.0.state.borrow().rows.clone();
+                let first = rows.is_empty() && events::library_change_affects(&events::parse_library_changed(data), None);
+                if first || rows.iter().any(|r| sections::library_change_affects(r, data)) {
+                    self.load_in(self.0.timing.settle, 0);
+                }
+                return;
+            }
+            "TimerCreated" => TimerEvent::Created,
+            "TimerCancelled" => TimerEvent::Cancelled,
+            "SeriesTimerCancelled" => TimerEvent::SeriesCancelled,
+            _ => return,
+        };
+        self.0.state.send_if_modified(|s| sections::apply_timer_event(Arc::make_mut(&mut s.rows).as_mut_slice(), timer, data));
+    }
+
+    /// In place of whatever is planned.
+    fn load_in(&self, wait: Duration, tries: u32) {
+        let home = Arc::downgrade(&self.0);
+        let later = runtime::handle().spawn(async move {
+            sleep(wait).await;
+            if let Some(home) = home.upgrade() {
+                Home(home).load(tries);
+            }
+        });
+        if let Some(old) = self.0.tasks.lock().later.replace(later.abort_handle()) {
+            old.abort();
+        }
+    }
+
+    fn load(&self, tries: u32) {
+        let s = &self.0.session;
+        let settings = HomeSettings {
+            use_episode_images: s.settings.use_episode_images_in_next_up_and_resume(),
+            max_days_for_next_up: s.settings.max_days_for_next_up(),
+            enable_rewatching: s.settings.enable_rewatching_in_next_up(),
+            live_tv_access: s.policy().and_then(|p| p.enable_live_tv_access).unwrap_or(false),
+            latest_excludes: s.user.configuration.as_ref().and_then(|c| c.latest_items_excludes.clone()).unwrap_or_default(),
+            user_id: s.user_id(),
+        };
+        let kinds = sections::sections_from_settings(&s.settings.home_sections(false));
+        let mut tasks = self.0.tasks.lock();
+        tasks.turn += 1;
+        self.0.state.send_modify(|s| s.loading = true);
+        let first = self.0.state.borrow().rows.is_empty();
+        let load = Load { home: Arc::downgrade(&self.0), turn: tasks.turn, session: s.clone(), late: self.0.timing.late, settings, kinds, first, tries };
+        let load = runtime::handle().spawn(load.run());
+        // What was planned is done with this. (It may be what called here: it has nothing left to do.)
+        let old = [tasks.load.replace(load.abort_handle()), tasks.later.take()];
+        old.into_iter().flatten().for_each(|t| t.abort());
+    }
+}
+
+async fn listen(home: Weak<Inner>, mut news: broadcast::Receiver<News>) {
+    loop {
+        let news = news.recv().await;
+        let Some(home) = home.upgrade().map(Home) else { return };
+        match news {
+            Ok(News::Message(m)) => home.apply(&m),
+            Ok(News::Back) => {
+                let missing = home.0.state.borrow().problem.is_some();
+                home.load_in(if missing { Duration::ZERO } else { home.0.timing.settle }, 0);
+            }
+            Err(broadcast::error::RecvError::Lagged(_)) => home.load_in(home.0.timing.settle, 0),
+            Err(broadcast::error::RecvError::Closed) => return,
+        }
+    }
+}
+
+/// One time through everything that is on the page.
+struct Load {
+    home: Weak<Inner>,
+    turn: u64,
+    session: Arc<Session>,
+    late: Duration,
+    settings: HomeSettings,
+    kinds: Vec<SectionKind>,
+    /// There was no row yet.
+    first: bool,
+    tries: u32,
+}
+
+/// What a load waits for.
+enum Step {
+    Late,
+    Spotlight(Option<Spotlight>, bool),
+    Libraries(jellyfin_api::Result<Vec<BaseItemDto>>),
+    Part(usize, jellyfin_api::Result<Vec<Row>>),
+}
+
+impl Load {
+    /// False: a newer load has taken over, or nobody wants it any more.
+    fn change(&self, f: impl FnOnce(&mut HomeState)) -> bool {
+        let Some(home) = self.home.upgrade() else { return false };
+        let tasks = home.tasks.lock();
+        let current = tasks.turn == self.turn;
+        if current {
+            home.state.send_modify(f);
+        }
+        drop(tasks);
+        current
+    }
+
+    async fn run(self) {
+        let mut problem: Option<LoadProblem> = None;
+        let mut miss = |what: &dyn std::fmt::Debug, e: &jellyfin_api::Error| {
+            log::warn!("home: {what:?}: {e}");
+            let p = load_problem(e);
+            problem = Some(problem.map_or(p, |o| worst(o, p)));
+        };
+        let steps: FuturesUnordered<BoxFuture<'_, Step>> = FuturesUnordered::new();
+        steps.push(sleep(self.late).map(|()| Step::Late).boxed());
+        steps.push(self.spotlight().boxed());
+        steps.push(self.libraries().boxed());
+        tokio::pin!(steps);
+        let (mut parts, mut answers, mut queue): (Vec<Part>, Vec<Answer>, VecDeque<(usize, Part)>) = Default::default();
+        // The spotlight and the libraries, then the parts.
+        let (mut waiting, mut late, mut top) = (2, false, false);
+        while waiting > 0 {
+            let Some(step) = steps.next().await else { break };
+            waiting -= usize::from(!matches!(step, Step::Late));
+            let mut next = 0;
+            let current = match step {
+                Step::Late => {
+                    late = true;
+                    true
+                }
+                Step::Spotlight(found, failed) => {
+                    top = true;
+                    self.change(|s| {
+                        s.spotlight_pending = false;
+                        // What is shown is as good as what could not be asked for.
+                        if !(failed && s.spotlight.is_some()) {
+                            s.spotlight = found.map(Arc::new);
+                        }
+                    })
+                }
+                Step::Libraries(answer) => {
+                    let mut libraries = Arc::default();
+                    let current = self.change(|s| {
+                        match answer {
+                            Ok(new) => s.libraries = Arc::new(new),
+                            Err(e) => miss(&"libraries", &e),
+                        }
+                        libraries = s.libraries.clone();
+                    });
+                    parts = sections::parts(&self.kinds, &libraries, &self.settings);
+                    answers = vec![Answer::Waiting; parts.len()];
+                    queue = parts.iter().cloned().enumerate().collect();
+                    waiting += parts.len();
+                    next = AT_ONCE;
+                    current
+                }
+                Step::Part(i, answer) => {
+                    answers[i] = match answer {
+                        Ok(rows) => Answer::Rows(rows),
+                        Err(e) => {
+                            miss(&parts[i].kind, &e);
+                            Answer::Failed
+                        }
+                    };
+                    next = 1;
+                    true
+                }
+            };
+            if !current {
+                return;
+            }
+            for (i, part) in queue.drain(..next.min(queue.len())) {
+                steps.push(self.part(i, part).boxed());
+            }
+            // The rows come with the spotlight, or they would move when it does.
+            if self.first && waiting > 0 && (top || late) {
+                let rows = sections::arrived(&answers, late);
+                self.change(|s| {
+                    if !rows.iter().map(|r| &r.id).eq(s.rows.iter().map(|r| &r.id)) {
+                        s.rows = Arc::new(rows);
+                    }
+                });
+            }
+        }
+        let mut empty = false;
+        let current = self.change(|s| {
+            s.rows = Arc::new(if self.first { sections::arrived(&answers, true) } else { sections::refreshed(&parts, &answers, &s.rows) });
+            (s.loading, s.problem) = (false, problem);
+            empty = s.rows.is_empty();
+        });
+        // (Without any row the page is the problem, with a button to try again.)
+        if let Some(home) = self.home.upgrade().filter(|_| current && problem.is_some() && !empty && self.tries < TRIES) {
+            let wait = home.timing.again * 2u32.pow(self.tries);
+            Home(home).load_in(wait, self.tries + 1);
+        }
+    }
+
+    async fn spotlight(&self) -> Step {
+        let (found, failed) = sections::load_spotlight(&self.session.client, &self.settings.user_id, &self.kinds, &self.settings).await;
+        Step::Spotlight(found.map(|(item, from)| Spotlight { item, from }), failed)
+    }
+
+    async fn libraries(&self) -> Step {
+        let params = GetUserViewsParams { user_id: Some(self.settings.user_id.clone()), ..Default::default() };
+        Step::Libraries(self.session.client.get_user_views(&params).await.map(|r| r.items.unwrap_or_default()))
+    }
+
+    async fn part(&self, i: usize, part: Part) -> Step {
+        Step::Part(i, sections::load(&self.session.client, &part.kind, &part.views, &self.settings).await)
+    }
+}
