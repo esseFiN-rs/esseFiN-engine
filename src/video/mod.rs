@@ -23,6 +23,7 @@ pub mod track_rules;
 pub mod trailers;
 pub mod trickplay;
 pub mod up_next;
+pub mod user_mpv;
 pub mod world;
 
 pub use manager::QUIET_SECS;
