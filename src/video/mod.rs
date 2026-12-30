@@ -9,6 +9,7 @@ pub mod manager;
 pub mod normalization;
 pub mod own_subtitles;
 pub mod play_settings;
+pub mod player;
 pub mod queue;
 pub mod reporting;
 pub mod segments;

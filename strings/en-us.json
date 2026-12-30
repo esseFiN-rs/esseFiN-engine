@@ -2657,6 +2657,7 @@
   "PlayerAudioAndSubtitles": "Audio & subtitles",
   "PlayerChapters": "Chapters",
   "PlayerHoldSpeed": "2×",
+  "PlayerMissing": "Videos and music need libmpv, and it could not be loaded: {0}",
   "PlayerPlayNow": "Play now",
   "PlayerReset": "Player reset",
   "PlayerSecondarySubtitles": "Secondary subtitles",
