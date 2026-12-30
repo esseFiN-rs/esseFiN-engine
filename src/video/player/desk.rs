@@ -52,8 +52,17 @@ pub struct Out {
 
 impl Out {
     pub fn new() -> Self {
-        let state = PlayerState { speed: 1.0, brightness: 100.0, ..Default::default() };
-        Self { state: watch::channel(state).0, position: watch::channel(Position::default()).0, events: broadcast::channel(64).0 }
+        Self { state: watch::channel(Self::nothing()).0, position: watch::channel(Position::default()).0, events: broadcast::channel(64).0 }
+    }
+
+    fn nothing() -> PlayerState {
+        PlayerState { speed: 1.0, brightness: 100.0, ..Default::default() }
+    }
+
+    /// Nothing plays, and nothing will.
+    pub fn clear(&self) {
+        self.state.send_replace(Self::nothing());
+        self.position.send_replace(Position::default());
     }
 }
 

@@ -11,7 +11,7 @@ mod stage;
 use std::time::{Duration, Instant};
 
 use essefin_engine::video::player::keys::PlayerKey;
-use essefin_engine::video::player::{Around, Asks, Frame, FrameTarget, Menu, PlayOptions, PlayerEvent, PlayerState, Wants};
+use essefin_engine::video::player::{Around, Asks, Frame, FrameTarget, Menu, PlayOptions, Player, PlayerEvent, PlayerState, Wants};
 use essefin_engine::video::queue::RepeatMode;
 use essefin_engine::video::user_mpv::forward::Key;
 use essefin_engine::video::user_mpv::keys::KeyMods;
@@ -21,7 +21,7 @@ use jellyfin_api::models::{BaseItemDto, PlayMethod};
 use serde_json::json;
 use tokio::time::sleep;
 
-use stage::{Folder, tell, tell_with};
+use stage::{Folder, options, tell, tell_with};
 
 #[test]
 fn a_film_from_the_click_to_its_end() {
@@ -311,8 +311,29 @@ fn the_server_hears_of_the_end_when_the_program_closes() {
         let stop = s.told("/Sessions/Playing/Stopped");
         assert_eq!(stop.len(), 1);
         assert!(stop[0]["PositionTicks"].as_i64().is_some_and(|t| t >= 200_000_000), "{stop:?}");
+        assert!(!s.now().open && s.now().playing.is_none() && s.at() == 0.0);
         // Whatever comes after that does nothing.
         s.player.play(vec![film], PlayOptions::default());
+    });
+}
+
+#[test]
+fn a_player_that_nobody_has_any_more_ends_by_itself() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 60);
+        let folder = Folder::new();
+        let player = Player::new(s.session.clone(), options(&s.settings, &folder, false));
+        let (mut state, second) = (player.watch(), player.clone());
+        player.play(vec![film.clone()], PlayOptions::default());
+        state.wait_for(|p| p.playing.is_some() && p.cover.is_none()).await.unwrap();
+        drop(player);
+        sleep(Duration::from_millis(300)).await;
+        assert!(s.told("/Sessions/Playing/Stopped").is_empty() && second.watch().borrow().open, "somebody still has it");
+        drop(second);
+        s.until("the server knows", |_| s.told("/Sessions/Playing/Stopped").len() == 1).await;
+        // Its channels end too.
+        while state.changed().await.is_ok() {}
+        assert!(!state.borrow().open);
     });
 }
 

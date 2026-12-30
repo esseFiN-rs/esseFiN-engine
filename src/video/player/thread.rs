@@ -73,6 +73,8 @@ pub async fn run(session: Arc<Session>, options: Options, shared: Shared, mut wo
     drop(tasks);
     desk.restore_display();
     desk.shut_down().await;
+    // (Whoever still looks sees a player with nothing in it.)
+    shared.out.clear();
     shared.keys.set(None);
     shared.place.close();
     let core = desk.ctx.core.clone();

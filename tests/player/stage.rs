@@ -39,7 +39,7 @@ pub struct Stage {
 pub struct Folder(pub PathBuf);
 
 impl Folder {
-    fn new() -> Self {
+    pub fn new() -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!("essefin-player-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
         let _ = std::fs::remove_dir_all(&dir);
@@ -74,6 +74,23 @@ async fn signed_in(fake: &Fake) -> Arc<Session> {
     session
 }
 
+pub fn options(settings: &DesktopSettings, folder: &Folder, drawn: bool) -> Options {
+    let texts: &'static Texts = Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))));
+    let picture = if drawn { ("hwdec", "no") } else { ("vo", "null") };
+    let silent = [picture, ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+    Options {
+        settings: settings.clone(),
+        folder: folder.0.clone(),
+        cache: folder.0.join("cache"),
+        pictures: Some(folder.0.join("pictures")),
+        texts,
+        drawn,
+        display: None,
+        name: "esseFiN test".into(),
+        mpv: silent.to_vec(),
+    }
+}
+
 /// Tells a story with a player. `before`: files of the user in the program's folder. `drawn`: the
 /// story brings the screen.
 fn tell_all(drawn: bool, before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&Stage)) {
@@ -83,20 +100,7 @@ fn tell_all(drawn: bool, before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&
         let folder = Folder::new();
         before(&folder);
         let settings = DesktopSettings::in_memory();
-        let texts: &'static Texts = Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))));
-        let picture = if drawn { ("hwdec", "no") } else { ("vo", "null") };
-        let silent = [picture, ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned()));
-        let options = Options {
-            settings: settings.clone(),
-            folder: folder.0.clone(),
-            cache: folder.0.join("cache"),
-            pictures: Some(folder.0.join("pictures")),
-            texts,
-            drawn,
-            display: None,
-            name: "esseFiN test".into(),
-            mpv: silent.to_vec(),
-        };
+        let options = options(&settings, &folder, drawn);
         let player = Player::new(session.clone(), options);
         let events = Arc::new(Mutex::new(Vec::new()));
         let (mut heard, all) = (player.events(), events.clone());
