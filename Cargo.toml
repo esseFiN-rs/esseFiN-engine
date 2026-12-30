@@ -43,6 +43,7 @@ include_dir = "0.7.4"
 log.workspace = true
 lru = "0.19"
 media-rules = { path = "crates/media-rules" }
+mpv = { path = "crates/mpv" }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
@@ -60,6 +61,7 @@ uuid.workspace = true
 fake-server = { path = "crates/fake-server" }
 jellyfin-api.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 # The disk is small: no debug information, no incremental copies.
 [profile.dev]

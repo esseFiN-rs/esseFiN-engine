@@ -15,6 +15,7 @@
 
 mod control;
 mod data;
+pub mod film;
 mod livetv;
 mod more;
 mod script;

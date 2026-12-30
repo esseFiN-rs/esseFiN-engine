@@ -1109,6 +1109,7 @@ dependencies = [
  "log",
  "lru",
  "media-rules",
+ "mpv",
  "serde",
  "serde_json",
  "sha2",
