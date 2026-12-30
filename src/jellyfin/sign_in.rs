@@ -133,9 +133,9 @@ impl SignIn {
         let search = {
             let mut now = self.0.now.lock();
             now.search += 1;
+            self.to_servers(&mut now, false);
             now.search
         };
-        self.take_over(self.servers(false));
         if self.0.options.look_for_servers {
             self.go(|s| async move {
                 let answers = discovery::discover(SEARCH).await.unwrap_or_default();
@@ -145,7 +145,7 @@ impl SignIn {
     }
 
     pub fn add_server(&self, address: &str) {
-        let (turn, address) = (self.take_over(self.servers(true)), address.to_owned());
+        let (turn, address) = (self.to_servers(&mut self.0.now.lock(), true), address.to_owned());
         self.go(|s| async move {
             match connection::add_server(&s.0.device, &address).await {
                 Ok(server) => {
@@ -165,16 +165,19 @@ impl SignIn {
 
     /// One of the servers in the list, saved or found.
     pub fn choose_server(&self, id: &str) {
-        let known = self.saved().into_iter().chain(self.0.now.lock().found.clone()).find(|s| s.id == id);
-        let Some(server) = known else { return };
-        let turn = self.take_over(self.servers(true));
+        let mut now = self.0.now.lock();
+        let Some(server) = self.saved().into_iter().chain(now.found.clone()).find(|s| s.id == id) else { return };
+        let turn = self.to_servers(&mut now, true);
+        drop(now);
         self.go(|s| async move { s.connect(turn, server, Origin::SelectServer).await });
     }
 
     pub fn forget_server(&self, id: &str) {
+        // (All with the lock: what is being found out about it would write it back.)
+        let mut now = self.0.now.lock();
         session::remove_server(&self.0.storage, id);
         self.forget_token(id);
-        self.take_over(self.servers(false));
+        self.to_servers(&mut now, false);
     }
 
     /// The server that could not be reached.
@@ -333,16 +336,21 @@ impl SignIn {
         session::saved_servers(&self.0.storage).sorted()
     }
 
-    fn servers(&self, busy: bool) -> SignInState {
-        SignInState::Servers { saved: self.saved(), found: self.0.now.lock().found.clone(), busy, problem: None }
+    fn servers(&self, now: &Now, busy: bool, problem: Option<Problem>) -> SignInState {
+        SignInState::Servers { saved: self.saved(), found: now.found.clone(), busy, problem }
+    }
+
+    /// A new turn on the server list.
+    fn to_servers(&self, now: &mut Now, busy: bool) -> u64 {
+        let list = self.servers(now, busy, None);
+        self.next_turn(now, list)
     }
 
     fn refuse(&self, turn: u64, what: Problem) {
-        let mut state = self.servers(false);
-        if let SignInState::Servers { problem, .. } = &mut state {
-            *problem = Some(what);
+        let now = self.0.now.lock();
+        if now.turn == turn {
+            self.0.state.send_replace(self.servers(&now, false, Some(what)));
         }
-        self.show(turn, state);
     }
 
     /// Fills the list that is on screen, whatever else goes on in it (AUTH-050…052).
@@ -622,11 +630,21 @@ mod tests {
         session::save_server(&s.0.storage, ServerInfo { id: "den".into(), local_address: Some("http://10.0.0.9:8096".into()), user_id: Some("u".into()), ..Default::default() });
         s.show_servers();
         // Also while a server is being tried.
-        s.take_over(s.servers(true));
+        s.to_servers(&mut s.0.now.lock(), true);
         s.found(1, vec![answer("den", "10.0.0.5:0"), answer("attic", "10.0.0.6:0")]);
         assert_eq!(lists(&s), (vec!["http://10.0.0.5:8096".into()], vec!["http://10.0.0.6:8096".into()], true));
         assert_eq!(s.saved()[0].user_id.as_deref(), Some("u"));
         assert!(session::saved_servers(&s.0.storage).get("attic").is_none(), "only found, not chosen");
+    }
+
+    /// What is known of a server is written down with the lock held, by a search or a sign-in.
+    #[test]
+    fn a_forgotten_server_does_not_come_back() {
+        let s = quiet();
+        let den = || session::save_server(&s.0.storage, ServerInfo { id: "den".into(), ..Default::default() });
+        den();
+        meanwhile(&s, |s| s.forget_server("den"), || drop(den()));
+        assert_eq!(s.saved(), []);
     }
 
     #[test]
