@@ -119,3 +119,72 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     file.write_all(bytes)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Dirs, GIVEN, set_dirs};
+
+    /// The file store by its own functions: `set`, `get` and `delete` would
+    /// use the keychain of whoever runs the tests.
+    #[test]
+    fn the_file_store_keeps_tokens_in_the_folder_given_until_the_last_is_removed() {
+        let root = std::env::temp_dir().join(format!("symphh-secrets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let _held = GIVEN.hold();
+        set_dirs(Dirs { config: root.join("config"), data: root.join("data"), cache: root.join("cache") });
+        // Checked before anything is written, so that it is never the user's own.
+        let file = root.join("config").join("secrets.json");
+        assert_eq!(file_path().unwrap(), file);
+        let kept = || file_load().unwrap().into_iter().collect::<Vec<_>>();
+        let pair = |id: &str, secret: &str| (id.to_string(), secret.to_string());
+
+        assert_eq!(kept(), []);
+        file_remove("a").unwrap();
+        assert!(!file.exists(), "nothing to keep yet");
+        file_set("a", "one").unwrap();
+        assert_eq!(kept(), [pair("a", "one")]);
+        assert_private(&file);
+        file_set("b", "two").unwrap();
+        file_set("a", "three").unwrap();
+        assert_eq!(kept(), [pair("a", "three"), pair("b", "two")]);
+        assert_private(&file);
+        file_remove("a").unwrap();
+        assert_eq!(kept(), [pair("b", "two")]);
+        assert_private(&file);
+        file_remove("b").unwrap();
+        assert!(!file.exists(), "no empty file is left");
+        assert_eq!(kept(), []);
+        assert_eq!(std::fs::read_dir(root.join("config")).unwrap().count(), 0, "nor anything beside it");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A file left readable by others, as a copy from elsewhere may be, is
+    /// the user's alone once a token is in it.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_others_could_read_is_closed_to_them() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = std::env::temp_dir().join(format!("symphh-secrets-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("secrets.json.tmp");
+        std::fs::write(&file, "old").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_private(&file, b"new").unwrap();
+        assert_private(&file);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Nobody but the user may read or write `file`. Only Unix has such a mode.
+    fn assert_private(file: &std::path::Path) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            assert_eq!(std::fs::metadata(file).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = file;
+    }
+}
