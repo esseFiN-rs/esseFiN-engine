@@ -1,5 +1,5 @@
-//! A small film that a real mpv can play: grey squares without compression or sound, over HTTP
-//! with ranges, from a port of its own. It can refuse, or break off.
+//! A small film that a real mpv can play: grey squares without compression, with silence for sound
+//! or none, over HTTP with ranges, from a port of its own. It can refuse, or break off.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -15,7 +15,10 @@ pub enum How {
 }
 
 const FPS: usize = 10;
-const FRAME: usize = 6 + 32 * 32 * 3 / 2;
+const PICTURE: usize = 32 * 32 * 3 / 2;
+/// A picture of the film without sound, with its "FRAME".
+const FRAME: usize = 6 + PICTURE;
+const SAMPLES: usize = 8000;
 
 pub struct Film {
     pub url: String,
@@ -23,18 +26,29 @@ pub struct Film {
 }
 
 impl Film {
-    /// A film of so many seconds. It is there until the process ends.
+    /// A film of so many seconds, without sound. It is there until the process ends.
     pub fn new(secs: usize) -> Self {
-        let head = format!("YUV4MPEG2 W32 H32 F{FPS}:1 Ip A1:1 C420jpeg\n").into_bytes();
-        let mut film = head.clone();
+        let mut film = format!("YUV4MPEG2 W32 H32 F{FPS}:1 Ip A1:1 C420jpeg\n").into_bytes();
+        let head = film.len();
         for n in 0..secs * FPS {
             film.extend(b"FRAME\n");
-            film.extend(std::iter::repeat_n((n % 200) as u8, FRAME - 6));
+            film.extend(picture(n));
         }
-        let (film, head) = (Arc::new(film), head.len());
+        Self::serve(film, head)
+    }
+
+    /// The same with two sound tracks (an AVI file).
+    pub fn with_sound(secs: usize) -> Self {
+        let (film, head) = avi(secs * FPS);
+        Self::serve(film, head)
+    }
+
+    /// `head`: what comes before the first picture.
+    fn serve(film: Vec<u8>, head: usize) -> Self {
+        let film = Arc::new(film);
         let how = Arc::new(Mutex::new(How::Fine));
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port for the film");
-        let url = format!("http://{}/film.y4m", listener.local_addr().expect("its address"));
+        let url = format!("http://{}/film", listener.local_addr().expect("its address"));
         let h = how.clone();
         std::thread::spawn(move || {
             for s in listener.incoming().flatten() {
@@ -81,4 +95,45 @@ fn serve(mut s: TcpStream, film: &[u8], head: usize, how: &Mutex<How>) -> std::i
         all - from
     )?;
     s.write_all(&film[from..end])
+}
+
+/// The colours are in the middle: grey. It gets brighter for 20 seconds, and starts again.
+fn picture(n: usize) -> impl Iterator<Item = u8> {
+    std::iter::repeat_n((n % 200) as u8 + 16, 32 * 32).chain(std::iter::repeat_n(128, PICTURE - 32 * 32))
+}
+
+/// So many pictures with two tracks of silence, and how long the part before them is.
+fn avi(pictures: usize) -> (Vec<u8>, usize) {
+    fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        [name.as_slice(), &(data.len() as u32).to_le_bytes(), data].concat()
+    }
+    fn list(name: &[u8; 4], kind: &[u8; 4], parts: &[Vec<u8>]) -> Vec<u8> {
+        chunk(name, &[kind.as_slice(), &parts.concat()].concat())
+    }
+    let words = |all: &[u32]| all.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<u8>>();
+    // A picture, and the sound of both tracks for as long.
+    let (count, sound) = (pictures as u32, SAMPLES * 2 / FPS);
+    // (Kind, format, flags, priority, first, scale, rate, start, length, size, quality, sample.)
+    let of = |kind: &[u8; 4], format: &[u8; 4], rest: [u32; 11]| chunk(b"strh", &[kind.as_slice(), format, &words(&rest)].concat());
+    let video = [
+        of(b"vids", b"I420", [0, 0, 0, 1, FPS as u32, 0, count, PICTURE as u32, 0, 0, 0]),
+        chunk(b"strf", &[words(&[40, 32, 32, 1 | 12 << 16]), b"I420".to_vec(), words(&[PICTURE as u32, 0, 0, 0, 0])].concat()),
+    ];
+    let audio = [
+        of(b"auds", &[0; 4], [0, 0, 0, 2, SAMPLES as u32 * 2, 0, count * (sound / 2) as u32, sound as u32, 0, 2, 0]),
+        chunk(b"strf", &words(&[1 | 1 << 16, SAMPLES as u32, SAMPLES as u32 * 2, 2 | 16 << 16])),
+    ];
+    let main = words(&[1_000_000 / FPS as u32, 0, 0, 0x10, count, 0, 3, PICTURE as u32, 32, 32, 0, 0, 0, 0]);
+    let head = list(b"LIST", b"hdrl", &[chunk(b"avih", &main), list(b"LIST", b"strl", &video), list(b"LIST", b"strl", &audio), list(b"LIST", b"strl", &audio)]);
+    let (mut film, mut index) = (b"movi".to_vec(), Vec::new());
+    let silence = vec![0; sound];
+    for n in 0..pictures {
+        let picture: Vec<u8> = picture(n).collect();
+        for (name, data) in [(b"00dc", &picture), (b"01wb", &silence), (b"02wb", &silence)] {
+            index.extend([name.as_slice(), &words(&[0x10, film.len() as u32, data.len() as u32])].concat());
+            film.extend(chunk(name, data));
+        }
+    }
+    let before = 12 + head.len() + 12;
+    (chunk(b"RIFF", &[b"AVI ".as_slice(), &head, &chunk(b"LIST", &film), &chunk(b"idx1", &index)].concat()), before)
 }
