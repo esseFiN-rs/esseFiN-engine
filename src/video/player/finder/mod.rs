@@ -236,18 +236,31 @@ type Tr<'a> = &'a dyn Fn(&str) -> String;
 struct Own {
     kept: Vec<Kept>,
     on: Option<i32>,
+    /// The one whose times are compared now, and those without an answer, with the reason.
+    checking: Option<i32>,
+    unchecked: Vec<(i32, &'static str)>,
 }
 
 impl Own {
     fn mark(&self, index: i32) -> FinderMark {
-        if self.on == Some(index) { FinderMark::On } else { FinderMark::None }
+        match self.checking == Some(index) {
+            true => FinderMark::Busy,
+            false if self.on == Some(index) => FinderMark::On,
+            false => FinderMark::None,
+        }
+    }
+
+    /// What the second line says of its times: a text key.
+    fn note(&self, index: i32) -> Option<&'static str> {
+        let why = || self.unchecked.iter().find(|u| u.0 == index).map(|u| u.1);
+        if self.checking == Some(index) { Some("SubChecking") } else { why() }
     }
 
     /// The added file that came from the server with this id. Of an archive several may be here:
     /// the one that is on, before the others.
     fn provided(&self, id: &str) -> Option<&Kept> {
         let all = || self.kept.iter().filter(|k| matches!(&k.from, From::Provider { id: i, .. } if i == id));
-        all().find(|k| self.on == Some(k.index)).or_else(|| all().next())
+        all().find(|k| self.checking == Some(k.index) || self.on == Some(k.index)).or_else(|| all().next())
     }
 }
 
@@ -299,7 +312,7 @@ impl State {
                 From::Provider { name, .. } => name.clone(),
                 From::Fitted => tr("SubFittedTrack"),
             };
-            let detail = format!("{} · {from}", extension(&k.name, k.kind));
+            let detail = own.note(k.index).map_or_else(|| format!("{} · {from}", extension(&k.name, k.kind)), tr);
             FinderRow { state: own.mark(k.index), more: true, ..row(format!("own:{}", k.index), &group, &k.name, detail) }
         };
         own.kept.iter().map(one).collect()
@@ -416,7 +429,13 @@ pub fn draw(d: &Desk) {
 
 fn drawn(d: &Desk) -> FinderState {
     let Some(now) = with(d, |s| s.now.clone()) else { return FinderState::default() };
-    let own = Own { kept: own::kept(&d.ctx, &now.item, now.source.id.as_deref()), on: on(d, &now) };
+    let kept = own::kept(&d.ctx, &now.item, now.source.id.as_deref());
+    let own = if now.page {
+        Own { kept, on: on(d, &now), ..Default::default() }
+    } else {
+        let unchecked = kept.iter().filter_map(|k| Some((k.index, d.ctx.matching.unchecked(k.index)?))).collect();
+        Own { kept, on: on(d, &now), checking: d.ctx.matching.checking(), unchecked }
+    };
     // (On a page as the page has it; the player shows the real title.)
     let item = if now.page { d.covered(now.item.clone()) } else { now.item.clone() };
     let (name, details) = rules::title_parts_with(&item, &|s| d.tr_args("ValueSpecialEpisodeName", &[s]));
@@ -681,7 +700,7 @@ mod tests {
 
     #[test]
     fn what_was_added_here() {
-        let own = Own { kept: vec![kept(1, "Show - 05.ass", From::File), kept(2, "English.srt", From::Fitted), kept(3, "x.sup", From::Provider { name: "Open".into(), id: "1".into(), inner: String::new() })], on: Some(BASE + 2) };
+        let own = Own { kept: vec![kept(1, "Show - 05.ass", From::File), kept(2, "English.srt", From::Fitted), kept(3, "x.sup", From::Provider { name: "Open".into(), id: "1".into(), inner: String::new() })], on: Some(BASE + 2), ..Default::default() };
         let mut s = State { open: true, may_search: false, ..Default::default() };
         s.tell_missing();
         let d = s.drawn(&own, "Show".into(), &english);
@@ -694,6 +713,15 @@ mod tests {
             ]
         );
         assert!(d.rows.iter().all(|r| r.more));
+        let own = Own { checking: Some(BASE + 1), unchecked: vec![(BASE + 2, "SubNoMatch"), (BASE + 3, "SubNotChecked")], ..own };
+        assert_eq!(
+            lines(&s.drawn(&own, "Show".into(), &english).rows),
+            [
+                format!("own:{} | Added here | Show - 05.ass | Checking the timing… |  | Busy", BASE + 1),
+                format!("own:{} | Added here | English.srt | No clear match |  | On", BASE + 2),
+                format!("own:{} | Added here | x.sup | Timing not checked |  | None", BASE + 3),
+            ]
+        );
         assert_eq!((d.tabs.len(), d.message.as_deref(), d.action), (0, Some("You're not allowed to manage subtitles on this server."), None));
         assert_eq!((d.heading.as_str(), d.deeper, d.filter), ("Find subtitles", false, None));
     }
@@ -730,7 +758,7 @@ mod tests {
     #[test]
     fn of_an_archive_the_file_that_is_on() {
         let from = |inner: &str| From::Provider { name: "Open".into(), id: "7".into(), inner: inner.into() };
-        let own = Own { kept: vec![kept(1, "a.srt", from("a.srt")), kept(2, "b.srt", from("b.srt"))], on: Some(BASE + 2) };
+        let own = Own { kept: vec![kept(1, "a.srt", from("a.srt")), kept(2, "b.srt", from("b.srt"))], on: Some(BASE + 2), ..Default::default() };
         assert_eq!(own.provided("7").map(|k| k.index), Some(BASE + 2));
         assert_eq!(Own { on: None, ..own }.provided("7").map(|k| k.index), Some(BASE + 1));
         assert!(is_inner(&from("a.srt")) && !is_inner(&from("")) && !is_inner(&From::File));

@@ -3,6 +3,8 @@
 //!
 //! What the user sets is kept for the track as long as the item plays, and with "Remember subtitle
 //! offset" also on the disk. A stream that starts again keeps what is in effect.
+//!
+//! The match (`subtitle_match`) finds the offset by itself. The user's hand wins over a running one.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -88,6 +90,19 @@ impl Offsets {
         Some(index)
     }
 
+    /// The match sets it for a track of the item. True when that track is on.
+    fn app(&mut self, item: Option<&str>, index: i32, secs: f64) -> bool {
+        if !self.knows(item) {
+            return false;
+        }
+        self.of.insert(index, secs);
+        let on = self.track == Some(index);
+        if on {
+            self.set = secs;
+        }
+        on
+    }
+
     /// mpv reports `now`. True when it was not set through here.
     fn is_from_outside(&self, item: Option<&str>, now: f64) -> bool {
         self.knows(item) && self.track.is_some() && !same(now, self.set)
@@ -105,11 +120,11 @@ impl Playing {
 }
 
 /// Kept from one play to the next.
-fn remembers(ctx: &World) -> bool {
+pub(super) fn remembers(ctx: &World) -> bool {
     ctx.settings.get_bool(SECTION, "remember_offset")
 }
 
-fn disk_key(ctx: &World, item: &BaseItemDto, source: &MediaSourceInfo, index: i32) -> Option<String> {
+pub(super) fn disk_key(ctx: &World, item: &BaseItemDto, source: &MediaSourceInfo, index: i32) -> Option<String> {
     let item = item_key(&ctx.who()?, item)?;
     let stream = if own::is_own(index) {
         StreamKey::Own((index - own::BASE) as u32)
@@ -155,6 +170,7 @@ pub fn at_start(ctx: &World, item: &BaseItemDto, source_id: Option<&str>, index:
 
 /// An item started, not the same one with another stream.
 pub fn started(ctx: &World) {
+    ctx.matching.new_item();
     ctx.offsets.with(|s| s.start(ctx.playback.now_playing().and_then(|n| n.item.id)));
     ctx.core.set_subtitle_delay_ms(0.0);
     track_changed(ctx);
@@ -164,6 +180,7 @@ pub fn started(ctx: &World) {
 pub fn track_changed(ctx: &World) {
     let Some(n) = ctx.playback.now_playing().filter(|n| n.is_video()) else { return };
     let index = n.subtitle_index.unwrap_or(-1);
+    ctx.matching.track_is(index);
     let kept = remembers(ctx);
     let stored = || disk_key(ctx, &n.item, &n.source, index).filter(|_| kept).and_then(|k| own::offset(ctx, &k));
     let show = || kept.then(|| super::show_memory::offset(ctx, &n, index)).flatten();
@@ -193,6 +210,9 @@ pub fn nudge(ctx: &World, secs: f64) {
 
 /// Back to the file's own times.
 pub fn reset(ctx: &World) {
+    if let Some((n, index)) = ctx.playback.now_playing().and_then(|n| n.subtitle_index.map(|i| (n, i))) {
+        rewrite(ctx, &n.item, &n.source, index, None);
+    }
     set(ctx, 0.0);
 }
 
@@ -208,7 +228,7 @@ pub fn set(ctx: &World, secs: f64) {
 }
 
 /// The offset is there again the next time.
-fn keep(ctx: &World, item: &BaseItemDto, source: &MediaSourceInfo, index: i32, secs: f64) {
+pub(super) fn keep(ctx: &World, item: &BaseItemDto, source: &MediaSourceInfo, index: i32, secs: f64) {
     if remembers(ctx)
         && let Some(key) = disk_key(ctx, item, source, index)
     {
@@ -219,6 +239,7 @@ fn keep(ctx: &World, item: &BaseItemDto, source: &MediaSourceInfo, index: i32, s
 }
 
 fn by_user(ctx: &World, secs: f64) {
+    ctx.matching.by_hand();
     let index = ctx.offsets.with(|s| s.user(secs));
     if let Some((n, index)) = ctx.playback.now_playing().zip(index) {
         keep(ctx, &n.item, &n.source, index, secs);
@@ -234,6 +255,49 @@ pub fn on_delay(ctx: &World) {
     if ctx.offsets.with(|s| s.is_from_outside(item.as_deref(), now)) {
         by_user(ctx, now);
     }
+}
+
+// --------------------------------------------------------------------------------- For the match
+
+/// The track was moved while this item plays.
+pub(super) fn is_moved(ctx: &World, index: i32) -> bool {
+    ctx.offsets.with(|s| s.of.get(&index).is_some_and(|o| !same(*o, 0.0)))
+}
+
+/// The offset of a track of the item, in the player at once if it is on.
+pub(super) fn in_effect(ctx: &World, item: &BaseItemDto, index: i32, secs: f64) {
+    if ctx.offsets.with(|s| s.app(item.id.as_deref(), index, secs)) {
+        ctx.core.set_subtitle_delay_ms(secs * 1000.0);
+    }
+}
+
+/// An added file gets corrected times (`text`) or its own again. False: not written.
+pub(super) fn rewrite(ctx: &World, item: &BaseItemDto, source: &MediaSourceInfo, index: i32, text: Option<&str>) -> bool {
+    if !own::is_own(index) {
+        return true;
+    }
+    // First back to the file itself: a new copy has the name of the old one, and the player knows
+    // a file by its name.
+    let version = source.id.as_deref();
+    let now = own::fit(ctx, item, version, index);
+    if now.as_deref() == text {
+        return true;
+    }
+    if now.is_some() {
+        own::set_fit(ctx, item, version, index, None);
+        reload(ctx, item, index);
+    }
+    let Some(text) = text else { return true };
+    let written = own::set_fit(ctx, item, version, index, Some(text));
+    reload(ctx, item, index);
+    written
+}
+
+/// The player takes the file that the track has now.
+fn reload(ctx: &World, item: &BaseItemDto, index: i32) {
+    let Some(n) = ctx.playback.now_playing().filter(|n| n.item.id == item.id) else { return };
+    let Some(new) = own::streams(ctx, item, n.source.id.as_deref()).into_iter().find(|s| s.index == Some(index)) else { return };
+    ctx.playback.swap_stream(new, ctx.second_line() == Some(index));
 }
 
 #[cfg(test)]
@@ -317,6 +381,19 @@ mod tests {
         assert!(o.is_from_outside(A, 0.1));
         o.user(0.1);
         assert!(!o.is_from_outside(A, 0.1));
+    }
+
+    /// The match moves a track: not by hand, and also one that is not on any more.
+    #[test]
+    fn a_match_is_not_the_users_hand() {
+        let mut o = started("a");
+        o.track(A, 3, none, none);
+        assert!(o.app(A, 3, 2.4));
+        assert!(!o.is_from_outside(A, 2.4));
+        assert!(!o.app(A, 4, -1.0), "another track is on");
+        assert!(!o.app(Some("b"), 3, 9.0), "another video plays");
+        assert_eq!(o.track(A, 4, none, none), begins(-1.0, false));
+        assert_eq!(o.track(A, 3, none, none), begins(2.4, false));
     }
 
     #[test]

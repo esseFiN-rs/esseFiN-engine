@@ -8,6 +8,7 @@ mod display;
 mod failed;
 mod files;
 mod finder;
+mod matching;
 mod frame;
 mod input;
 pub mod keys;
@@ -375,6 +376,16 @@ impl Player {
 
     pub fn open_delay_bar(&self, open: bool) {
         self.by_hand(move |d| d.open_delay_bar(open));
+    }
+
+    /// The id of a row of [`PlayerState::timing`].
+    pub fn timing_chosen(&self, id: String) {
+        self.by_hand(move |d| d.timing_chosen(&id));
+    }
+
+    /// After [`PlayerEvent::SubtitlesMoved`].
+    pub fn undo_match(&self) {
+        self.by_hand(|d| d.undo_match());
     }
 
     /// In milliseconds, for what plays; it adds to the one set for the screen's rate.

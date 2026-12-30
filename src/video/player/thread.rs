@@ -115,6 +115,9 @@ fn open(session: &Arc<Session>, options: Options, shared: &Shared) -> anyhow::Re
     // What wins, from low to high: mpv's own, the program's start options, the settings, the user's
     // `mpv.conf`, "Extra options".
     let bundled = fonts::install(&cache);
+    // (What a program that was killed left there.)
+    let listening = cache.join("listen");
+    crate::video::listen::clean(&listening);
     let (own, start) = UserMpv::open(&folder, &cache, &disabled_scripts(&get), bundled.as_deref());
     let fonts_dir = start.fonts_dir.or(bundled).map(|d| slash(&d));
     // The output first, so that `video.debug.force_vo` still wins.
@@ -138,7 +141,7 @@ fn open(session: &Arc<Session>, options: Options, shared: &Shared) -> anyhow::Re
         let _ = events.send(PlayerEvent::Say(text));
     };
     let ctx = World::new(session.clone(), settings, texts, &folder, core, say);
-    Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, display, drawn: !drawn, keys: shared.keys.clone() }))
+    Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, listening, display, drawn: !drawn, keys: shared.keys.clone() }))
 }
 
 /// What comes from outside: settings that change, and the server. It ends with the tasks.

@@ -7,6 +7,7 @@ mod drawing;
 mod finder;
 #[cfg(target_os = "linux")]
 mod gl;
+mod matching;
 mod stage;
 
 use std::time::{Duration, Instant};

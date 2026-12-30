@@ -41,6 +41,8 @@ pub struct PlayerState {
     pub dim: f64,
     pub tracks: Arc<Tracks>,
     pub delay: SubtitleDelay,
+    /// The level "Subtitle timing" under the subtitle tracks.
+    pub timing: Arc<Timing>,
     /// The text of the quality button. None: the quality cannot be changed.
     pub quality: Option<String>,
     pub queue: Queue,
@@ -248,6 +250,20 @@ pub struct SubtitleDelay {
     pub open: bool,
 }
 
+/// Moving the subtitle that is on, by hand or by comparing it with the video. Without rows it
+/// cannot be moved.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Timing {
+    /// For the row that opens it: "+0.5 s", "Checking…", "Fitted".
+    pub value: String,
+    /// For [`Player::timing_chosen`](super::Player::timing_chosen).
+    pub rows: Vec<Row>,
+    /// Under the rows: "Checking the timing…", or how it ended.
+    pub note: String,
+    /// "12 %", while it checks.
+    pub percent: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Queue {
     pub items: Arc<Vec<QueueItem>>,
@@ -347,6 +363,9 @@ pub enum PlayerEvent {
     /// The choices for a show were forgotten; [`Player::remember_show_again`](super::Player::remember_show_again)
     /// brings them back.
     Forgotten { text: String, undo: String, for_time: Duration },
+    /// The subtitles were compared with the video and moved;
+    /// [`Player::undo_match`](super::Player::undo_match) takes that back.
+    SubtitlesMoved { text: String, undo: String, for_time: Duration },
     /// A sign in the middle of the picture.
     Flash { icon: &'static str, text: String, for_time: Duration },
     /// The volume or the brightness was changed.

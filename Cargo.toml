@@ -59,6 +59,10 @@ tokio.workspace = true
 url.workspace = true
 uuid.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# A thread that gives way to the others.
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [dev-dependencies]
 fake-server = { path = "crates/fake-server" }
 jellyfin-api.workspace = true

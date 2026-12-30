@@ -87,6 +87,9 @@ impl State {
                 (line.state, line.detail) = (FinderMark::Busy, tr("SubGetting"));
             } else if let Some(k) = r.id.as_deref().and_then(|id| own.provided(id)) {
                 line.state = own.mark(k.index);
+                if let Some(key) = own.note(k.index) {
+                    line.detail = tr(key);
+                }
             }
             out.push(line);
         }
@@ -260,7 +263,7 @@ fn file_name(r: &RemoteSubtitleInfo) -> String {
 /// archive again when the user goes back to it, for another file of it.
 pub(super) fn take(d: &Rc<Desk>, row: &str, now: Rc<Video>, r: RemoteSubtitleInfo) {
     let id = r.id.clone().unwrap_or_default();
-    let own = Own { kept: own::kept(&d.ctx, &now.item, now.source.id.as_deref()), on: on(d, &now) };
+    let own = Own { kept: own::kept(&d.ctx, &now.item, now.source.id.as_deref()), on: on(d, &now), ..Default::default() };
     let here = own.provided(&id).cloned();
     let again = here.as_ref().is_some_and(|k| is_inner(&k.from));
     if let Some(k) = here.filter(|_| !again) {
@@ -406,7 +409,7 @@ mod tests {
         let mut best = result("Open", "o1", "Show 05 WEB");
         (best.is_hash_match, best.hearing_impaired, best.download_count, best.frame_rate) = (Some(true), Some(true), Some(12), Some(23.976));
         let mut s = found(vec![best, result("Open", "o2", "Show 05"), result("Other", "x1", "Show.S01E05")]);
-        let own = Own { kept: vec![kept(1, "Show 05.srt", From::Provider { name: "Open".into(), id: "o2".into(), inner: String::new() })], on: Some(BASE + 1) };
+        let own = Own { kept: vec![kept(1, "Show 05.srt", From::Provider { name: "Open".into(), id: "o2".into(), inner: String::new() })], on: Some(BASE + 1), ..Default::default() };
         let rows = s.rows(&own, &english);
         assert_eq!(
             lines(&rows),

@@ -434,7 +434,6 @@ impl Store {
         (count, files.iter().map(|f| f.1).sum())
     }
 
-    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     /// The file with corrected times for a track, or none any more. False: not written.
     fn set_fit(&self, key: &Key, source: &str, id: u32, text: Option<&str>) -> bool {
         let mark = fit_mark(key, source);
@@ -460,19 +459,16 @@ impl Store {
         written
     }
 
-    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     fn fit(&self, key: &Key, source: &str, id: u32) -> Option<String> {
         let name = self.file.read(|i| i.files.iter().find(|f| f.id == id)?.fit_for(key, Some(source)))?;
         std::fs::read_to_string(self.dir.join(name)).ok()
     }
 
-    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     /// What the item and its season remember, to be put back by `restore`.
     fn memory(&self, key: &Key, season: Option<&Key>) -> Memory {
         self.file.read(|i| Memory { item: i.items.get(key).cloned(), paused: season.and_then(|k| i.seasons.get(k)).map(|s| s.paused) })
     }
 
-    #[allow(dead_code)] // the subtitle finder (stage 3) asks for it
     fn restore(&self, key: &Key, season: Option<&Key>, m: Memory) {
         self.file.change(|i| {
             match m.item {
@@ -507,7 +503,6 @@ impl Store {
 
 /// What an item remembers of its subtitles, at one moment.
 #[derive(Clone, Debug, Default)]
-#[allow(dead_code)] // (stage 3 as well)
 pub struct Memory {
     item: Option<Remembered>,
     paused: Option<bool>,
@@ -703,6 +698,33 @@ pub fn second(ctx: &World, item: &BaseItemDto) -> Option<i32> {
 pub fn kept(ctx: &World, item: &BaseItemDto, source_id: Option<&str>) -> Vec<Kept> {
     let Some(key) = key(ctx, item) else { return Vec::new() };
     ctx.own.tracks(&key, source_id).into_iter().map(|e| Kept { index: e.index(), name: e.name, kind: e.kind, from: e.from }).collect()
+}
+
+/// The number of an added file of an item.
+fn at(ctx: &World, item: &BaseItemDto, index: i32) -> Option<(Key, u32)> {
+    key(ctx, item).filter(|_| is_own(index)).map(|k| (k, (index - BASE) as u32))
+}
+
+/// The text of an added file with corrected times, if it has them.
+pub(super) fn fit(ctx: &World, item: &BaseItemDto, source: Option<&str>, index: i32) -> Option<String> {
+    let (key, id) = at(ctx, item, index)?;
+    ctx.own.fit(&key, source.unwrap_or_default(), id)
+}
+
+/// Gives it corrected times, or takes them away. False: not written.
+pub(super) fn set_fit(ctx: &World, item: &BaseItemDto, source: Option<&str>, index: i32, text: Option<&str>) -> bool {
+    at(ctx, item, index).is_some_and(|(key, id)| ctx.own.set_fit(&key, source.unwrap_or_default(), id, text))
+}
+
+/// What the item and its season remember, for [`restore`].
+pub(super) fn memory(ctx: &World, item: &BaseItemDto) -> Memory {
+    key(ctx, item).map(|k| ctx.own.memory(&k, season_or_film(ctx, item).as_ref())).unwrap_or_default()
+}
+
+pub(super) fn restore(ctx: &World, item: &BaseItemDto, m: Memory) {
+    if let Some(k) = key(ctx, item) {
+        ctx.own.restore(&k, season_or_film(ctx, item).as_ref(), m);
+    }
 }
 
 /// The offset stored for a track (`ids::offset_key`).

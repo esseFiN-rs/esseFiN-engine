@@ -62,14 +62,14 @@ impl Desk {
     }
 
     /// The first subtitle line; -1: none. A second line goes (PLAY-056).
-    pub fn set_subtitle(&self, index: i32) {
+    pub fn set_subtitle(self: &Rc<Self>, index: i32) {
         self.choose_subtitle(index);
         self.ctx.set_second_line(-1);
         show_memory::second_chosen(&self.ctx, -1, true);
         self.refresh_tracks_soon();
     }
 
-    fn choose_subtitle(&self, index: i32) {
+    fn choose_subtitle(self: &Rc<Self>, index: i32) {
         if let Some(n) = self.now() {
             own_subtitles::chosen(&self.ctx, &n.item, n.source.id.as_deref(), index);
         }
@@ -78,6 +78,7 @@ impl Desk {
             self.last_subtitle.set(Some(index));
         }
         self.ctx.playback.set_subtitle_stream_index(index);
+        self.match_turned_on(index);
     }
 
     pub fn set_second_subtitle(&self, index: i32) {
@@ -90,7 +91,7 @@ impl Desk {
     }
 
     /// Subtitles off, or the last that was on (else the first).
-    pub fn cycle_subtitles(&self) {
+    pub fn cycle_subtitles(self: &Rc<Self>) {
         let Some(n) = self.now() else { return };
         let tracks = self.ctx.playback.tracks_of(MediaStreamType::Subtitle);
         if tracks.is_empty() {

@@ -14,6 +14,7 @@ use tokio::sync::{broadcast, watch};
 
 use super::display::Display;
 use super::frame::Jobs;
+use super::matching::Before;
 use super::offers::Offers;
 use super::probe::Probe;
 use super::skips::SkipChain;
@@ -90,12 +91,16 @@ pub struct Around {
     pub touch: bool,
     /// Its page of statistics is open.
     pub statistics: bool,
+    /// The rows of [`Timing`] are open: how a match ends stands there, and needs no message.
+    pub timing: bool,
 }
 
 /// What the program gives the player at its start.
 pub struct Surroundings {
     /// Where saved frames go when no folder is set.
     pub pictures: Option<PathBuf>,
+    /// For what is heard of a video.
+    pub listening: PathBuf,
     pub display: Option<Box<dyn Display>>,
     /// The picture needs no [`Screen`](super::Screen).
     pub drawn: bool,
@@ -108,6 +113,7 @@ pub struct Desk {
     pub(super) me: Weak<Desk>,
     pub(super) own: UserMpv,
     pub(super) pictures: Option<PathBuf>,
+    pub(super) listening: PathBuf,
     pub(super) around: Cell<Around>,
     pub(super) offers: Offers,
     pub(super) sleep: sleep::State,
@@ -133,6 +139,8 @@ pub struct Desk {
     pub(super) drawn: Cell<bool>,
     /// The choices for a show that were just forgotten.
     pub(super) forgotten: RefCell<Option<(BaseItemDto, media_rules::show::Show)>>,
+    /// What a match of the subtitles changed last.
+    pub(super) moved: RefCell<Option<Before>>,
     /// The subtitle that was on last, for its key.
     pub(super) last_subtitle: Cell<Option<i32>>,
     /// Where a seek goes, and since when.
@@ -153,13 +161,14 @@ pub struct Desk {
 
 impl Desk {
     pub fn new(ctx: Rc<World>, out: Out, own: UserMpv, probe: Rc<Probe>, surroundings: Surroundings) -> Rc<Self> {
-        let Surroundings { pictures, display, drawn, keys } = surroundings;
+        let Surroundings { pictures, listening, display, drawn, keys } = surroundings;
         let desk = Rc::new_cyclic(|me: &Weak<Desk>| Self {
             ctx,
             out,
             me: me.clone(),
             own,
             pictures,
+            listening,
             around: Cell::default(),
             offers: Offers::default(),
             sleep: Default::default(),
@@ -179,6 +188,7 @@ impl Desk {
             gate: Default::default(),
             drawn: Cell::new(drawn),
             forgotten: Default::default(),
+            moved: Default::default(),
             last_subtitle: Cell::default(),
             sought: Cell::default(),
             reset_at: Cell::default(),
@@ -492,6 +502,7 @@ impl Desk {
         self.start_segments();
         if !same {
             finder::started(self);
+            self.match_at_start();
         }
     }
 
@@ -517,7 +528,9 @@ impl Desk {
                     s.paused = false;
                     s.quality = None;
                     s.tracks = Arc::default();
+                    s.timing = Arc::default();
                 });
+                self.ctx.matching.new_item();
                 self.out.position.send_replace(Position::default());
                 let mut stale = std::mem::take(&mut *self.stale.borrow_mut());
                 stale.sort();
@@ -588,7 +601,7 @@ impl Desk {
             s.delay.open = false;
             (s.brightness, s.dim) = (100.0, 0.0);
         });
-        self.around.set(Around { controls: false, clearance: (0.0, 0.0), menu: false, ..self.around.get() });
+        self.around.set(Around { controls: false, clearance: (0.0, 0.0), menu: false, timing: false, ..self.around.get() });
         self.lift_subtitles();
     }
 
@@ -819,7 +832,6 @@ impl Desk {
             }
         });
         self.refresh_delay();
-        finder::draw(self);
     }
 
     /// Some choices land a moment later (a file is fetched, a stream starts again).
@@ -845,6 +857,7 @@ impl Desk {
                 open: s.delay.open && possible,
             };
         });
+        self.refresh_match();
     }
 
     pub(super) fn volume_changed(&self, percent: f64, muted: bool) {

@@ -109,7 +109,11 @@ impl Desk {
         match own::add(&self.ctx, item, source, added).await {
             Ok(index) => {
                 self.turn_on(item, source, index, said, true);
-                Some((index, !before.contains(&index)))
+                let new = !before.contains(&index);
+                if new && self.now().is_some_and(|n| n.item.id == item.id) {
+                    self.match_added(index);
+                }
+                Some((index, new))
             }
             Err(e) => {
                 log::warn!("subtitle file: {e}");
@@ -121,7 +125,7 @@ impl Desk {
 
     /// An added file becomes the subtitles of its item, at once if that still plays. `by_user`: the
     /// user chose it, so the show remembers it.
-    pub fn turn_on(&self, item: &BaseItemDto, source: Option<&str>, index: i32, said: &str, by_user: bool) {
+    pub fn turn_on(self: &Rc<Self>, item: &BaseItemDto, source: Option<&str>, index: i32, said: &str, by_user: bool) {
         own::chosen(&self.ctx, item, source, index);
         let Some(now) = self.now().filter(|n| n.item.id == item.id) else { return };
         let here = |s: &MediaStream| s.index == Some(index);
@@ -141,6 +145,9 @@ impl Desk {
         }
         self.refresh_tracks_soon();
         subtitle_offset::track_changed(&self.ctx);
+        if by_user {
+            self.match_turned_on(index);
+        }
         if !said.is_empty() {
             self.flash("subtitles", &self.tr(said));
         }

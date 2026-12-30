@@ -14,7 +14,7 @@ use super::core::Core;
 use super::core::tracks::map_stream;
 use super::manager::{Carried, Deps, Manager};
 use super::show_memory::{self, Book};
-use super::{own_subtitles, play_settings, subtitle_offset};
+use super::{own_subtitles, play_settings, subtitle_match, subtitle_offset};
 use crate::jellyfin::session::Session;
 use crate::settings::app::AppSettings;
 use crate::settings::desktop::DesktopSettings;
@@ -30,6 +30,8 @@ pub struct World {
     pub own: own_subtitles::Store,
     pub memory: show_memory::Memory,
     pub offsets: subtitle_offset::Playing,
+    /// The match that finds the offset by itself.
+    pub matching: subtitle_match::State,
     pub last_input: Cell<Instant>,
     /// In pixels, 0 when it is not known.
     pub screen_width: Cell<i32>,
@@ -64,6 +66,7 @@ impl World {
                 own: own_subtitles::Store::open(folder.join("subtitles")),
                 memory: show_memory::Memory::new(Rc::new(Book::open(folder.join("shows.json")))),
                 offsets: Default::default(),
+                matching: Default::default(),
                 last_input: Cell::new(Instant::now()),
                 screen_width: Cell::new(0),
                 covered: Cell::default(),
