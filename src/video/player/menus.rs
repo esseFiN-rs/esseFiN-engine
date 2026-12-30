@@ -2,6 +2,8 @@
 
 use std::rc::Rc;
 
+use jellyfin_api::models::BaseItemDto;
+
 use super::desk::{Desk, can_reset};
 use super::info;
 use super::rules::{self, RATES, chapter_index, quality_aside};
@@ -160,7 +162,7 @@ impl Desk {
 
     /// The choices kept for the show, to read, and "Forget".
     fn show_rows(&self, n: &NowPlaying) -> Vec<Row> {
-        let Some(show) = show_memory::load(&self.ctx, &n.item) else { return Vec::new() };
+        let Some(show) = show_memory::load(&self.ctx.kept, &n.item) else { return Vec::new() };
         let mut rows = vec![Row::group("show", self.tr("ShowThis"), "tv", String::new())];
         let texts = show_memory::rows(&show, &|k| self.tr(k), &|m| self.aspect_name(m));
         rows.extend(texts.into_iter().enumerate().map(|(i, text)| Row { disabled: true, ..Row::choice("show", &i.to_string(), text, false) }));
@@ -245,7 +247,11 @@ impl Desk {
             "shuffle" => self.toggle_shuffle(),
             "frame" => self.frame_chosen(value),
             "sleep" => self.sleep_chosen(value),
-            "show" if value == "forget" => self.forget_show(),
+            "show" if value == "forget" => {
+                if let Some(n) = self.now() {
+                    self.forget_show(n.item);
+                }
+            }
             "mini" => wants(Wants::MiniPlayer),
             "lock" => wants(Wants::LockTouch),
             "shortcuts" => wants(Wants::Shortcuts),
@@ -255,10 +261,10 @@ impl Desk {
         }
     }
 
-    fn forget_show(&self) {
-        let Some(n) = self.now() else { return };
-        let Some(show) = show_memory::forget(&self.ctx, &n.item) else { return };
-        *self.forgotten.borrow_mut() = Some((n.item, show));
+    /// `item`: the show, or an episode of it.
+    pub fn forget_show(&self, item: BaseItemDto) {
+        let Some(show) = show_memory::forget(&self.ctx, &item) else { return };
+        *self.forgotten.borrow_mut() = Some((item, show));
         self.tell(PlayerEvent::Forgotten { text: self.tr("ShowForgotten"), undo: self.tr("Undo"), for_time: rules::UNDO });
     }
 

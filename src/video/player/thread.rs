@@ -19,6 +19,7 @@ use crate::jellyfin::session::Session;
 use crate::settings::desktop::{DesktopSettings, detect_cert_bundle_path};
 use crate::video::core::config::{self, Opts};
 use crate::video::core::{Core, Heard, Start, Task, fonts};
+use crate::video::memories::Memories;
 use crate::video::user_mpv::{UserMpv, disabled_scripts, slash};
 use crate::video::world::World;
 
@@ -42,12 +43,13 @@ pub struct Shared {
     pub place: Arc<Place>,
     pub keys: Arc<Keys>,
     pub log: Arc<Log>,
+    pub kept: Memories,
 }
 
 /// Works until the player is closed, or nobody has it any more.
 pub async fn run(session: Arc<Session>, options: Options, shared: Shared, mut work: mpsc::UnboundedReceiver<Work>, me: mpsc::WeakUnboundedSender<Work>) {
     let texts = options.texts;
-    let (desk, tasks) = match open(&session, options, &shared) {
+    let (desk, tasks) = match open(options, &shared) {
         Ok(desk) => {
             let tasks = listen(&desk, &session, me);
             (desk, tasks)
@@ -108,8 +110,8 @@ fn tls(settings: &DesktopSettings) -> anyhow::Result<Opts> {
     config::tls_options(settings.ignore_ssl_errors(), system_bundle, settings.autodetect_cert_bundle(), bundle).map_err(anyhow::Error::msg)
 }
 
-fn open(session: &Arc<Session>, options: Options, shared: &Shared) -> anyhow::Result<Rc<Desk>> {
-    let Options { settings, folder, cache, pictures, texts, drawn, display, name, mpv: last } = options;
+fn open(options: Options, shared: &Shared) -> anyhow::Result<Rc<Desk>> {
+    let Options { settings, folder, cache, pictures, texts: _, drawn, display, name, mpv: last } = options;
     let s = settings.clone();
     let get = move |section: &str, key: &str| s.get(section, key);
     // What wins, from low to high: mpv's own, the program's start options, the settings, the user's
@@ -140,7 +142,7 @@ fn open(session: &Arc<Session>, options: Options, shared: &Shared) -> anyhow::Re
     let say = move |text| {
         let _ = events.send(PlayerEvent::Say(text));
     };
-    let ctx = World::new(session.clone(), settings, texts, &folder, core, say);
+    let ctx = World::new(shared.kept.clone(), core, say);
     Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, listening, display, drawn: !drawn, keys: shared.keys.clone(), place: shared.place.clone(), log: shared.log.clone() }))
 }
 
@@ -263,11 +265,12 @@ mod tests {
                 })
                 .collect();
             let folder = std::env::temp_dir().join(format!("essefin-asks-{}", std::process::id()));
-            let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default() };
             let mpv = [("vo", "null"), ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec();
             let texts: &'static Texts = Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))));
             let options = Options { settings: DesktopSettings::in_memory(), cache: folder.join("cache"), folder: folder.clone(), pictures: None, texts, drawn: false, display: None, name: "test".into(), mpv };
-            let desk = open(&session, options, &shared).unwrap();
+            let kept = Memories::new(session.clone(), options.settings.clone(), options.texts, options.folder.clone());
+            let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept };
+            let desk = open(options, &shared).unwrap();
             let starts = || fake.seen().iter().filter(|r| r.path == "/Sessions/Playing").count();
             let asked = || desk.shown(|s| s.question.clone()).filter(|q| q.asks == Asks::StillWatching);
 

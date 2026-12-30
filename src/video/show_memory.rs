@@ -18,7 +18,9 @@ use media_rules::tracks::{OwnChoice, choose_subtitle, is_own};
 
 use super::core::{Task, later};
 use super::manager::{NowPlaying, PlaybackEvent};
+use super::memories::Memories;
 use super::world::World;
+use crate::settings::Shared;
 
 const WAIT: Duration = Duration::from_secs(20);
 /// Shows that are kept.
@@ -57,18 +59,20 @@ fn unix_now() -> u64 {
 /// The file, and what waits to be written to it.
 pub struct Book {
     file: JsonFile<Shows>,
-    waiting: RefCell<Vec<Waiting>>,
+    waiting: Shared<Vec<Waiting>>,
 }
 
 impl Book {
     pub fn open(path: PathBuf) -> Self {
-        Self { file: JsonFile::open(path), waiting: RefCell::default() }
+        Self { file: JsonFile::open(path), waiting: Shared::new(Vec::new()) }
     }
 
     /// With what still waits: it is what the user chose last.
     pub fn show(&self, key: &Key) -> Option<Show> {
+        // (This first: what waits goes from here into the file.)
+        let waiting = self.waiting.lock();
         let mut show = self.file.read(|f| f.shows.get(key).cloned());
-        for w in self.waiting.borrow().iter().filter(|w| w.show == *key) {
+        for w in waiting.iter().filter(|w| w.show == *key) {
             let s = show.get_or_insert_default();
             w.put(s, s.used);
         }
@@ -76,7 +80,7 @@ impl Book {
     }
 
     pub fn record(&self, show: Key, name: &str, change: Change, on: Option<DelayTrack>, at: Instant) {
-        let mut waiting = self.waiting.borrow_mut();
+        let mut waiting = self.waiting.lock();
         let same = |w: &Waiting| w.show == show && std::mem::discriminant(&w.change) == std::mem::discriminant(&change);
         waiting.retain(|w| !same(w));
         waiting.push(Waiting { show, name: name.to_owned(), change, on, due: at + WAIT });
@@ -84,9 +88,11 @@ impl Book {
 
     /// Writes what has stood long enough (without `at`: all). When to look again.
     pub fn settle(&self, at: Option<Instant>) -> Option<Instant> {
-        let (due, rest): (Vec<_>, Vec<_>) = self.waiting.take().into_iter().partition(|w| at.is_none_or(|at| w.due <= at));
+        // (Held until it is in the file: whoever asks meanwhile must find it in one of the two.)
+        let mut waiting = self.waiting.lock();
+        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut *waiting).into_iter().partition(|w| at.is_none_or(|at| w.due <= at));
         let next = rest.iter().map(|w| w.due).min();
-        self.waiting.replace(rest);
+        *waiting = rest;
         if !due.is_empty() {
             let now = unix_now();
             self.file.change(|f| {
@@ -112,7 +118,7 @@ impl Book {
 
     fn forget(&self, key: &Key) -> Option<Show> {
         let show = self.show(key);
-        self.waiting.borrow_mut().retain(|w| w.show != *key);
+        self.waiting.lock().retain(|w| w.show != *key);
         if show.is_some() {
             self.file.change(|f| f.shows.remove(key));
         }
@@ -126,13 +132,17 @@ impl Book {
         });
     }
 
-    fn forget_all(&self) -> usize {
-        self.waiting.borrow_mut().clear();
+    pub fn forget_all(&self) -> usize {
+        self.waiting.lock().clear();
         self.file.change(|f| std::mem::take(&mut f.shows).len())
     }
 
-    fn count(&self) -> usize {
-        self.file.read(|f| f.shows.len())
+    pub fn count(&self) -> usize {
+        let waiting = self.waiting.lock();
+        self.file.read(|f| {
+            let new: std::collections::BTreeSet<&Key> = waiting.iter().map(|w| &w.show).filter(|k| !f.shows.contains_key(k)).collect();
+            f.shows.len() + new.len()
+        })
     }
 
     pub fn flush(&self) {
@@ -147,24 +157,13 @@ struct Playing {
     show: Show,
 }
 
-/// The memory of the player.
+/// What the player knows of the show while it plays.
+#[derive(Default)]
 pub struct Memory {
-    book: Rc<Book>,
     playing: RefCell<Option<Playing>>,
     timer: Rc<RefCell<Option<Task>>>,
     /// The picture mode in use was chosen for a show.
     picture: Cell<bool>,
-}
-
-impl Memory {
-    pub fn new(book: Rc<Book>) -> Self {
-        Self { book, playing: RefCell::default(), timer: Rc::default(), picture: Cell::new(false) }
-    }
-
-    /// What is not on the disk yet.
-    pub fn flush(&self) {
-        self.book.flush();
-    }
 }
 
 /// What happens in the player.
@@ -172,8 +171,8 @@ pub fn on_event(ctx: &World, ev: &PlaybackEvent) {
     match ev {
         PlaybackEvent::Started if !ctx.playback.started_by_stream_change() => {
             settle(ctx, None);
-            if let Some(key) = ctx.playback.now_playing().and_then(|n| key(ctx, &n.item)) {
-                ctx.memory.book.used(&key);
+            if let Some(key) = ctx.playback.now_playing().and_then(|n| key(&ctx.kept, &n.item)) {
+                ctx.kept.book().used(&key);
             }
             picture(ctx);
         }
@@ -186,22 +185,21 @@ pub fn on_event(ctx: &World, ev: &PlaybackEvent) {
 }
 
 fn settle(ctx: &World, at: Option<Instant>) {
-    let m = &ctx.memory;
-    arm(&m.book, &m.timer, m.book.settle(at));
+    arm(&ctx.kept, &ctx.memory.timer, ctx.kept.book().settle(at));
 }
 
 /// Looks again when the next value has stood long enough.
-fn arm(book: &Rc<Book>, timer: &Rc<RefCell<Option<Task>>>, next: Option<Instant>) {
+fn arm(kept: &Memories, timer: &Rc<RefCell<Option<Task>>>, next: Option<Instant>) {
     let task = next.map(|next| {
         let left = next.saturating_duration_since(Instant::now()) + Duration::from_millis(50);
-        let (b, t) = (book.clone(), Rc::downgrade(timer));
+        let (k, t) = (kept.clone(), Rc::downgrade(timer));
         later(left, move || {
             if let Some(t) = t.upgrade() {
                 // (This task is over: it is not to be stopped by the next one.)
                 if let Some(this) = t.borrow_mut().take() {
                     this.let_go();
                 }
-                arm(&b, &t, b.settle(Some(Instant::now())));
+                arm(&k, &t, k.book().settle(Some(Instant::now())));
             }
         })
     });
@@ -211,32 +209,32 @@ fn arm(book: &Rc<Book>, timer: &Rc<RefCell<Option<Task>>>, next: Option<Instant>
 // -------------------------------------------------------------------------------- One show
 
 /// None: this has no memory, or the user wants none.
-fn key(ctx: &World, item: &BaseItemDto) -> Option<Key> {
+fn key(kept: &Memories, item: &BaseItemDto) -> Option<Key> {
     let of_a_show = matches!(item.r#type, Some(BaseItemKind::Episode | BaseItemKind::Season | BaseItemKind::Series));
-    if !of_a_show || !ctx.settings.get_bool("video", "remember_per_show") {
+    if !of_a_show || !kept.settings().get_bool("video", "remember_per_show") {
         return None;
     }
-    show_key(&ctx.who()?, item)
+    show_key(&kept.who()?, item)
 }
 
 /// The tracks that the user's options "remember" leave out go.
-fn allowed(ctx: &World, mut s: Show) -> Show {
-    let (audio, subtitles) = remembers(ctx);
+fn allowed(kept: &Memories, mut s: Show) -> Show {
+    let (audio, subtitles) = remembers(kept);
     s.audio = s.audio.filter(|_| audio);
     s.subtitle = s.subtitle.filter(|_| subtitles);
     s.second = s.second.filter(|_| subtitles);
     s
 }
 
-fn remembers(ctx: &World) -> (bool, bool) {
-    let f = super::play_settings::switches(ctx.session.user.configuration.as_ref());
+fn remembers(kept: &Memories) -> (bool, bool) {
+    let f = super::play_settings::switches(kept.session().user.configuration.as_ref());
     (f.remember_audio, f.remember_subtitles)
 }
 
 /// What is known for the show of an item.
-pub fn load(ctx: &World, item: &BaseItemDto) -> Option<Show> {
-    let key = key(ctx, item)?;
-    ctx.memory.book.show(&key).map(|s| allowed(ctx, s))
+pub fn load(kept: &Memories, item: &BaseItemDto) -> Option<Show> {
+    let key = key(kept, item)?;
+    kept.book().show(&key).map(|s| allowed(kept, s))
 }
 
 /// The user chose something for the show in the player.
@@ -245,8 +243,8 @@ pub fn record(ctx: &World, item: &BaseItemDto, change: Change) {
 }
 
 fn record_on(ctx: &World, item: &BaseItemDto, change: Change, on: Option<DelayTrack>) {
-    let Some(key) = key(ctx, item) else { return };
-    let (audio, subtitles) = remembers(ctx);
+    let Some(key) = key(&ctx.kept, item) else { return };
+    let (audio, subtitles) = remembers(&ctx.kept);
     match change {
         Change::Audio(_) if !audio => return,
         Change::Subtitle(_) | Change::Second(_) if !subtitles => return,
@@ -258,28 +256,19 @@ fn record_on(ctx: &World, item: &BaseItemDto, change: Change, on: Option<DelayTr
         apply(&mut p.show, "", change.clone(), on.clone(), 0);
     }
     let name = if item.r#type == Some(BaseItemKind::Series) { &item.name } else { &item.series_name };
-    ctx.memory.book.record(key, name.as_deref().unwrap_or_default(), change, on, Instant::now());
+    ctx.kept.book().record(key, name.as_deref().unwrap_or_default(), change, on, Instant::now());
     settle(ctx, Some(Instant::now()));
 }
 
 /// What was forgotten, for [`put_back`].
 pub fn forget(ctx: &World, item: &BaseItemDto) -> Option<Show> {
-    ctx.memory.book.forget(&key(ctx, item)?)
+    ctx.kept.book().forget(&key(&ctx.kept, item)?)
 }
 
 pub fn put_back(ctx: &World, item: &BaseItemDto, show: Show) {
-    if let Some(key) = key(ctx, item) {
-        ctx.memory.book.put_back(key, show);
+    if let Some(key) = key(&ctx.kept, item) {
+        ctx.kept.book().put_back(key, show);
     }
-}
-
-/// How many there were.
-pub fn forget_all(ctx: &World) -> usize {
-    ctx.memory.book.forget_all()
-}
-
-pub fn count(ctx: &World) -> usize {
-    ctx.memory.book.count()
 }
 
 // ----------------------------------------------------------------------------- What plays
@@ -287,9 +276,9 @@ pub fn count(ctx: &World) -> usize {
 /// The show of what plays, as it was at the start, with what was chosen since.
 pub fn playing(ctx: &World) -> Option<Show> {
     let n = here(ctx)?;
-    key(ctx, &n.item)?;
+    key(&ctx.kept, &n.item)?;
     if ctx.memory.playing.borrow().as_ref().is_none_or(|p| p.item != n.item.id) {
-        let show = load(ctx, &n.item).unwrap_or_default();
+        let show = load(&ctx.kept, &n.item).unwrap_or_default();
         *ctx.memory.playing.borrow_mut() = Some(Playing { item: n.item.id.clone(), show });
     }
     ctx.memory.playing.borrow().as_ref().map(|p| p.show.clone())
@@ -304,8 +293,8 @@ fn here(ctx: &World) -> Option<NowPlaying> {
 pub fn speed(ctx: &World, item: &BaseItemDto) -> Option<f64> {
     let same = ctx.memory.playing.borrow().as_ref().filter(|p| item.id.is_some() && p.item == item.id).map(|p| p.show.speed);
     match same {
-        Some(speed) => speed.filter(|_| key(ctx, item).is_some()),
-        None => load(ctx, item)?.speed,
+        Some(speed) => speed.filter(|_| key(&ctx.kept, item).is_some()),
+        None => load(&ctx.kept, item)?.speed,
     }
 }
 
@@ -372,7 +361,7 @@ pub fn picture_chosen(ctx: &World, mode: &str) -> bool {
 }
 
 fn keep(ctx: &World, change: Change) -> bool {
-    let Some(n) = here(ctx).filter(|n| key(ctx, &n.item).is_some()) else { return false };
+    let Some(n) = here(ctx).filter(|n| key(&ctx.kept, &n.item).is_some()) else { return false };
     record(ctx, &n.item, change);
     true
 }
@@ -410,7 +399,7 @@ pub fn offset_set(ctx: &World, secs: f64) {
 /// [`offset`] for an item that does not play yet: what its start will use.
 pub fn offset_at_start(ctx: &World, item: &BaseItemDto, source: &jellyfin_api::models::MediaSourceInfo, index: i32) -> Option<f64> {
     let s = source.media_streams.iter().flatten().find(|s| s.index == Some(index) && s.r#type == Some(MediaStreamType::Subtitle))?;
-    load(ctx, item)?.delay_for(s)
+    load(&ctx.kept, item)?.delay_for(s)
 }
 
 /// The offset of the show for a track of what plays that has none of its own.

@@ -69,7 +69,7 @@ impl Desk {
 
     fn choose_subtitle(self: &Rc<Self>, index: i32) {
         if let Some(n) = self.now() {
-            own_subtitles::chosen(&self.ctx, &n.item, n.source.id.as_deref(), index);
+            own_subtitles::chosen(&self.ctx.kept, &n.item, n.source.id.as_deref(), index);
         }
         show_memory::subtitle_chosen(&self.ctx, index);
         if index >= 0 {

@@ -54,6 +54,8 @@ pub use self::snapshot::*;
 use self::thread::{Shared, Work};
 use super::core::LogLine;
 pub use super::manager::PlayOptions;
+pub use super::memories::Memories;
+use super::own_subtitles;
 use super::queue::{RepeatMode, ShuffleMode};
 use super::user_mpv::forward::{Forward, Key};
 use super::user_mpv::keys::{KeyMods, Mouse};
@@ -108,7 +110,8 @@ pub struct Player {
 
 impl Player {
     pub fn new(session: Arc<Session>, options: Options) -> Self {
-        let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default() };
+        let kept = Memories::new(session.clone(), options.settings.clone(), options.texts, options.folder.clone());
+        let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept };
         let (work, jobs) = channel::unbounded_channel();
         let (s, me) = (shared.clone(), work.downgrade());
         let started = std::thread::Builder::new().name("essefin-player".into()).spawn(move || {
@@ -150,6 +153,12 @@ impl Player {
     /// "Player configuration (mpv)", which the settings open.
     pub fn mpv_config(&self) -> MpvConfig {
         MpvConfig(self.clone())
+    }
+
+    /// What is kept of earlier choices: what the page of an item asks
+    /// ([`Remembered`](crate::jellyfin::start::Remembered)), and the numbers for the settings.
+    pub fn memories(&self) -> Memories {
+        self.shared.kept.clone()
     }
 
     // ------------------------------------------------------------------------------ drawing
@@ -388,6 +397,11 @@ impl Player {
         self.by_hand(move |d| d.add_subtitles(files));
     }
 
+    /// "Remove all": every subtitle file that was added, also to what plays.
+    pub fn remove_added_subtitles(&self) {
+        self.by_hand(|d| own_subtitles::remove_all(&d.ctx));
+    }
+
     /// In seconds; more is later.
     pub fn set_subtitle_delay(&self, secs: f64) {
         self.by_hand(move |d| d.set_subtitle_delay(secs));
@@ -477,6 +491,12 @@ impl Player {
     /// The answer to [`PlayerState::question`]. Closing it without an answer is a no.
     pub fn answer(&self, id: u64, yes: bool) {
         self.by_hand(move |d| d.answer(id, yes));
+    }
+
+    /// "Forget choices for this show" of its menu: the series, or an episode of it. The answer is
+    /// [`PlayerEvent::Forgotten`].
+    pub fn forget_show(&self, item: BaseItemDto) {
+        self.by_hand(move |d| d.forget_show(item));
     }
 
     pub fn remember_show_again(&self) {

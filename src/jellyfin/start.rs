@@ -138,7 +138,8 @@ pub async fn theme(session: &Session, item: &BaseItemDto) -> Option<Theme> {
 }
 
 /// What the player remembers of earlier choices (KUR-116…KUR-122). The player keeps it, in
-/// Kurara's files; the pages only ask. Nothing is remembered by [`Nothing`].
+/// Kurara's files ([`Memories`](crate::video::memories::Memories)); the pages only ask. Nothing is
+/// remembered by [`Nothing`].
 pub trait Remembered {
     /// What was chosen for the show of this item, as far as the user's options allow it.
     fn show(&self, _item: &BaseItemDto) -> Option<Show> {
