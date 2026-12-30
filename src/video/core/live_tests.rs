@@ -82,3 +82,70 @@ fn it_goes_when_it_is_told_to_and_with_the_last_one_who_has_it() {
         assert!(tokio::time::timeout(limit, over).await.is_ok(), "mpv goes by itself");
     });
 }
+
+#[test]
+fn the_users_mpv_options_win_over_the_settings_and_can_be_taken_back() {
+    tell(async || {
+        let own = |list: &[(&str, &str)]| -> config::Opts { list.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect() };
+        let get = |section: &str, key: &str| match (section, key) {
+            ("subtitles", "size") => serde_json::json!(64),
+            ("audio", "device") => serde_json::json!("auto"),
+            ("other", "other_conf") => serde_json::json!("sub-gauss=2"),
+            _ => Value::Null,
+        };
+        let core = core();
+        core.apply_settings(&get, None);
+        let number = |name: &str| core.mpv().get_f64(name).unwrap();
+        assert_eq!(number("sub-scale"), 2.0);
+        // His own mpv.conf stands above the settings, and "Extra options" above that.
+        let sent = core.set_user_options(&get, own(&[("sub-scale", "3"), ("sub-gauss", "1"), ("no-such-option", "1")]));
+        assert_eq!(number("sub-scale"), 3.0);
+        assert_eq!(number("sub-gauss"), 2.0);
+        assert!(sent.contains(&("sub-scale".into(), true)) && sent.contains(&("no-such-option".into(), false)));
+        // Taken away again: the setting is back, and what no setting names is mpv's own.
+        core.set_user_options(&get, own(&[("contrast", "10")]));
+        assert_eq!((number("sub-scale"), number("contrast")), (2.0, 10.0));
+        core.set_user_options(&get, Vec::new());
+        assert_eq!(number("contrast"), 0.0);
+        // Never a sound here, whatever is applied.
+        assert_eq!(core.mpv().get_string("ao").unwrap(), "null");
+    });
+}
+
+#[test]
+fn a_list_of_the_user_is_built_anew_when_a_line_goes() {
+    tell(async || {
+        let core = core();
+        let get = |_: &str, _: &str| Value::Null;
+        let list = |names: &[&str]| -> config::Opts { names.iter().map(|n| ("script-opts-append".to_string(), n.to_string())).collect() };
+        core.set_user_options(&get, list(&["a=1", "b=2"]));
+        let now = || node_text(&core.mpv().get_property("script-opts").unwrap());
+        assert!(now().contains("a=1") && now().contains("b=2"), "{}", now());
+        core.set_user_options(&get, list(&["b=2"]));
+        assert!(!now().contains("a=1") && now().contains("b=2"), "{}", now());
+    });
+}
+
+#[test]
+fn every_line_of_mpvs_log_is_heard_and_an_event_can_be_taken() {
+    tell(async || {
+        let (send, lines) = std::sync::mpsc::channel();
+        let options = crate::video::stage::silent();
+        let core = Core::new("test", Start { options, heard: Some(Box::new(move |l: &LogLine| { let _ = send.send(l.clone()); })), ..Default::default() }).unwrap();
+        let seen: Rc<RefCell<Vec<Node>>> = Rc::default();
+        let s = seen.clone();
+        core.set_first(move |ev| match ev {
+            Event::GetPropertyReply { reply: 77, value, .. } => {
+                s.borrow_mut().push(value.clone());
+                true
+            }
+            _ => false,
+        });
+        core.mpv().get_property_async(77, "mpv-version").unwrap();
+        until("the answer", || !seen.borrow().is_empty()).await;
+        assert!(seen.borrow()[0].as_str().is_some_and(|v| v.starts_with("mpv")));
+        let film = Film::new(1);
+        core.load(&film.url, LoadOptions { autoplay: true, ..Default::default() }).unwrap();
+        until("a line", || lines.try_iter().any(|l| l.level == "v" && l.prefix == "cplayer")).await;
+    });
+}

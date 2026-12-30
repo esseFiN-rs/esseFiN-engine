@@ -2,7 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use super::core::Core;
+use super::core::config::Opts;
+use super::core::{Core, Start};
 
 /// Runs a story as the player's thread does. Without libmpv it is not told.
 pub fn tell(story: impl AsyncFnOnce()) {
@@ -14,9 +15,12 @@ pub fn tell(story: impl AsyncFnOnce()) {
 }
 
 /// Never a sound, never a window.
+pub fn silent() -> Opts {
+    [("vo", "null"), ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec()
+}
+
 pub fn core() -> Core {
-    let silent = [("vo", "null"), ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned()));
-    Core::new("test", &silent.to_vec()).unwrap()
+    Core::new("test", Start { options: silent(), ..Default::default() }).unwrap()
 }
 
 pub async fn pause(ms: u64) {

@@ -6,6 +6,7 @@
 pub mod config;
 pub mod fonts;
 pub mod gate;
+mod lists;
 #[cfg(test)]
 mod live_tests;
 mod opening;
@@ -18,6 +19,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use lists::{LIST_GROUP, group_list_changes, split_list_group};
 use mpv::{EndFileReason, Event, Mpv, Node};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
@@ -147,6 +149,26 @@ const HOOK_ON_PRELOADED: u64 = 2;
 
 type Listener = Box<dyn Fn(&CoreEvent)>;
 
+/// A line of mpv's own log: who says it, how much it matters (`info`, `v`, …), and the text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogLine {
+    pub prefix: String,
+    pub level: String,
+    pub text: String,
+}
+
+/// What [`Core::new`] starts mpv with.
+#[derive(Default)]
+pub struct Start {
+    /// Set after the defaults: TLS, the program's name, the output, the user's mpv folder.
+    pub options: config::Opts,
+    /// The top-level options of the user's `mpv.conf`, which mpv reads while it starts
+    /// ([`super::user_mpv`]).
+    pub user_options: config::Opts,
+    /// Hears every line of mpv's log at `v` and above, on the thread that waits for mpv.
+    pub heard: Option<Box<dyn Fn(&LogLine) + Send>>,
+}
+
 /// Work of the player's thread that waits for its time. Dropped, it is not done.
 #[must_use]
 pub struct Task(Option<tokio::task::AbortHandle>);
@@ -270,8 +292,14 @@ struct Inner {
     user_audio_delay_ms: f64,
     /// The current file has shown its first frame (playback restart since the last load).
     restarted: bool,
-    /// Options set before initialisation (the engine's and those of the program).
+    /// Top-level options of the user's `mpv.conf` (protected ones removed): applied after the
+    /// app's settings and before "Extra options (applied last)" ([`super::user_mpv`]).
+    user_opts: Vec<(String, String)>,
+    /// Options set before initialisation (the engine's and those of the program): what a removed
+    /// user option falls back to.
     base: BTreeMap<String, String>,
+    /// Sees every event first; what it takes, nobody else hears of.
+    first: Option<Rc<dyn Fn(&Event) -> bool>>,
 }
 
 impl Inner {
@@ -328,27 +356,30 @@ impl Drop for End {
 }
 
 impl Core {
-    /// Creates and initialises mpv, on the player's thread. `extra`: options set after the defaults
-    /// (TLS, the program's name, the output).
-    pub fn new(data_name: &str, extra: &config::Opts) -> anyhow::Result<Core> {
+    /// Creates and initialises mpv, on the player's thread.
+    pub fn new(data_name: &str, start: Start) -> anyhow::Result<Core> {
+        let Start { options, user_options: user_opts, heard } = start;
         let mpv = Mpv::create()?;
+        // From its creation on: how the output was set up is said only once. Only `info` and
+        // above reach the app's log (`v` and `debug` at log level trace).
+        mpv.request_log_messages(if heard.is_some() || log::max_level() >= log::LevelFilter::Trace { "v" } else { "info" })?;
         let mut base = BTreeMap::new();
-        for (k, v) in config::init_options(data_name).iter().chain(extra.iter()) {
+        for (k, v) in config::init_options(data_name).iter().chain(options.iter()) {
             if let Err(e) = mpv.set_option(k, v) {
                 log::warn!("mpv option {k}={v}: {e}");
             }
             base.insert(k.clone(), v.clone());
         }
         mpv.initialize()?;
-        // Only `info` and above reach the log (`v` and `debug` at log level trace).
-        mpv.request_log_messages(if log::max_level() >= log::LevelFilter::Trace { "v" } else { "info" })?;
         for (i, name) in OBSERVED.iter().enumerate() {
             mpv.observe_property(i as u64 + 1, name)?;
         }
         mpv.hook_add(HOOK_ON_LOAD, "on_load", 0)?;
         mpv.hook_add(HOOK_ON_PRELOADED, "on_preloaded", 0)?;
 
-        let inner = Rc::new(RefCell::new(Inner { volume: 100.0, volume_max: 100.0, base, ..Default::default() }));
+        // mpv.conf was read during initialisation: its options count as applied.
+        let applied = group_list_changes(&user_opts, &|k| modifier_base(&mpv, k)).into_iter().collect();
+        let inner = Rc::new(RefCell::new(Inner { volume: 100.0, volume_max: 100.0, user_opts, base, applied, ..Default::default() }));
         let (send, mut batches) = mpsc::unbounded_channel::<Vec<Event>>();
         let (weak, m) = (Rc::downgrade(&inner), mpv.clone());
         tokio::task::spawn_local(async move {
@@ -362,6 +393,7 @@ impl Core {
         let (goes, over) = oneshot::channel::<()>();
         std::thread::Builder::new().name("mpv-events".into()).spawn(move || {
             let _goes = goes;
+            let log_event = |ev: &Event| log_event(ev, heard.as_deref());
             loop {
                 let Some(first) = pump.wait_event(-1.0) else { continue };
                 // Log messages are written from this thread; they never reach the player.
@@ -435,12 +467,71 @@ impl Core {
         self.apply(get, display_fps);
     }
 
+    /// Replace the user's `mpv.conf` options (after a save in the mpv editor) and apply what
+    /// changed. A removed option goes back to the app's value, the start-up value, or mpv's
+    /// default. Returns each option sent with whether mpv took it; an option that could not be
+    /// undone live (a removed list modifier) is reported as `false`.
+    pub fn set_user_options(&self, get: config::Get, opts: config::Opts) -> Vec<(String, bool)> {
+        let is_mod = |k: &str| modifier_base(&self.mpv, k);
+        let fallback = {
+            let mut i = self.inner.borrow_mut();
+            let old = std::mem::replace(&mut i.user_opts, opts.clone());
+            let new_keys: Vec<String> = group_list_changes(&opts, &is_mod).into_iter().map(|(k, _)| k).collect();
+            let removed: Vec<String> =
+                group_list_changes(&old, &is_mod).into_iter().map(|(k, _)| k).filter(|k| !new_keys.contains(k)).collect();
+            for k in &removed {
+                i.applied.remove(k);
+            }
+            removed
+                .into_iter()
+                .map(|k| {
+                    // A removed list group: the list goes back to its start-up value, and the
+                    // app's own value of it (if any) is sent again by `apply`.
+                    let name = k.strip_suffix(LIST_GROUP).map(str::to_owned).unwrap_or_else(|| k.clone());
+                    if name != k {
+                        i.applied.remove(&name);
+                    }
+                    let base = i.base.get(&name).cloned();
+                    (name, base)
+                })
+                .collect::<Vec<(String, Option<String>)>>()
+        };
+        let mut results = Vec::new();
+        for (k, base) in fallback {
+            // The app's own settings put their value back in `apply`; others are reset here.
+            if let Some(v) = base.or_else(|| self.option_default(&k)) {
+                let ok = set_one(&self.mpv, &k, &v);
+                if k == "af" {
+                    self.inner.borrow_mut().ac3_filter = false;
+                }
+                results.push((k.clone(), ok));
+            }
+        }
+        results.extend(self.apply(get, None));
+        results
+    }
+
+    /// Apply a list group of the user (see [`lists`]): reset the list to `start`, then replay the
+    /// user's lines in file order.
+    fn apply_list_group(&self, base: &str, start: Option<String>, lines: &str) -> bool {
+        let start = start.or_else(|| self.option_default(base)).unwrap_or_default();
+        let mut ok = set_one(&self.mpv, base, &start);
+        if base == "af" {
+            // The AC3 filter went with the old list; `apply` adds it again when needed.
+            self.inner.borrow_mut().ac3_filter = false;
+        }
+        for (k, v) in split_list_group(lines) {
+            ok &= set_one(&self.mpv, &k, &v);
+        }
+        ok
+    }
+
     /// `option-info/<name>/default-value` as option text.
     fn option_default(&self, name: &str) -> Option<String> {
         self.mpv.get_property(&format!("option-info/{name}/default-value")).ok().map(|n| node_text(&n))
     }
 
-    fn apply(&self, get: config::Get, display_fps: Option<f64>) {
+    fn apply(&self, get: config::Get, display_fps: Option<f64>) -> Vec<(String, bool)> {
         if display_fps.is_some() {
             self.inner.borrow_mut().display_rate = display_fps;
         }
@@ -474,6 +565,8 @@ impl Core {
         opts.push(("audio-delay".into(), format!("{}", total / 1000.0)));
         opts.extend(config::subtitle_options(get));
         let app_opts = opts.len();
+        let user = self.inner.borrow().user_opts.clone();
+        opts.extend(group_list_changes(&user, &|k| modifier_base(&self.mpv, k)));
         if let Value::String(other) = get("other", "other_conf") {
             opts.extend(config::parse_other_conf(&other));
         }
@@ -486,8 +579,17 @@ impl Core {
             }
             changed_options(&mut i.applied, &opts)
         };
+        let mut sent = Vec::new();
         for (k, v) in &changed {
-            set_one(&self.mpv, k, v);
+            match k.strip_suffix(LIST_GROUP) {
+                Some(base) => {
+                    // The list starts from the app's value of it, else its start-up value.
+                    let start = opts[..app_opts].iter().rev().find(|(n, _)| n == base).map(|(_, v)| v.clone());
+                    let start = start.or_else(|| self.inner.borrow().base.get(base).cloned());
+                    sent.push((base.to_owned(), self.apply_list_group(base, start, v)));
+                }
+                None => sent.push((k.clone(), set_one(&self.mpv, k, v))),
+            }
         }
         let (codec, ch) = {
             let i = self.inner.borrow();
@@ -497,6 +599,7 @@ impl Core {
         self.set_ac3_filter(ac3);
         log::info!("{}", audio.log_line(ac3));
         self.read_volume_max();
+        sent
     }
 
     /// Take mpv's `volume-max` (whoever set it last) and bring a volume above it down.
@@ -635,6 +738,7 @@ impl Core {
             let mut i = self.inner.borrow_mut();
             i.ac3_filter = false;
             i.applied.remove("af");
+            i.applied.remove(&format!("af{LIST_GROUP}"));
             i.applied.remove("audio-device");
             i.recovery.restart();
             i.sound_timer += 1;
@@ -838,11 +942,26 @@ impl Core {
     pub fn state(&self) -> PlaybackState {
         self.inner.borrow().sm.current()
     }
+
+    /// `f` sees mpv's events before everybody else, and keeps those for which it says true.
+    pub fn set_first(&self, f: impl Fn(&Event) -> bool + 'static) {
+        self.inner.borrow_mut().first = Some(Rc::new(f));
+    }
+
+    /// The audio track may have been changed by hand, by a command of the user.
+    pub fn audio_changed_by_hand(&self) {
+        let aid = self.mpv.get_i64("aid").ok().filter(|id| *id > 0);
+        self.inner.borrow_mut().wanted_aid = aid;
+    }
 }
 
-/// Writes a message of mpv to the log (DESK-039). Returns false for other events.
-fn log_event(ev: &Event) -> bool {
+/// Writes a message of mpv to the log (DESK-039), after `heard` had it. Returns false for other
+/// events.
+fn log_event(ev: &Event, heard: Option<&(dyn Fn(&LogLine) + Send)>) -> bool {
     let Event::LogMessage { prefix, level, text } = ev else { return false };
+    if let Some(heard) = heard {
+        heard(&LogLine { prefix: prefix.clone(), level: level.clone(), text: without_tokens(text.trim_end()) });
+    }
     let lvl = config::mpv_log_level(level);
     let verbose = matches!(level.as_str(), "v" | "debug" | "trace");
     if verbose && log::max_level() < log::LevelFilter::Trace {
@@ -892,6 +1011,12 @@ fn set_one(mpv: &Mpv, k: &str, v: &str) -> bool {
             false
         }
     }
+}
+
+/// The list option a list modifier such as `glsl-shaders-append` changes (`None` for other
+/// options, including options whose own name ends like a modifier).
+fn modifier_base(mpv: &Mpv, k: &str) -> Option<String> {
+    config::list_change(k).filter(|_| mpv.get_property(&format!("option-info/{k}")).is_err()).map(|(b, _)| b.to_owned())
 }
 
 fn string_setting(get: config::Get, sec: &str, key: &str, default: &str) -> String {
@@ -1167,7 +1292,11 @@ fn emit(inner: &Rc<RefCell<Inner>>, ev: CoreEvent) {
 
 fn dispatch(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, batch: Vec<Event>) {
     let mut out = Vec::new();
+    let first = inner.borrow().first.clone();
     for ev in batch {
+        if first.as_ref().is_some_and(|f| f(&ev)) {
+            continue;
+        }
         handle_event(inner, mpv, ev, &mut out);
     }
     after_batch(inner, mpv, &out);
@@ -1282,9 +1411,6 @@ fn handle_event(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, ev: Event, out: &mut Vec<
             out.push(CoreEvent::PlaybackRestart);
         }
         Event::PropertyChange { name, value, .. } => property_changed(inner, &name, &value, out),
-        Event::LogMessage { .. } => {
-            log_event(&ev);
-        }
         _ => {}
     }
 }

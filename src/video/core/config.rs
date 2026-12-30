@@ -53,7 +53,9 @@ pub fn init_options(data_name: &str) -> Opts {
     push(&mut o, "demuxer-max-back-bytes", (10 * 1024 * 1024).to_string());
     push(&mut o, "idle", "yes");
     push(&mut o, "keep-open", "no");
-    // mpv's own key bindings stay off; keys belong to the interface.
+    // mpv's own key bindings stay off (`input-builtin-bindings=no`) while bindings from the
+    // user's input.conf and scripts (`mp.add_key_binding` is "weak", gated by
+    // `input-default-bindings`) work; keys only reach mpv through the app ([`super::super::user_mpv`]).
     push(&mut o, "input-default-bindings", "yes");
     push(&mut o, "input-builtin-bindings", "no");
     push(&mut o, "input-vo-keyboard", "no");
