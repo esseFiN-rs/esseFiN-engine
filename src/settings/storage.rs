@@ -16,7 +16,8 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 
 use super::{
-    STORAGE_FILE, Shared, VersionedFile, envelope_bytes, read_sections_quiet, read_versioned, write_atomic,
+    STORAGE_FILE, Shared, VersionedFile, envelope_bytes, read_sections_quiet, read_versioned, storage_file,
+    write_atomic,
 };
 
 /// The section of `storage.json` holding this store's keys.
@@ -131,6 +132,7 @@ impl Storage {
     fn save(&self) {
         let inner = self.inner.lock();
         let Some(path) = &inner.path else { return };
+        let _one = storage_file();
         let mut sections = read_sections_quiet(path, VERSION);
         sections.insert(
             WEBCLIENT_SECTION.to_owned(),

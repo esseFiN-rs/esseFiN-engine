@@ -1,10 +1,12 @@
 //! Settings: the `storage.json` key/value store, the settings of this device (web `appSettings`)
-//! and those of a user (web `userSettings`, X §14).
+//! those of a user (web `userSettings`, X §14), and `jellyfin-desktop.conf` with what the player
+//! needs.
 //!
 //! `storage.json` is `{"sections":{sec:{key:val}},"version":7}`, compact. The keys are in its
 //! section `webclient`; other sections are kept as they are.
 
 pub mod app;
+pub mod desktop;
 pub mod storage;
 pub mod user;
 
@@ -33,6 +35,15 @@ impl<T> Shared<T> {
 
 /// File name of the storage file inside the profile data dir (DESK-031).
 pub const STORAGE_FILE: &str = "storage.json";
+/// File name of the desktop settings beside it.
+pub const CONF_FILE: &str = "jellyfin-desktop.conf";
+
+/// Held while `storage.json` is read and written back: [`storage::Storage`] and
+/// [`desktop::DesktopSettings`] each keep the other's sections.
+pub(crate) fn storage_file() -> MutexGuard<'static, ()> {
+    static FILE: Shared<()> = Shared(Mutex::new(()));
+    FILE.lock()
+}
 
 /// Strip full-line `//` comments (lines whose first non-blank characters are `//`) and parse
 /// the rest as JSON, like jellyfin-desktop `Utils::OpenJsonDocument` (DESK-043).

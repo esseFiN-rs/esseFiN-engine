@@ -1,0 +1,1249 @@
+[
+  {
+    "section": "__meta__",
+    "version": 7
+  },
+  {
+    "section": "state",
+    "hidden": true,
+    "storage": true,
+    "values":[
+      {
+        "value": "geometry",
+        "default": "",
+        "hidden": true
+      },
+      {
+        "value": "nativeVideoNotComposited",
+        "default": "",
+        "hidden": true
+      },
+      {
+        "value": "miniPlayer",
+        "default": "",
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "section": "main",
+    "order": 1,
+    "values": [
+      {
+        "value": "webMode",
+        "default": "desktop",
+        "hidden": true,
+        "possible_values": [
+          [ "desktop", "desktop" ],
+          [ "tv", "tv" ]
+        ]
+      },
+      {
+        "value": "layout",
+        "default": "desktop",
+        "hidden": true,
+        "possible_values": [
+          [ "desktop", "desktop" ],
+          [ "tv", "tv" ]
+        ]
+      },
+      {
+        "value": "fullscreen",
+        "display_name": "Full Screen",
+        "help": "Start in full screen.",
+        "default": false,
+        "platforms_excluded": "oe"
+      },
+      {
+        "value": "minimizeOnDefocus",
+        "default": false,
+        "platforms": [ "windows" ],
+        "hidden": true
+      },
+      {
+        "value": "alwaysOnTop",
+        "display_name": "Always on Top",
+        "help": "Keep Kurara above other windows.",
+        "default": false
+      },
+      {
+        "value": "hdmi_poweron",
+        "default": false,
+        "hidden": true,
+        "platforms": [ "oe_rpi" ]
+      },
+      {
+        "value": "disablemouse",
+        "default": false,
+        "hidden": true
+      },
+      {
+        "value": "logLevel",
+        "default": "debug",
+        "hidden": true,
+        "possible_values": [
+          [ "debug", "debug" ],
+          [ "info", "info" ],
+          [ "warn", "warn" ],
+          [ "error", "error" ],
+          [ "fatal", "fatal" ],
+          [ "disable", "disable" ]
+        ]
+      },
+      {
+        "value": "useOpenGL",
+        "display_name": "Use OpenGL",
+        "help": "Controls display method.",
+        "default": false,
+        "platforms": [ "windows" ]
+      },
+      {
+        "value": "showPowerOptions",
+        "default": true,
+        "hidden": true
+      },
+      {
+        "value": "useSystemVideoCodecs",
+        "default": [
+          {
+            "value": true,
+            "platforms": [ "oe" ]
+          },
+          {
+            "value": false
+          }
+        ],
+        "hidden": true
+      },
+      {
+        "value": "forceFSScreen",
+        "display_name": "Full Screen Display",
+        "help": "Which display full screen uses.",
+        "platforms_excluded": [ "oe" ],
+        "default": ""
+      },
+      {
+        "value": "forceAlwaysFS",
+        "default": false,
+        "hidden": true
+      },
+      {
+        "value": "sdlEnabled",
+        "default": true,
+        "hidden": true
+      },
+      {
+        "value": "checkForUpdates",
+        "display_name": "Check For Updates",
+        "help": "Look for a new version when Kurara starts.",
+        "default": true
+      },
+      {
+        "value": "enableInputRepeat",
+        "display_name": "Repeat Held Keys",
+        "help": "Holding a key or a gamepad button repeats it.",
+        "default": true
+      },
+      {
+        "value": "ignoreSSLErrors",
+        "default": false,
+        "hidden": true
+      },
+      {
+        "value": "autodetectCertBundle",
+        "display_name": "Auto-Detect Certificate Bundle",
+        "help": "Allows use of system certificates for TLS.",
+        "default": true,
+        "platforms": [ "linux" ]
+      },
+      {
+        "value": "userWebClient",
+        "default": "",
+        "hidden": true
+      },
+      {
+        "value": "enableWindowsMediaIntegration",
+        "display_name": "Windows Media Controls",
+        "help": "Media keys, earbuds and the Windows player control Kurara.",
+        "default": true,
+        "platforms": [ "windows" ]
+      },
+      {
+        "value": "enableWindowsTaskbarIntegration",
+        "display_name": "Taskbar Buttons",
+        "help": "Play and pause from the taskbar preview.",
+        "default": true,
+        "platforms": [ "windows" ]
+      },
+      {
+        "value": "enableWindowsTrayIcon",
+        "display_name": "Close to the Tray",
+        "help": "Closing the window keeps Kurara running in the tray.",
+        "default": false,
+        "platforms": [ "windows" ]
+      },
+      {
+        "value": "enableMPV",
+        "display_name": "Enable mpv Player",
+        "help": "Enables mpv player for video and audio playback. When disabled, Jellyfin will fall back to the browser's built-in HTML5 player. This setting requires an application restart to take effect.\n\nNote: Disabling mpv will lose advanced features like audio passthrough, hardware decoding options, and codec-specific settings.",
+        "default": true
+      },
+      {
+        "value": "allowBrowserZoom",
+        "display_name": "Zoom the Interface",
+        "help": "Ctrl with plus, minus or the wheel, or pinch.",
+        "default": true
+      }
+    ]
+  },
+  {
+    "section": "audio",
+    "order": 2,
+    "values": [
+      {
+        "value": "devicetype",
+        "display_name": "Device Type",
+        "help": "Sets the device type. Can be \"Basic\", \"S/PDIF\", or \"HDMI\".\n\n- Basic: disables passthrough.\n- S/PDIF: transcodes surround sound to specific formats.\n- HDMI: supports additional passthrough options.",
+        "default": "basic",
+        "possible_values": [
+          [ "basic", "Basic" ],
+          [ "spdif", "S/PDIF" ],
+          [ "hdmi", "HDMI" ]
+        ]
+      },
+      {
+        "value": "channels",
+        "display_name": "Channels",
+        "help": "Sets how many audio channels are allowed. The default is \"Stereo\" except on MacOS where it is \"Auto\".\n\n- Auto: automatically set.\n- Stereo: 2 channel stereo.\n- 5.1 Surround Sound: up to 5.1 surround sound.\n- 7.1 Surround Sound: up to 7.1 surround sound.",
+        "default": [
+          {
+            "value": "auto",
+            "platforms": [ "osx" ]
+          },
+          {
+            "value": "2.0"
+          }
+        ],
+        "possible_values": [
+          [ "auto", "Auto" ],
+          [ "2.0", "Stereo" ],
+          [ "5.1,2.0", "5.1 Surround Sound" ],
+          [ "7.1,5.1,2.0", "7.1 Surround Sound" ]
+        ]
+      },
+      {
+        "value": "device",
+        "display_name": "Device",
+        "help": "Allows forcing media output to a specific device. The default is \"Auto\".",
+        "default": "auto"
+      },
+      {
+        "value": "normalize",
+        "display_name": "Normalize",
+        "help": "Enable audio volume normalization.",
+        "default": true
+      },
+      {
+        "value": "exclusive",
+        "display_name": "Exclusive",
+        "help": "Takes exclusive control of audio device. This is off by default.",
+        "default": false,
+        "platforms": [ "osx", "windows" ]
+      },
+      {
+        "value": "volume_max",
+        "display_name": "Maximum Volume",
+        "help": "How loud the player volume can go. Above 100 % the sound is amplified, which can distort loud passages. A volume-max set in your mpv.conf takes precedence. The default is 400 %.",
+        "default": 400,
+        "possible_values": [
+          [ 100, "100 %" ],
+          [ 150, "150 %" ],
+          [ 200, "200 %" ],
+          [ 300, "300 %" ],
+          [ 400, "400 %" ],
+          [ 500, "500 %" ],
+          [ 1000, "1000 %" ]
+        ]
+      },
+      {
+        "value": "passthrough.ac3",
+        "display_name": "AC3 Passthrough",
+        "help": "Enables AC3 passthrough. Requires \"S/PDIF\", or \"HDMI\" device type and all video transcoding to be off. This is off by default.",
+        "default": false
+      },
+      {
+        "value": "passthrough.dts",
+        "display_name": "DTS Passthrough",
+        "help": "Enables DTS passthrough. Requires \"S/PDIF\", or \"HDMI\" device type and all video transcoding to be off. This is off by default.",
+        "default": false
+      },
+      {
+        "value": "passthrough.eac3",
+        "display_name": "E-AC3 Passthrough",
+        "help": "Enables E-AC3 passthrough. Requires \"HDMI\" device type and all video transcoding to be off. This is off by default.",
+        "default": false,
+        "platforms_excluded": [ "osx", "oe_rpi" ]
+      },
+      {
+        "value": "passthrough.dts-hd",
+        "display_name": "DTS-HD Passthrough",
+        "help": "Enables DTS-HD passthrough. Requires \"HDMI\" device type and all video transcoding to be off. This is off by default.",
+        "default": false,
+        "platforms_excluded": [ "osx", "oe_rpi" ]
+      },
+      {
+        "value": "passthrough.truehd",
+        "display_name": "TrueHD Passthrough",
+        "help": "Enables TrueHD passthrough. Requires \"HDMI\" device type and all video transcoding to be off. This is off by default.",
+        "default": false,
+        "platforms_excluded": [ "osx", "oe_rpi" ]
+      }
+    ]
+  },
+  {
+    "section": "video",
+    "order": 3,
+    "values": [
+      {
+        "value": "debug.force_vo",
+        "default": "",
+        "hidden": true
+      },
+      {
+        "value": "output",
+        "display_name": "Video Output",
+        "help": "Where the video is drawn. The default is \"Native\".\n\n- Native: mpv draws with its own Direct3D 11 renderer (gpu-next) in a window behind the interface. HDR and Dolby Vision reach the display as HDR when Windows HDR is on; SDR videos stay SDR. Hardware decoding (Enabled or Copy) is zero-copy: the decoded frames stay on the GPU. Dolby Vision profile 5 plays directly. Tools that capture only this window (Teams, Discord or OBS window capture) record the video area as black; capture the screen instead.\n- Native (composition): the same Direct3D 11 renderer, HDR and zero-copy decoding, but mpv draws into a swap chain that the app window composes itself (DirectComposition), with a copy of the interface on top. Use this when Native shows a black video area. It costs one copy of the interface per interface frame.\n- Embedded: mpv draws into the interface through OpenGL. HDR is tone-mapped to SDR. Use this if no picture appears with either Native output.\n\nWith some graphics drivers the interface is not shown see-through over the Native video and the picture stays black. The app checks this once while a video plays, switches to Native (composition) when it happens and remembers it for this graphics card and driver. Choose Native again to test it once more. Should Native (composition) not work on this system either, the app uses Embedded and says so.\n\nChanges apply from the next video.",
+        "default": "native",
+        "possible_values": [
+          [ "native", "Native (HDR)" ],
+          [ "composition", "Native (composition)" ],
+          [ "embedded", "Embedded (OpenGL)" ]
+        ],
+        "platforms": "windows"
+      },
+      {
+        "value": "hdr_passthrough",
+        "display_name": "Pass HDR Through to the Display (No Tone Mapping)",
+        "help": "With a Native video output and Windows HDR on, HDR10, HLG and Dolby Vision videos go to the display as they are (the player does not tone-map; the display maps them to what it can show). Dolby Vision is applied by the player and sent as HDR10. Turn this off to have the player tone-map HDR itself instead (the stats Graphics page shows the peak it maps to). With Windows HDR off, or the Embedded output, HDR is always tone-mapped to SDR by the player. This is on by default.",
+        "default": true,
+        "platforms": "windows"
+      },
+      {
+        "value": "auto_hdr",
+        "display_name": "Turn On Windows HDR for HDR Videos",
+        "help": "When an HDR10, HLG or Dolby Vision video starts and Windows HDR is off, Kurara turns it on for the display the window is on, and off again when the video ends. A display where HDR is already on is left alone. The screen goes black for a moment when it switches. Needs a Native video output and \"Pass HDR Through to the Display\". This is on by default.",
+        "default": true,
+        "platforms": "windows"
+      },
+      {
+        "value": "refreshrate.auto_switch",
+        "display_name": "Display Refresh Rate Sync",
+        "help": "Sets the display refresh rate to the media refresh rate. This is off by default.",
+        "default": false
+      },
+      {
+        "value": "refreshrate.delay",
+        "default": 3,
+        "hidden": true
+      },
+      {
+        "value": "refreshrate.avoid_25hz_30hz",
+        "default": true,
+        "hidden": true
+      },
+      {
+        "value": "hardwareDecoding",
+        "display_name": "Hardware Decoding",
+        "help": "Sets the hardware decoding method. The default is \"copy\"\n\n- Enabled: full hardware acceleration. Removes mpv shader pipelines. Can cause issues more often.\n- Copy: uses hardware decoding but copies the video through mpv's shader pipelines.\n- Disabled: completely disable hardware decoding. Use this if video is glitchy.\n\nWith the Native video output (Windows), Enabled and Copy both decode on the GPU without copying (zero-copy): the copy only exists for the Embedded output.",
+        "default": "copy",
+        "possible_values": [
+          [ "enabled", "Enabled", { "platforms_excluded": "osx" } ],
+          [ "enabled", "Enabled (Modern)", { "platforms": "osx" } ],
+          [ "osx_compat", "Enabled (Old)", { "platforms": "osx" } ],
+          [ "copy", "Copy" ],
+          [ "disabled", "Disabled" ]
+        ],
+        "platforms_excluded": "oe_rpi"
+      },
+      {
+        "value": "deinterlace",
+        "display_name": "Deinterlace",
+        "help": "Enables deinterlacing. This is off by default.",
+        "default": false,
+        "platforms_excluded": "oe_rpi"
+      },
+      {
+        "value": "prefer_transcode_to_h265",
+        "display_name": "Prefer Transcode to H.265",
+        "default": false
+      },
+      {
+        "value": "allow_transcode_to_hevc",
+        "display_name": "Allow Transcode to HEVC",
+        "help": "If set, it allows transcoding to \"HEVC\" in the video profile. This is off by default.\n\nThis is mostly added as a workaround for Dolby Vision content direct playing when it shouldn't.",
+        "default": false
+      },
+      {
+        "value": "force_transcode_hevc",
+        "display_name": "Force Transcode HEVC",
+        "default": false
+      },
+      {
+        "value": "force_transcode_4k",
+        "display_name": "Force Transcode 4K",
+        "default": false
+      },
+      {
+        "value": "force_transcode_av1",
+        "display_name": "Force Transcode AV1",
+        "default": false
+      },
+      {
+        "value": "force_transcode_hdr",
+        "display_name": "Force Transcode HDR",
+        "default": false
+      },
+      {
+        "value": "force_transcode_hi10p",
+        "display_name": "Force Transcode Hi10P",
+        "default": false
+      },
+      {
+        "value": "force_transcode_dovi",
+        "display_name": "Force Transcode Dolby Vision",
+        "help": "Have the server convert Dolby Vision profile 5 videos (which have no HDR10 or SDR fallback) when the Embedded video output is used. The Native video output (Windows) applies the Dolby Vision metadata itself and always plays them directly, whatever this says.",
+        "default": true
+      },
+      {
+        "value": "always_force_transcode",
+        "display_name": "Always Force Transcode",
+        "default": false
+      },
+      {
+        "value": "sync_mode",
+        "display_name": "AV Sync Mode",
+        "help": "How the player synchronizes audio and video.\n\nIf you use this option, you usually want to set it to display-resample to enable a timing mode that tries to not skip or repeat frames when for example playing 24fps video on a 24Hz screen.\n\n- Audio: time video frames to audio. This is the most robust mode, because the player doesn't have to assume anything about how the display behaves. The disadvantage is that it can lead to occasional frame drops or repeats. If audio is disabled, this uses the system clock. This is the default mode.\n\n- Resample: resample audio to match the video. This mode will also try to adjust audio speed to compensate for other drift. (This means it will play the audio at a different speed every once in a while to reduce the A/V difference.)\n\n- Audio Drop: drop or repeat audio data to compensate desyncing video. This mode will cause severe audio artifacts if the real monitor refresh rate is too different from the reported or forced rate. Since mpv 0.33.0, this acts on entire audio frames, instead of single samples.",
+        "default": "audio",
+        "possible_values": [
+          [ "audio", "Audio" ],
+          [ "display-resample", "Resample" ],
+          [ "display-adrop", "Audio Drop" ]
+        ]
+      },
+      {
+        "value": "audio_delay.normal",
+        "default": 0,
+        "hidden": true,
+        "possible_range": {
+          "min": -300,
+          "max": 300,
+          "step": 50
+        }
+      },
+      {
+        "value": "audio_delay.24hz",
+        "default": 0,
+        "hidden": true,
+        "possible_range": {
+          "min": -300,
+          "max": 300,
+          "step": 50
+        }
+      },
+      {
+        "value": "audio_delay.25hz",
+        "default": 0,
+        "hidden": true,
+        "possible_range": {
+          "min": -300,
+          "max": 300,
+          "step": 50
+        }
+      },
+      {
+        "value": "audio_delay.50hz",
+        "default": 0,
+        "hidden": true,
+        "possible_range": {
+          "min": -300,
+          "max": 300,
+          "step": 50
+        }
+      },
+      {
+        "value": "cache",
+        "display_name": "Cache Size",
+        "help": "Controls cache size in MB for video streaming. The default is 75 MB",
+        "default": 75,
+        "possible_values": [
+          [ 10, "Tiny (10 MB)" ],
+          [ 75, "Default (75 MB)" ],
+          [ 150, "Large (150 MB)", { "platforms_excluded": "oe_rpi" } ],
+          [ 500, "Very Large (500 MB)", { "platforms_excluded": "oe_rpi" } ]
+        ]
+      },
+      {
+        "value": "aspect",
+        "display_name": "Aspect Ratio",
+        "default": "normal",
+        "possible_values": [
+          [ "custom", "Default" ],
+          [ "normal", "Normal" ],
+          [ "zoom", "Zoom" ],
+          [ "force_4_3", "Force 4:3" ],
+          [ "force_16_9", "Force 16:9" ],
+          [ "force_16_9_if_4_3", "Force 16:9 if 4:3" ],
+          [ "stretch", "Stretch" ],
+          [ "noscaling", "No Scale" ]
+        ]
+      },
+      {
+        "value": "remember_per_show",
+        "display_name": "Remember Choices per Show",
+        "help": "Audio, subtitles, English, furigana, speed, subtitle timing and picture mode that you choose in the player are kept for that show and used for its next episodes. They are stored on this computer only. This is on by default.",
+        "default": true
+      },
+      {
+        "value": "default_playback_speed",
+        "display_name": "Default Playback Speed",
+        "default": 1.0,
+        "possible_values": [
+          [ 0.5, "0.5x" ],
+          [ 0.75, "0.75x" ],
+          [ 1.0, "1x" ],
+          [ 1.25, "1.25x" ],
+          [ 1.5, "1.5x" ],
+          [ 1.75, "1.75x" ],
+          [ 2.0, "2x" ],
+          [ 2.5, "2.5x" ],
+          [ 3.0, "3x" ],
+          [ 3.5, "3.5x" ],
+          [ 4.0, "4.0x" ]
+        ]
+      },
+      {
+        "value": "frame_folder",
+        "display_name": "Folder for Saved Frames",
+        "help": "Where S saves the frame that shows. Empty: the folder Kurara in your pictures.\n\nHDR videos are saved as HDR pictures. They look right in programs that understand HDR PNG, on an HDR display. Other programs show them flat and pale.",
+        "default": ""
+      }
+    ]
+  },
+  {
+    "section": "subtitles",
+    "order": 4,
+    "values": [
+      {
+        "value": "match_timing",
+        "display_name": "Match the timing of added subtitles",
+        "help": "Compares them with the video's own subtitles or its audio, and moves them when they are clearly off.",
+        "default": true
+      },
+      {
+        "value": "ass_scale_border_and_shadow",
+        "display_name": "ASS Scale Border and Shadow",
+        "help": "For ASS format subtitles, ensures that the text borders and shadows scale proportionally with the resolution.",
+        "default": true
+      },
+      {
+        "value": "ass_style_override",
+        "display_name": "ASS Style Override",
+        "help": "Which subtitles take your style. Signs (text placed in the picture) mostly keep their own look.\n\n- No: subtitles are shown with the style of their file.\n- Yes: your style is used where it does little harm (the default).\n- Force: your style is used everywhere. Subtitles with a style of their own can look wrong.\n- Scale: like Yes, and your text size is used as well.\n- Strip: every style of the file is removed.\n\nPicture subtitles and simple files such as SRT follow this too.",
+        "default": "",
+        "possible_values": [
+          [ "", "Default" ],
+          [ "yes", "Yes" ],
+          [ "no", "No" ],
+          [ "force", "Force" ],
+          [ "scale", "Scale" ],
+          [ "strip", "Strip" ]
+        ]
+      },
+      {
+        "value": "placement",
+        "display_name": "Placement",
+        "default": "",
+        "possible_values": [
+          [ "", "Default" ],
+          [ "left,bottom", "Left, Bottom" ],
+          [ "right,bottom", "Right, Bottom" ],
+          [ "center,bottom", "Center, Bottom" ],
+          [ "left,top", "Left, Top" ],
+          [ "right,top", "Right, Top" ],
+          [ "center,top", "Center, Top" ]
+        ]
+      },
+      {
+        "value": "color",
+        "display_name": "Color",
+        "default": "",
+        "possible_values": [
+          [ "", "Default" ],
+          [ "#000000", "Black" ],
+          [ "#FFFFFF", "White" ],
+          [ "#EEEEEE", "Light Grey" ],
+          [ "#CCCCCC", "Blended Light Grey" ],
+          [ "#FBF93E", "Yellow" ],
+          [ "#FFFFCC", "Light Yellow" ],
+          [ "#EEEDB8", "Blended Light Yellow" ]
+        ]
+      },
+      {
+        "value": "border_color",
+        "display_name": "Border Color",
+        "default": "",
+        "possible_values": [
+          [ "", "Default" ],
+          [ "#000000", "Black" ],
+          [ "#FFFFFF", "White" ],
+          [ "#EEEEEE", "Light Grey" ],
+          [ "#CCCCCC", "Blended Light Grey" ],
+          [ "#FBF93E", "Yellow" ],
+          [ "#FFFFCC", "Light Yellow" ],
+          [ "#EEEDB8", "Blended Light Yellow" ]
+        ]
+      },
+      {
+        "value": "border_size",
+        "display_name": "Border Size",
+        "default": -1,
+        "possible_values": [
+          [ -1, "Default" ],
+          [ 0, "None" ],
+          [ 1, "Tiny" ],
+          [ 2, "Small" ],
+          [ 3, "Normal" ],
+          [ 4, "Large" ],
+          [ 5, "Huge" ]
+        ]
+      },
+      {
+        "value": "background_color",
+        "display_name": "Background Color",
+        "default": "",
+        "possible_values": [
+          [ "", "Default" ],
+          [ "#000000", "Black" ],
+          [ "#FFFFFF", "White" ],
+          [ "#EEEEEE", "Light Grey" ],
+          [ "#CCCCCC", "Blended Light Grey" ],
+          [ "#FBF93E", "Yellow" ],
+          [ "#FFFFCC", "Light Yellow" ],
+          [ "#EEEDB8", "Blended Light Yellow" ]
+        ]
+      },
+      {
+        "value": "background_transparency",
+        "display_name": "Background Transparency",
+        "default": "",
+        "possible_values": [
+          [ "", "Default" ],
+          [ "FF", "0%" ],
+          [ "C0", "25%" ],
+          [ "80", "50%" ],
+          [ "40", "75%" ],
+          [ "00", "100%" ]
+        ]
+      },
+      {
+        "value": "size",
+        "display_name": "Size",
+        "default": -1,
+        "possible_values": [
+          [ -1, "Default" ],
+          [ 18, "Tiny" ],
+          [ 24, "Small" ],
+          [ 32, "Normal" ],
+          [ 42, "Large" ],
+          [ 60, "Huge" ]
+        ]
+      },
+      {
+        "value": "font",
+        "display_name": "Font",
+        "default": "sans-serif",
+        "possible_values": [
+          [ "", "Default" ],
+          [ "serif", "Serif" ],
+          [ "sans-serif", "Sans-Serif" ],
+          [ "script", "Script" ],
+          [ "monospace", "Monospace" ],
+          [ "display", "Display" ],
+          [ "cursive", "Cursive" ],
+          [ "fantasy", "Fantasy" ]
+        ]
+      }
+    ]
+  },
+  {
+    "section": "japanese",
+    "order": 5,
+    "values": [
+      {
+        "value": "enabled",
+        "display_name": "Japanese study tools",
+        "help": "Draws Japanese subtitles with furigana over the kanji. Needs a one-time download of the Japanese tokenizer.",
+        "default": true
+      },
+      {
+        "value": "furigana",
+        "display_name": "Furigana",
+        "default": "all",
+        "possible_values": [
+          [ "all", "All" ],
+          [ "hover", "On hover" ],
+          [ "uncommon", "Uncommon words" ],
+          [ "unknown", "Words not known" ],
+          [ "off", "Off" ]
+        ]
+      },
+      {
+        "value": "furigana_size",
+        "display_name": "Furigana size",
+        "default": 0.5,
+        "possible_values": [
+          [ 0.4, "Small" ],
+          [ 0.5, "Medium" ],
+          [ 0.6, "Large" ]
+        ]
+      },
+      {
+        "value": "word_gloss",
+        "display_name": "Word meanings",
+        "help": "Shows a short English meaning under each word. Uses your installed dictionary.",
+        "default": "off",
+        "possible_values": [
+          [ "off", "Off" ],
+          [ "instead", "Instead of the English line" ],
+          [ "both", "With the English line" ]
+        ]
+      },
+      {
+        "value": "word_gloss_when",
+        "display_name": "Show word meanings",
+        "default": "always",
+        "possible_values": [
+          [ "always", "Always" ],
+          [ "paused", "Only while paused" ]
+        ]
+      },
+      {
+        "value": "keep_speaker_colours",
+        "display_name": "Keep speaker colors",
+        "default": false
+      },
+      {
+        "value": "furigana_rank",
+        "display_name": "Uncommon above frequency rank",
+        "default": 5000,
+        "possible_range": {
+          "min": 1000,
+          "max": 50000,
+          "step": 500
+        }
+      },
+      {
+        "value": "lookup_trigger",
+        "display_name": "Look up words",
+        "default": "hover",
+        "possible_values": [
+          [ "hover", "Hover while paused, Shift+hover while playing" ],
+          [ "shift", "Shift+hover" ],
+          [ "click", "Click" ]
+        ]
+      },
+      {
+        "value": "hover_delay_ms",
+        "display_name": "Hover delay (ms)",
+        "default": 100,
+        "possible_range": {
+          "min": 0,
+          "max": 1000,
+          "step": 10
+        }
+      },
+      {
+        "value": "pause_on_hover",
+        "display_name": "Pause while hovering subtitles",
+        "default": true
+      },
+      {
+        "value": "frequency_dictionary",
+        "display_name": "Preferred frequency dictionary",
+        "default": "",
+        "possible_values": [
+          [ "", "First installed" ]
+        ]
+      },
+      {
+        "value": "audio_custom_url",
+        "display_name": "Custom word audio URL",
+        "help": "Word audio is fetched only when you press play. The source receives the word being looked up.",
+        "default": ""
+      },
+      {
+        "value": "audio_custom_type",
+        "display_name": "Custom word audio type",
+        "default": "file",
+        "possible_values": [
+          [ "file", "Audio file" ],
+          [ "json", "Audio source list (JSON)" ]
+        ]
+      },
+      {
+        "value": "audio_autoplay",
+        "display_name": "Auto-play word audio",
+        "default": false
+      },
+      {
+        "value": "autopause",
+        "display_name": "Auto-pause",
+        "default": "off",
+        "possible_values": [
+          [ "off", "Off" ],
+          [ "end", "At the end of each line" ],
+          [ "start", "At the start of each line" ],
+          [ "both", "At the start and end" ]
+        ]
+      },
+      {
+        "value": "autopause_resume",
+        "display_name": "Resume after auto-pause",
+        "default": "manual",
+        "possible_values": [
+          [ "manual", "Manually" ],
+          [ "fixed", "After a fixed time" ],
+          [ "length", "After a time based on the line length" ]
+        ]
+      },
+      {
+        "value": "autopause_resume_seconds",
+        "display_name": "Resume after (seconds)",
+        "default": 2,
+        "possible_range": {
+          "min": 0.5,
+          "max": 30,
+          "step": 0.5
+        }
+      },
+      {
+        "value": "repeat_count",
+        "display_name": "Repeat each line",
+        "default": 0,
+        "possible_range": {
+          "min": 0,
+          "max": 5,
+          "step": 1
+        }
+      },
+      {
+        "value": "repeat_hide_until_last",
+        "display_name": "Hide the Japanese line until the last repeat",
+        "default": false
+      },
+      {
+        "value": "primary_mode",
+        "display_name": "Japanese subtitles",
+        "default": "always",
+        "possible_values": [
+          [ "always", "Always" ],
+          [ "paused", "Only while paused" ],
+          [ "reveal", "On hover or tap" ]
+        ]
+      },
+      {
+        "value": "secondary_mode",
+        "display_name": "English subtitles",
+        "default": "always",
+        "possible_values": [
+          [ "always", "Always" ],
+          [ "paused", "Only while paused" ],
+          [ "reveal", "On hover or tap" ],
+          [ "off", "Off" ]
+        ]
+      },
+      {
+        "value": "remove_regex",
+        "display_name": "Remove text matching",
+        "default": ""
+      },
+      {
+        "value": "hide_speaker_names",
+        "display_name": "Hide speaker names",
+        "default": false
+      },
+      {
+        "value": "newline_replacement",
+        "display_name": "Replace line breaks with",
+        "default": ""
+      },
+      {
+        "value": "autocopy",
+        "display_name": "Copy each line to the clipboard",
+        "default": false
+      },
+      {
+        "value": "skip_gaps",
+        "display_name": "Gaps without dialogue",
+        "default": "off",
+        "possible_values": [
+          [ "off", "Off" ],
+          [ "skip", "Skip" ],
+          [ "fast", "Fast forward" ]
+        ]
+      },
+      {
+        "value": "skip_gap_seconds",
+        "display_name": "Gaps longer than (seconds)",
+        "default": 5,
+        "possible_range": {
+          "min": 1,
+          "max": 60,
+          "step": 1
+        }
+      },
+      {
+        "value": "fast_gap_speed",
+        "display_name": "Gap speed",
+        "default": 2.5,
+        "possible_range": {
+          "min": 1.5,
+          "max": 4,
+          "step": 0.5
+        }
+      },
+      {
+        "value": "remember_offset",
+        "display_name": "Remember subtitle offset",
+        "default": true
+      },
+      {
+        "value": "list_timestamps",
+        "display_name": "Subtitle list timestamps",
+        "default": "start",
+        "possible_values": [
+          [ "start", "Start" ],
+          [ "both", "Start and end" ],
+          [ "off", "Off" ]
+        ]
+      },
+      {
+        "value": "saved_pictures",
+        "display_name": "Save a picture with saved words and lines",
+        "default": true
+      },
+      {
+        "value": "word_status_style",
+        "display_name": "Word status",
+        "help": "Your word list is stored on this computer only.",
+        "default": "off",
+        "possible_values": [
+          [ "off", "Off" ],
+          [ "underline", "Underline" ],
+          [ "colour", "Color" ]
+        ]
+      },
+      {
+        "value": "hide_known_lines",
+        "display_name": "Hide fully known lines",
+        "default": false
+      },
+      {
+        "value": "words_skip_common",
+        "display_name": "Leave out common words",
+        "help": "In \"Words to know first\". Needs a frequency dictionary.",
+        "default": 1000,
+        "possible_values": [
+          [ 0, "Leave out none" ],
+          [ 1000, "Top 1000" ],
+          [ 2000, "Top 2000" ],
+          [ 5000, "Top 5000" ]
+        ]
+      },
+      {
+        "value": "picture_subtitles",
+        "display_name": "Show Japanese picture subtitles as",
+        "help": "Text needs the picture subtitle reader. Lines it is not sure of stay pictures.",
+        "default": "pictures",
+        "possible_values": [
+          [ "text", "Text" ],
+          [ "pictures", "Original pictures" ]
+        ]
+      },
+      {
+        "value": "pitch_colour",
+        "display_name": "Color words by pitch accent",
+        "help": "Heiban blue, atamadaka red, nakadaka orange, odaka green. Needs a pitch dictionary.",
+        "default": false
+      },
+      {
+        "value": "frequency_marks",
+        "display_name": "Mark rare words",
+        "help": "A dot under words rarer than the uncommon frequency rank.",
+        "default": false
+      },
+      {
+        "value": "audio_sources",
+        "hidden": true,
+        "default": [
+          {
+            "name": "JapanesePod101",
+            "url": "https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?kanji={term}&kana={reading}",
+            "type": "file"
+          }
+        ]
+      },
+      {
+        "value": "dictionaries",
+        "hidden": true,
+        "default": []
+      },
+      {
+        "value": "dict_update_checked",
+        "hidden": true,
+        "default": 0
+      },
+      {
+        "value": "onboarding_dismissed",
+        "default": false,
+        "hidden": true
+      },
+      {
+        "value": "pictures_dismissed",
+        "default": false,
+        "hidden": true
+      }
+    ]
+  },
+  {
+    "section": "path",
+    "hidden": true,
+    "values": [
+      {
+        "value": "startupurl_desktop",
+        "default": "bundled"
+      },
+      {
+        "value": "startupurl_extension",
+        "default": "bundled"
+      }
+    ]
+  },
+  {
+    "section": "cec",
+    "hidden": true,
+    "values": [
+      {
+        "value": "hdmiport",
+        "default": 0
+      },
+      {
+        "value": "verbose_logging",
+        "default": false
+      },
+      {
+        "value": "enable",
+        "default": true
+      },
+      {
+        "value": "suspendonstandby",
+        "default": false
+      },
+      {
+        "value": "poweroffonstandby",
+        "default": false
+      },
+      {
+        "value": "activatesource",
+        "default": true
+      },
+      {
+        "value": "usekeyupdown",
+        "default": false
+      }
+    ]
+  },
+  {
+    "section": "appleremote",
+    "hidden": true,
+    "values": [
+      {
+        "value": "emulatepht",
+        "default": true
+      }
+    ]
+  },
+  {
+    "section": "albumart",
+    "hidden": true,
+    "values": [
+      {
+        "value": "cacheSize",
+        "default": 10485760
+      }
+    ]
+  },
+  {
+    "section": "system",
+    "hidden": true,
+    "values": [
+        {
+          "value": "systemname",
+          "default": "JellyfinDesktop",
+          "hidden": true,
+          "platforms": [ "oe" ]
+        },
+        {
+          "value": "lircd_enabled",
+          "default": false,
+          "platforms": [ "oe" ]
+        },
+        {
+          "value": "smbd_enabled",
+          "default": false,
+          "platforms": [ "oe" ]
+        },
+        {
+          "value": "sshd_enabled",
+          "default": false,
+          "platforms": [ "oe" ]
+        }
+    ]
+  },
+  {
+    "section": "downloads",
+    "hidden": true,
+    "values": [
+      { "value": "folder", "default": "" },
+      { "value": "quality", "default": "original" },
+      { "value": "parallel", "default": 2 },
+      { "value": "bandwidth", "default": 0 },
+      { "value": "unmetered", "default": false },
+      { "value": "subtitles", "default": "all" },
+      { "value": "autodelete", "default": "off" },
+      { "value": "quality_shows", "default": "" },
+      { "value": "quality_music", "default": "" },
+      { "value": "bandwidth_watching", "default": 0 },
+      { "value": "hours", "default": false },
+      { "value": "hours_from", "default": 0 },
+      { "value": "hours_to", "default": 420 },
+      { "value": "sub_languages", "default": "" },
+      { "value": "audio_language", "default": "" },
+      { "value": "room_alone", "default": false },
+      { "value": "awake", "default": false }
+    ]
+  },
+  {
+    "section": "translation",
+    "order": 6,
+    "values": [
+      {
+        "value": "engine",
+        "display_name": "Translate with",
+        "default": "off",
+        "possible_values": [
+          [ "off", "Off" ],
+          [ "local", "On this computer" ],
+          [ "ollama", "Ollama (your own models)" ],
+          [ "claude", "Claude" ],
+          [ "compatible", "Other service (OpenAI-compatible)" ]
+        ]
+      },
+      {
+        "value": "prefer_english",
+        "display_name": "Use English subtitles from the file first",
+        "help": "When the video already has an English track, use it instead of translating.",
+        "default": true
+      },
+      {
+        "value": "other_display",
+        "display_name": "For other languages",
+        "default": "replace",
+        "possible_values": [
+          [ "replace", "Replace the line" ],
+          [ "under", "Show both" ]
+        ]
+      },
+      {
+        "value": "languages",
+        "hidden": true,
+        "default": []
+      },
+      {
+        "value": "claude_model",
+        "display_name": "Model",
+        "default": "claude-haiku-5-5",
+        "possible_values": [
+          [ "claude-haiku-5-5", "Haiku (about 1 cent an episode)" ],
+          [ "claude-sonnet-5-6", "Sonnet (about 15 cents an episode)" ]
+        ]
+      },
+      {
+        "value": "ollama_url",
+        "display_name": "Address",
+        "default": ""
+      },
+      {
+        "value": "ollama_model",
+        "display_name": "Model",
+        "default": ""
+      },
+      {
+        "value": "compatible_url",
+        "display_name": "Address",
+        "default": ""
+      },
+      {
+        "value": "compatible_model",
+        "display_name": "Model name",
+        "default": ""
+      }
+    ]
+  },
+  {
+    "section": "touch",
+    "order": 7,
+    "values": [
+      {
+        "value": "swipe_brightness",
+        "display_name": "Swipe on the Left Half: Brightness",
+        "help": "Drag a finger up or down on the left half of the video to dim it. Only the video gets darker, not the screen.",
+        "default": true
+      },
+      {
+        "value": "swipe_volume",
+        "display_name": "Swipe on the Right Half: Volume",
+        "help": "Drag a finger up or down on the right half of the video to change the volume.",
+        "default": true
+      }
+    ]
+  },
+  {
+    "section": "other",
+    "order": 8,
+    "values": [
+      {
+        "value": "other_conf",
+        "display_name": "Manual mpv configuration",
+        "help": "Configuration must be supplied in the same format as mpv.conf, with each configuration on a new line. i.e. \"sub-border-size=5\". Lines starting with # are comments. The default subtitle style uses the bundled Noto Sans SemiBold font. Removing all set values of a configuration, from both here and the settings above, will only restore it to default once Kurara has restarted.",
+        "input_type": "textarea",
+        "default": "sub-font='Noto Sans SemiBold'\nsub-font-size=38\nsub-color='#FFFFFF'\nsub-border-color='#130702'\nsub-shadow-color='#000000'\nsub-bold=yes\nsub-spacing=0\nsub-border-size=1.5\nsub-shadow-offset=0\nsub-blur=0.15\nsub-margin-x=160\nsub-margin-y=30"
+      },
+      {
+        "value": "default_style_applied",
+        "default": false,
+        "hidden": true
+      },
+      {
+        "value": "mpv_disabled_scripts",
+        "hidden": true,
+        "default": []
+      },
+      {
+        "value": "mpv_editor_modes",
+        "hidden": true,
+        "default": {}
+      }
+    ]
+  }
+]

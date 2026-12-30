@@ -11,6 +11,17 @@ use std::sync::Arc;
 use super::storage::Storage;
 use super::{Shared, ThemeChoice};
 
+/// How the controls over a video look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayerControls {
+    /// Those of Android's Material 3 player.
+    #[default]
+    Material,
+    /// Few and small ones.
+    Minimal,
+}
+
 /// JS `parseInt(value, 10)`: optional leading whitespace and sign, then leading digits.
 pub fn parse_int_js(value: &str) -> Option<i64> {
     let s = value.trim_start();
@@ -120,6 +131,16 @@ impl AppSettings {
     pub fn set_theme(&self, v: ThemeChoice) {
         let v = serde_json::to_value(v).ok();
         self.set("essefin-theme", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-player-controls`: `material` (default) or `minimal`.
+    pub fn player_controls(&self) -> PlayerControls {
+        self.get("essefin-player-controls", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or_default()
+    }
+    /// Set `essefin-player-controls`.
+    pub fn set_player_controls(&self, v: PlayerControls) {
+        let v = serde_json::to_value(v).ok();
+        self.set("essefin-player-controls", v.as_ref().and_then(|v| v.as_str()), None);
     }
 
     /// `enableAutoLogin` (default true).
@@ -382,6 +403,17 @@ mod tests {
         assert_eq!(s.theme(), ThemeChoice::Black);
         s.set("essefin-theme", Some("purple"), None);
         assert_eq!(s.theme(), ThemeChoice::System);
+    }
+
+    #[test]
+    fn the_player_has_material_controls_unless_chosen() {
+        let s = AppSettings::new(Storage::in_memory());
+        assert_eq!(s.player_controls(), PlayerControls::Material);
+        s.set_player_controls(PlayerControls::Minimal);
+        assert_eq!(s.player_controls(), PlayerControls::Minimal);
+        assert_eq!(s.get("essefin-player-controls", None).as_deref(), Some("minimal"));
+        s.set("essefin-player-controls", Some("tiny"), None);
+        assert_eq!(s.player_controls(), PlayerControls::Material);
     }
 
     #[test]
