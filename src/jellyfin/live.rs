@@ -21,6 +21,12 @@ pub enum News {
     Message(Arc<Value>),
     /// The connection was lost and is there again: something may have been missed.
     Back,
+    /// The user marked something that belongs in other rows from now on, and the server has it
+    /// (`marks.rs`): the rows are asked for again at once.
+    Marked,
+    /// Episodes are hidden or shown in another way than before (`spoilers.rs`): the same items,
+    /// drawn anew.
+    Look,
 }
 
 impl Live {
@@ -53,5 +59,10 @@ impl Live {
 
     pub fn listen(&self) -> broadcast::Receiver<News> {
         self.news.subscribe()
+    }
+
+    /// For what happens in this program itself: everybody hears it as if the server had said it.
+    pub fn teller(&self) -> broadcast::Sender<News> {
+        self.news.clone()
     }
 }

@@ -18,7 +18,9 @@ use tokio::time::{sleep, timeout};
 
 use super::connection::{self, AddError, ConnectionMode, ErrorKind, Origin, Outcome, ServerInfo, SignInError};
 use super::live::Live;
+use super::marks::Marks;
 use super::session::{self, Session, SignedIn};
+use super::spoilers::Revealed;
 use super::tokens::TokenStore;
 use crate::runtime;
 use crate::settings::Shared;
@@ -492,7 +494,9 @@ impl SignIn {
             }
             let server = session::save_server(&self.0.storage, server);
             let live = Live::new(client.clone());
-            let session = Session { server, client: client.clone(), user: signed.user, public_info, settings, live };
+            let marks = Marks::new(client.clone(), client.user_id().unwrap_or_default(), live.teller());
+            let revealed = Revealed::new(live.teller());
+            let session = Session { server, client: client.clone(), user: signed.user, public_info, settings, live, marks, revealed };
             state.send_replace(SignInState::SignedIn(Arc::new(session)));
         })
         .is_some()

@@ -9,6 +9,8 @@ use jellyfin_api::{Client, DeviceInfo};
 
 use super::connection::{self, Credentials, ServerInfo};
 use super::live::Live;
+use super::marks::Marks;
+use super::spoilers::Revealed;
 use crate::runtime;
 use crate::settings::storage::Storage;
 use crate::settings::user::{CLIENT_ID, DISPLAY_PREFERENCES_ID, UserSettings};
@@ -127,6 +129,10 @@ pub struct Session {
     pub settings: UserSettings,
     /// What the server tells by itself, as long as the session lasts.
     pub live: Live,
+    /// Watched and favourite.
+    pub marks: Marks,
+    /// Hidden episodes that the user wants to see all the same.
+    pub revealed: Revealed,
 }
 
 impl Session {
