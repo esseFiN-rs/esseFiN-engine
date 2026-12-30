@@ -1,11 +1,12 @@
 //! Card builder (LIB-173…LIB-200): items + options → card models for rows and grids.
 //!
-//! Pure: it produces [`CardModel`]s; the UI layer converts them to Slint `CardData` and loads
-//! the image URLs asynchronously.
+//! Pure: it produces [`CardModel`]s; the interface draws them and loads their pictures
+//! (`pictures.rs`).
 
 use chrono::{DateTime, Utc};
 use jellyfin_api::Client;
-use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, MediaType};
+use jellyfin_api::generated::api::GetItemImageParams;
+use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, BaseItemPerson, ChapterInfo, ImageType, MediaStreamType, MediaType};
 
 use crate::text::format;
 use super::images::{self, CardImageOptions, CardShape};
@@ -350,6 +351,7 @@ pub fn build(
         },
     );
     let mut lines = text_lines(item, o, img.force_name, locale, tr_args);
+    lines.extend(extra_type_line(item, tr_args));
     if !o.overlay_text {
         while lines.len() < o.lines {
             lines.push(String::new());
@@ -421,11 +423,85 @@ pub fn default_overlay_play(item: &BaseItemDto) -> bool {
     item.media_type == Some(MediaType::Video)
 }
 
+/// What kind of extra it is: "Behind the scenes" (LIB-182).
+fn extra_type_line(item: &BaseItemDto, tr_args: &dyn Fn(&str, &[&str]) -> String) -> Option<String> {
+    let kind = item.extra_type.as_ref()?.as_str();
+    (kind != "Unknown").then(|| tr_args(kind, &[]))
+}
+
+/// What the keyboard finds an item by: the first three characters of its sort name (LIB-199).
+pub fn prefix(item: &BaseItemDto) -> String {
+    let s = item.sort_name.as_deref().filter(|s| !s.is_empty()).or(item.name.as_deref()).unwrap_or("");
+    s.chars().take(3).collect::<String>().to_uppercase()
+}
+
+/// "as Neo" for who plays someone, else what they did (LIB-202).
+pub fn person_role_label(kind: &str, role: Option<&str>, tr_args: &dyn Fn(&str, &[&str]) -> String) -> String {
+    let role = role.filter(|r| !r.is_empty());
+    match role {
+        Some(r) if matches!(kind, "Actor" | "GuestStar") => tr_args("PersonRole", &[r]),
+        Some(r) if !r.eq_ignore_ascii_case(kind) => tr_args(r, &[]),
+        _ => tr_args(kind, &[]),
+    }
+}
+
+/// The card of a person of the cast with `line` below the name (LIB-202).
+pub fn person_card(api: &Client, p: &BaseItemPerson, line: String, width: f64, scale: f64) -> CardModel {
+    let name = p.name.clone().unwrap_or_default();
+    let picture = |(tag, id): (&String, &String)| {
+        let params = GetItemImageParams {
+            fill_width: Some((width * scale).ceil() as i32),
+            fill_height: Some((width / images::ASPECT_PORTRAIT * scale).ceil() as i32),
+            quality: Some(images::CARD_IMAGE_QUALITY),
+            tag: Some(tag.clone()),
+            ..Default::default()
+        };
+        api.get_item_image_url(id, &ImageType::Primary, &params)
+    };
+    let hash = |tag: &String| Some(p.image_blur_hashes.as_ref()?.get("Primary")?.get(tag)?.as_str()?.to_owned());
+    CardModel {
+        id: p.id.clone().unwrap_or_default(),
+        kind: "Person".into(),
+        lines: vec![name.clone(), line],
+        image_url: p.primary_image_tag.as_ref().zip(p.id.as_ref()).map(picture),
+        blurhash: p.primary_image_tag.as_ref().and_then(hash),
+        cover: true,
+        aspect: images::ASPECT_PORTRAIT as f32,
+        icon: "person".into(),
+        color_index: images::default_color_index(p.name.as_deref()),
+        fallback_text: name,
+        progress: -1.0,
+        ..Default::default()
+    }
+}
+
+/// The card of a chapter: its name and when it starts (LIB-203, ITEM-077). Square for a video
+/// that is not wide.
+pub fn chapter_card(api: &Client, item: &BaseItemDto, index: usize, chapter: &ChapterInfo, width: f64, scale: f64, locale: &str) -> CardModel {
+    let item_id = item.id.as_deref().unwrap_or_default();
+    let video = item.media_streams.iter().flatten().find(|s| s.r#type == Some(MediaStreamType::Video));
+    let narrow = video.and_then(|v| Some(f64::from(v.width?) / f64::from(v.height.filter(|h| *h > 0)?))).is_some_and(|a| a <= 1.2);
+    let shape = if narrow { CardShape::Square } else { CardShape::Backdrop };
+    let start = chapter.start_position_ticks.unwrap_or(0);
+    let picture = |tag: &str| images::chapter_image_url(api, item_id, index as i32, tag, Some((width * scale).ceil() as u32));
+    CardModel {
+        id: format!("{item_id}#{index}"),
+        kind: "Chapter".into(),
+        lines: vec![chapter.name.clone().unwrap_or_default(), format::display_running_time(start, locale)],
+        image_url: chapter.image_tag.as_deref().filter(|t| !t.is_empty()).map(picture),
+        cover: true,
+        aspect: shape.aspect().unwrap_or(1.0) as f32,
+        icon: "local_movies".into(),
+        progress: -1.0,
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use jellyfin_api::DeviceInfo;
-    use jellyfin_api::models::UserItemDataDto;
+    use jellyfin_api::models::{MediaStream, UserItemDataDto};
 
     fn api() -> Client {
         let c = Client::new(DeviceInfo { client: "J".into(), device: "d".into(), device_id: "i".into(), version: "1".into() }).unwrap();
@@ -524,5 +600,24 @@ mod tests {
         let o = CardOptions { show_year: true, show_item_counts: true, lines: 4, ..Default::default() };
         let c = build(&api(), &s, CardShape::Portrait, false, &o, "en-us", now(), &tr_args);
         assert_eq!(c.lines, vec!["X", "ValueEpisodeCount(40)", "2001 - 2004", ""]);
+    }
+
+    #[test]
+    fn people_and_chapters() {
+        let tr = |k: &str, a: &[&str]| format!("{k}({})", a.join(","));
+        assert_eq!(person_role_label("Actor", Some("Neo"), &tr), "PersonRole(Neo)");
+        assert_eq!(person_role_label("Director", Some("director"), &tr), "Director()");
+        assert_eq!(person_role_label("Writer", Some("Novel"), &tr), "Novel()");
+        let api = api();
+        let person = BaseItemPerson { id: Some("p".into()), name: Some("Alex".into()), primary_image_tag: Some("t".into()), ..Default::default() };
+        let card = person_card(&api, &person, "as Neo".into(), 150.0, 1.0);
+        assert_eq!(card.lines, vec!["Alex", "as Neo"]);
+        assert!(card.image_url.unwrap().contains("/Items/p/Images/Primary"));
+        let chapter = ChapterInfo { name: Some("Start".into()), start_position_ticks: Some(600_000_000), ..Default::default() };
+        let square = MediaStream { r#type: Some(MediaStreamType::Video), width: Some(480), height: Some(480), ..Default::default() };
+        let film = BaseItemDto { id: Some("i".into()), media_streams: Some(vec![square]), ..Default::default() };
+        let card = chapter_card(&api, &film, 2, &chapter, 300.0, 1.0, "en-us");
+        assert_eq!((card.id.as_str(), card.lines[1].as_str(), card.aspect), ("i#2", "1:00", 1.0));
+        assert_eq!(prefix(&BaseItemDto { sort_name: Some("matrix".into()), name: Some("The Matrix".into()), ..Default::default() }), "MAT");
     }
 }
