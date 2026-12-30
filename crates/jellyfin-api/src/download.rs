@@ -201,6 +201,7 @@ impl Client {
         if status.is_success() || status.as_u16() == 416 {
             return Ok(resp);
         }
+        self.refused(&resp);
         let body = resp.text().await.unwrap_or_default();
         Err(Error::Status { status, body: self.start_of(&body, 300) })
     }

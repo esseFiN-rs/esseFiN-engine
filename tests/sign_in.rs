@@ -6,6 +6,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use essefin_engine::jellyfin::connection::{ConnectionMode, ErrorKind, ServerInfo};
+use essefin_engine::jellyfin::home::Home as HomePage;
 use essefin_engine::jellyfin::session::{Session, save_server, saved_servers};
 use essefin_engine::jellyfin::sign_in::{Options, Problem, QuickConnect, SignIn, SignInState as State};
 use essefin_engine::jellyfin::tokens::{MemoryTokens, TokenStore};
@@ -643,6 +644,92 @@ fn signing_out_keeps_the_server() {
         assert_eq!(session.client.token(), None, "nobody can go on with it");
         s.password("demo", "", true);
         until_signed_in(&mut watch).await;
+    });
+}
+
+fn count(fake: &Fake, path: &str) -> usize {
+    fake.seen().iter().filter(|r| r.path == path).count()
+}
+
+/// The device was removed in the dashboard, or the password changed.
+#[test]
+fn a_token_refused_while_the_app_is_open_leads_to_the_sign_in_page() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        s.password("demo", "", true);
+        let session = until_signed_in(&mut watch).await;
+        until_token(&home, Some(TOKEN)).await;
+        let page = HomePage::new(session.clone());
+        page.watch().wait_for(|s| !s.loading).await.unwrap();
+        fake.clear();
+        fake.revoke_tokens();
+        // Many requests at once, and all of them fail.
+        page.refresh();
+        let (server, problem) = until_login(&mut watch).await;
+        assert_eq!((server.id.as_str(), server.user_id, problem), (SERVER_ID, None, None));
+        until_token(&home, None).await;
+        assert_eq!(saved_servers(&home.storage).servers.iter().map(|s| (s.id.as_str(), s.user_id.as_deref())).collect::<Vec<_>>(), [(SERVER_ID, None)]);
+        assert_eq!(session.client.token(), None, "nobody can go on with it");
+        page.watch().wait_for(|s| !s.loading).await.unwrap();
+        sleep(Duration::from_millis(100)).await;
+        assert_eq!(count(&fake, "/Users/Public"), 1, "one sign-in page for all of them");
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+    });
+}
+
+/// Whatever is asked, not only by the home page.
+#[test]
+fn every_request_notices_a_refused_token() {
+    run(async {
+        let (fake, s, mut watch) = at_the_door(&Home::new()).await;
+        for what in ["an answer", "no answer", "a picture", "a download"] {
+            s.password("demo", "", true);
+            let client = until_signed_in(&mut watch).await.client.clone();
+            fake.revoke_tokens();
+            let failed = match what {
+                "an answer" => client.get_current_user().await.is_err(),
+                "no answer" => client.report_session_ended().await.is_err(),
+                "a picture" => client.get_bytes(&client.url_with_token("/Items/1/Images/Primary", &[])).await.is_err(),
+                _ => client.open_download(&client.original_url("1"), 0, None).await.is_err(),
+            };
+            assert!(failed && !matches!(&*watch.borrow_and_update(), State::SignedIn(_)), "{what}");
+            until_login(&mut watch).await;
+        }
+    });
+}
+
+#[test]
+fn a_refusal_of_something_else_does_not_sign_out() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        // The web socket tries again by itself, and may be refused for reasons of its own.
+        answer(&fake, "/socket", Answer::Status(401));
+        s.password("demo", "", true);
+        let old = until_signed_in(&mut watch).await;
+        until_token(&home, Some(TOKEN)).await;
+        soon("the web socket", || count(&fake, "/socket") > 0).await;
+        for status in [403, 404, 500] {
+            answer(&fake, "/UserViews", Answer::Status(status));
+            assert!(old.client.get_user_views(&Default::default()).await.is_err());
+        }
+        let elsewhere = fake_server::start(0).await;
+        answer(&elsewhere, "/", Answer::Status(401));
+        assert!(old.client.get_bytes(&format!("http://{}/a.jpg", elsewhere.addr)).await.is_err());
+        assert!(matches!(&*watch.borrow_and_update(), State::SignedIn(s) if Arc::ptr_eq(s, &old)));
+
+        // What is left of a session that was closed says nothing about the one that is open.
+        answer(&fake, "/UserViews", Answer::Status(401));
+        s.show_servers();
+        assert!(old.client.get_user_views(&Default::default()).await.is_err());
+        assert!(matches!(&*watch.borrow_and_update(), State::Servers { busy: false, .. }));
+        s.choose_server(SERVER_ID);
+        let new = until_signed_in(&mut watch).await;
+        assert!(old.client.get_user_views(&Default::default()).await.is_err());
+        assert!(matches!(&*watch.borrow_and_update(), State::SignedIn(s) if Arc::ptr_eq(s, &new)));
+        assert_eq!(home.token().as_deref(), Some(TOKEN));
     });
 }
 

@@ -102,21 +102,6 @@ mod tests {
         text
     }
 
-    /// A server that answers every request with this.
-    async fn answers(answer: String) -> Client {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let c = client();
-        c.set_base_url(crate::normalize_address(&l.local_addr().unwrap().to_string()).unwrap());
-        tokio::spawn(async move {
-            while let Ok((mut s, _)) = l.accept().await {
-                let _ = s.read(&mut [0; 4096]).await;
-                let _ = s.write_all(answer.as_bytes()).await;
-            }
-        });
-        c
-    }
-
     #[test]
     fn names_of_secrets_stay_and_what_they_name_goes() {
         for (text, want) in [
@@ -156,7 +141,8 @@ mod tests {
     #[tokio::test]
     async fn what_the_server_says_is_told_without_the_token() {
         let page = "Nothing at /x?ApiKey=tok123, nor for tok123.";
-        let c = answers(format!("HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len())).await;
+        let c = client();
+        c.set_base_url(crate::testing::server("404 Not Found", "", page).await);
         for e in [c.get_public_system_info().await.unwrap_err(), c.open_download(&c.original_url("x"), 0, None).await.unwrap_err()] {
             assert_eq!(e.to_string(), "server returned 404 Not Found: Nothing at /x?ApiKey=…, nor for ….");
         }

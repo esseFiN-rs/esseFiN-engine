@@ -81,7 +81,10 @@ pub struct Client {
     http: reqwest::Client,
     device: Arc<RwLock<DeviceInfo>>,
     state: Arc<RwLock<State>>,
+    unauthorized: Arc<RwLock<Option<Unauthorized>>>,
 }
+
+type Unauthorized = Arc<dyn Fn() + Send + Sync>;
 
 const HEADER_VALUE: &AsciiSet = &CONTROLS.add(b'"').add(b',').add(b'=');
 const PATH_SEGMENT: &AsciiSet =
@@ -269,7 +272,24 @@ impl Client {
         let http = http_builder(&format!("{}/{}", device.client.replace(' ', ""), device.version))
             .connect_timeout(std::time::Duration::from_secs(10))
             .build()?;
-        Ok(Client { http, device: Arc::new(RwLock::new(device)), state: Arc::default() })
+        Ok(Client { http, device: Arc::new(RwLock::new(device)), state: Arc::default(), unauthorized: Arc::default() })
+    }
+
+    /// Calls `f` each time the server answers a request of this client or of a clone with 401: it
+    /// does not take the token any more. Only the last `f` that was set is called. An answer that
+    /// came from elsewhere does not count, nor does the web socket, nor what goes through
+    /// [`Client::http`]. (`f` must not hold the client: neither would ever be freed.)
+    pub fn on_unauthorized(&self, f: impl Fn() + Send + Sync + 'static) {
+        *self.unauthorized.write().unwrap() = Some(Arc::new(f));
+    }
+
+    /// Looks at an answer that is no success.
+    pub(crate) fn refused(&self, resp: &reqwest::Response) {
+        // (Asked for by its address, for one that sent us on to somebody else.)
+        if resp.status() == StatusCode::UNAUTHORIZED && self.is_own(resp.url().as_str()) {
+            let f = self.unauthorized.read().unwrap().clone();
+            f.into_iter().for_each(|f| f());
+        }
     }
 
     /// The underlying HTTP client (for downloads that need streaming).
@@ -379,6 +399,7 @@ impl Client {
         if status.is_success() {
             return Ok(resp);
         }
+        self.refused(&resp);
         let code = resp.headers().get("X-Application-Error-Code").and_then(|v| v.to_str().ok()).map(str::to_owned);
         if let Some(h) = FAILURE_HANDLER.get() {
             h(status, code);
@@ -491,6 +512,25 @@ impl<T: QueryValue> QueryValue for [T] {
 }
 
 #[cfg(test)]
+mod testing {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// A server that answers every request with this. A header ends its line itself.
+    pub async fn server(status: &str, header: &str, body: &str) -> url::Url {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", l.local_addr().unwrap());
+        let answer = format!("HTTP/1.1 {status}\r\n{header}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = l.accept().await {
+                let _ = s.read(&mut [0; 4096]).await;
+                let _ = s.write_all(answer.as_bytes()).await;
+            }
+        });
+        address.parse().unwrap()
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -522,6 +562,22 @@ mod tests {
         );
         c.set_token(Some("tok".into()));
         assert!(c.auth_header().ends_with(", Token=\"tok\""));
+    }
+
+    /// One that sends us on to somebody else has not refused anything itself.
+    #[tokio::test]
+    async fn only_the_server_itself_can_refuse_the_sign_in() {
+        let refuses = testing::server("401 Unauthorized", "", "").await;
+        let sends_on = testing::server("302 Found", &format!("Location: {refuses}\r\n"), "").await;
+        let c = client();
+        let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+        c.on_unauthorized(move || tell.send(()).unwrap());
+        c.set_base_url(sends_on);
+        assert!(c.clone().get_current_user().await.unwrap_err().is_unauthorized());
+        assert!(told.try_recv().is_err());
+        c.set_base_url(refuses);
+        assert!(c.clone().get_current_user().await.unwrap_err().is_unauthorized());
+        assert!(told.try_recv().is_ok() && told.try_recv().is_err());
     }
 
     #[test]

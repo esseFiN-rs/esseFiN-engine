@@ -276,6 +276,16 @@ impl SignIn {
         self.leave(&mut self.0.now.lock());
     }
 
+    /// The server takes the token of the session no longer: the device was removed there, or the
+    /// password changed. Of many requests that fail the first ends the turn, and with it this.
+    fn turned_away(&self, turn: u64) {
+        let mut now = self.0.now.lock();
+        if now.turn == turn {
+            log::info!("the server does not take the sign-in any more");
+            self.leave(&mut now);
+        }
+    }
+
     fn leave(&self, now: &mut Now) {
         let SignInState::SignedIn(session) = self.shown() else { return };
         session::forget_user(&self.0.storage, &session.server.id);
@@ -548,6 +558,12 @@ impl SignIn {
                 (None, _) => {}
             }
             let server = session::save_server(&self.0.storage, server);
+            let sign_in = Arc::downgrade(&self.0);
+            client.on_unauthorized(move || {
+                if let Some(s) = sign_in.upgrade() {
+                    Self(s).turned_away(turn);
+                }
+            });
             let live = Live::new(client.clone());
             let session = Session { server, client: client.clone(), user: signed.user, public_info, settings, live };
             state.send_replace(SignInState::SignedIn(Arc::new(session)));
