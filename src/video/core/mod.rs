@@ -514,6 +514,43 @@ impl Core {
         results
     }
 
+    /// These options were set by something that is below the settings. What the settings for
+    /// subtitles, the user's `mpv.conf` and "Extra options" say goes over it again, in this order.
+    pub fn subtitles_over(&self, get: config::Get, options: &[&str]) {
+        // (An option can have several names.)
+        let named = |name: &str| self.mpv.get_string(&format!("option-info/{name}/name")).unwrap_or_else(|_| name.to_owned());
+        let settings = config::subtitle_options(get);
+        let touched: Vec<String> = options.iter().copied().chain(settings.iter().map(|(k, _)| k.as_str())).map(named).collect();
+        for (k, v) in &settings {
+            set_one(&self.mpv, k, v);
+        }
+        let user = self.inner.borrow().user_opts.clone();
+        for (k, v) in group_list_changes(&user, &|k| modifier_base(&self.mpv, k)) {
+            let list = k.strip_suffix(LIST_GROUP);
+            if !touched.contains(&named(list.unwrap_or(&k))) {
+                continue;
+            }
+            match list {
+                Some(base) => {
+                    let start = settings.iter().find(|(n, _)| n == base).map(|(_, v)| v.clone());
+                    let start = start.or_else(|| self.inner.borrow().base.get(base).cloned());
+                    self.apply_list_group(base, start, &v);
+                }
+                None => {
+                    set_one(&self.mpv, &k, &v);
+                }
+            }
+        }
+        if let Value::String(other) = get("other", "other_conf") {
+            for (k, v) in config::parse_other_conf(&other) {
+                // (An entry for a list that nobody touched is in it still.)
+                if modifier_base(&self.mpv, &k).is_none_or(|list| touched.contains(&named(&list))) {
+                    set_one(&self.mpv, &k, &v);
+                }
+            }
+        }
+    }
+
     /// Apply a list group of the user (see [`lists`]): reset the list to `start`, then replay the
     /// user's lines in file order.
     fn apply_list_group(&self, base: &str, start: Option<String>, lines: &str) -> bool {
@@ -854,6 +891,9 @@ impl Core {
     }
     pub fn muted(&self) -> bool {
         self.inner.borrow().muted
+    }
+    pub fn display_rate(&self) -> Option<f64> {
+        self.inner.borrow().display_rate
     }
     /// The display refresh rate changed (or was first measured): update `display-fps-override`
     /// and the per-refresh-rate audio delay (DESK-121, DESK-143).

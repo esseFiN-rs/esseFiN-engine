@@ -3,6 +3,7 @@
 //!
 //! No command waits for mpv or for the server. What draws the video brings a [`Screen`].
 
+pub mod config;
 mod desk;
 mod display;
 mod failed;
@@ -10,6 +11,7 @@ mod files;
 mod finder;
 mod matching;
 mod frame;
+pub mod info;
 mod input;
 pub mod keys;
 mod menus;
@@ -37,11 +39,13 @@ use jellyfin_api::models::{BaseItemDto, SessionInfoDto};
 use mpv::{Mpv, Node};
 use tokio::sync::{broadcast, mpsc as channel, oneshot, watch};
 
+pub use self::config::{ConfigState, MpvConfig};
 pub use self::desk::Around;
 use self::desk::{Desk, Out};
 pub use self::display::Display;
 pub use self::finder::{Finder, FinderMark, FinderQuestion, FinderRow, FinderState, FinderView};
 pub use self::frame::Target as FrameTarget;
+pub use self::info::{Info, InfoState};
 use self::keys::PlayerKey;
 pub use self::menus::Menu;
 pub use self::probe::Facts;
@@ -136,6 +140,16 @@ impl Player {
     /// "Find subtitles": opened with [`Wants::FindSubtitles`] and by the panel.
     pub fn finder(&self) -> Finder {
         Finder(self.clone())
+    }
+
+    /// Playback info: opened with [`Wants::Statistics`].
+    pub fn info(&self) -> Info {
+        Info(self.clone())
+    }
+
+    /// "Player configuration (mpv)", which the settings open.
+    pub fn mpv_config(&self) -> MpvConfig {
+        MpvConfig(self.clone())
     }
 
     // ------------------------------------------------------------------------------ drawing
@@ -359,15 +373,19 @@ impl Player {
         self.by_hand(move |d| d.set_second_subtitle(index));
     }
 
+    /// What a file dialog for [`Player::add_subtitles`] shows.
+    pub const SUBTITLE_FILES: &[&str] = tracks::EXTENSIONS;
+
     /// Whether a file can be added as subtitles, by its name: to say so while it is held over the
-    /// window.
+    /// window (the texts `SubDrop` and `SubDropBad`).
     pub fn takes_subtitles(name: &str) -> bool {
         tracks::takes(name)
     }
 
-    /// A subtitle file of this computer for what plays.
-    pub fn add_subtitles(&self, file: PathBuf) {
-        self.by_hand(move |d| d.add_subtitles(file));
+    /// Files of this computer for what plays, all that were chosen or dropped at once: subtitles,
+    /// or archives (zip, 7z) with some. When it is not clear which one fits, the finder asks.
+    pub fn add_subtitles(&self, files: Vec<PathBuf>) {
+        self.by_hand(move |d| d.add_subtitles(files));
     }
 
     /// In seconds; more is later.

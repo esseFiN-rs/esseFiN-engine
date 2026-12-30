@@ -12,11 +12,14 @@ use media_rules::volume::Wheel;
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
 
+use super::config::{self, ConfigState};
 use super::display::Display;
 use super::frame::Jobs;
 use super::matching::Before;
 use super::offers::Offers;
-use super::probe::Probe;
+use super::info::{self, InfoState};
+use super::probe::{Log, Probe};
+use super::screen::Place;
 use super::skips::SkipChain;
 use super::snapshot::*;
 use super::visit::Visit;
@@ -50,6 +53,8 @@ pub struct Out {
     pub state: watch::Sender<PlayerState>,
     pub position: watch::Sender<Position>,
     pub finder: watch::Sender<FinderState>,
+    pub info: watch::Sender<InfoState>,
+    pub config: watch::Sender<ConfigState>,
     pub events: broadcast::Sender<PlayerEvent>,
 }
 
@@ -59,6 +64,8 @@ impl Out {
             state: watch::channel(Self::nothing()).0,
             position: watch::channel(Position::default()).0,
             finder: watch::channel(FinderState::default()).0,
+            info: watch::channel(InfoState::default()).0,
+            config: watch::channel(ConfigState::default()).0,
             events: broadcast::channel(64).0,
         }
     }
@@ -72,6 +79,8 @@ impl Out {
         self.state.send_replace(Self::nothing());
         self.position.send_replace(Position::default());
         self.finder.send_replace(FinderState::default());
+        self.info.send_replace(InfoState::default());
+        self.config.send_replace(ConfigState::default());
     }
 }
 
@@ -105,6 +114,8 @@ pub struct Surroundings {
     /// The picture needs no [`Screen`](super::Screen).
     pub drawn: bool,
     pub keys: Arc<Keys>,
+    pub place: Arc<Place>,
+    pub log: Arc<Log>,
 }
 
 pub struct Desk {
@@ -119,6 +130,12 @@ pub struct Desk {
     pub(super) sleep: sleep::State,
     pub(super) failed: failed::State,
     pub(super) finder: finder::Holder,
+    pub(super) info: info::Holder,
+    pub(super) config: config::Holder,
+    pub(super) place: Arc<Place>,
+    pub(super) log: Arc<Log>,
+    /// The program draws the picture with a [`Screen`](super::Screen).
+    pub(super) screened: bool,
     pub(super) visit: RefCell<Visit>,
     pub(super) stale: RefCell<Vec<String>>,
     pub(super) skips: RefCell<SkipChain>,
@@ -126,6 +143,8 @@ pub struct Desk {
     pub(super) jobs: RefCell<Jobs>,
     /// The screen, when its rate can follow the video.
     pub(super) display: Option<Box<dyn Display>>,
+    /// Its rate before the first video changed it.
+    pub(super) rate_before: Cell<Option<f64>>,
     keys: Arc<Keys>,
     pub(super) wheel: RefCell<Wheel>,
     /// An entry of the queue that was just taken out.
@@ -161,7 +180,7 @@ pub struct Desk {
 
 impl Desk {
     pub fn new(ctx: Rc<World>, out: Out, own: UserMpv, probe: Rc<Probe>, surroundings: Surroundings) -> Rc<Self> {
-        let Surroundings { pictures, listening, display, drawn, keys } = surroundings;
+        let Surroundings { pictures, listening, display, drawn, keys, place, log } = surroundings;
         let desk = Rc::new_cyclic(|me: &Weak<Desk>| Self {
             ctx,
             out,
@@ -174,12 +193,18 @@ impl Desk {
             sleep: Default::default(),
             failed: Default::default(),
             finder: Default::default(),
+            info: Default::default(),
+            config: Default::default(),
+            place,
+            log,
+            screened: !drawn,
             visit: Default::default(),
             stale: Default::default(),
             skips: Default::default(),
             probe,
             jobs: Default::default(),
             display,
+            rate_before: Cell::default(),
             keys,
             wheel: RefCell::default(),
             removed: Default::default(),
@@ -201,6 +226,9 @@ impl Desk {
             unlifted: Cell::default(),
             subtitle: Cell::default(),
         });
+        let me = desk.me.clone();
+        desk.ctx.core.set_first(move |ev| me.upgrade().is_some_and(|d| info::takes(&d, ev) || d.probe.takes(ev)));
+        info::start(&desk);
         let me = desk.me.clone();
         desk.ctx.core.subscribe(move |ev| {
             if let Some(d) = me.upgrade() {
@@ -300,6 +328,7 @@ impl Desk {
     // ------------------------------------------------------------------------------ what happens
 
     fn on_core(self: &Rc<Self>, ev: &CoreEvent) {
+        info::on_core(self, ev);
         match ev {
             // The mode follows the shape of the decoded video (PLAY-101).
             CoreEvent::VideoAspect(shape) => {
@@ -492,6 +521,7 @@ impl Desk {
         if n.is_video() && pb.is_fullscreen_playback() {
             self.coming(&n.item);
             self.open();
+            info::video_started(self);
         } else if !n.is_video() {
             // A song took the place of the video: the player would stay black over it.
             self.close();
@@ -588,6 +618,7 @@ impl Desk {
         self.set_sleep(media_rules::sleep::Sleep::Off, None);
         self.dismiss();
         finder::leave(self, false);
+        info::leave(self);
         *self.clock.borrow_mut() = None;
         self.end_skips();
         self.reset_at.set(None);
@@ -719,6 +750,7 @@ impl Desk {
         let Some(n) = self.now().filter(|n| can_reset(&n.item)) else { return };
         self.end_skips();
         if self.ctx.playback.reset_player() {
+            info::reset(self);
             self.reset_at.set(Some(Instant::now()));
             self.sought.set(None);
             self.keep_up_next();
@@ -757,6 +789,7 @@ impl Desk {
             length: if n.duration > 0.0 { n.duration } else { length },
             can_seek: n.can_seek(),
             can_reset: can_reset(&n.item),
+            can_add_subtitles: self.takes_files(),
             version: n.source.name.clone().filter(|_| several),
             method: Some(n.stream.play_method.clone()),
             chapters: self.chapters(&n),

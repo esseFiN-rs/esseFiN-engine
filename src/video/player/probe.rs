@@ -14,6 +14,7 @@ use mpv::{Event, Mpv, Node};
 use tokio::sync::{broadcast, oneshot, watch};
 
 use super::desk::Desk;
+use super::info::{SniffState, sniff_into};
 use crate::settings::Shared;
 use crate::video::core::{Core, LogLine, without_tokens};
 use crate::video::device_profile::ProfileSettings;
@@ -33,17 +34,16 @@ pub struct Probe {
 
 impl Probe {
     pub fn new(core: &Core) -> Rc<Self> {
-        let probe = Rc::new(Self { mpv: core.mpv().clone(), next: Cell::new(FIRST_ID), asked: Default::default(), looked_at: Default::default() });
-        let me = Rc::downgrade(&probe);
-        core.set_first(move |ev| me.upgrade().is_some_and(|p| p.takes(ev)));
-        probe
+        Rc::new(Self { mpv: core.mpv().clone(), next: Cell::new(FIRST_ID), asked: Default::default(), looked_at: Default::default() })
     }
 
     fn id(&self) -> u64 {
         self.next.replace(self.next.get() + 1)
     }
 
-    fn takes(&self, ev: &Event) -> bool {
+    /// True: the event is an answer to a question of here. (The ids of the panel are above all of
+    /// these: it is asked first.)
+    pub fn takes(&self, ev: &Event) -> bool {
         match ev {
             Event::GetPropertyReply { reply, error, value, .. } if *reply >= FIRST_ID => {
                 if let Some(who) = self.asked.borrow_mut().remove(reply) {
@@ -103,6 +103,8 @@ impl Probe {
 pub struct Log {
     lines: broadcast::Sender<LogLine>,
     kept: Shared<(VecDeque<LogLine>, VecDeque<LogLine>)>,
+    /// What those of the output said, for the playback info.
+    output: Shared<SniffState>,
 }
 
 /// So many of each kind are kept.
@@ -110,13 +112,14 @@ const KEPT: usize = 200;
 
 impl Default for Log {
     fn default() -> Self {
-        Self { lines: broadcast::channel(512).0, kept: Default::default() }
+        Self { lines: broadcast::channel(512).0, kept: Default::default(), output: Default::default() }
     }
 }
 
 impl Log {
     /// On the thread that waits for mpv.
     pub fn hear(&self, line: &LogLine) {
+        sniff_into(&mut self.output.lock(), &line.prefix, &line.text);
         let of_output = line.prefix.starts_with("vo/") || matches!(line.prefix.as_str(), "libmpv_render" | "vd");
         {
             let mut kept = self.kept.lock();
@@ -127,6 +130,10 @@ impl Log {
             list.push_back(line.clone());
         }
         let _ = self.lines.send(line.clone());
+    }
+
+    pub fn of_output<R>(&self, look: impl FnOnce(&SniffState) -> R) -> R {
+        look(&self.output.lock())
     }
 
     pub fn listen(&self) -> broadcast::Receiver<LogLine> {
@@ -228,6 +235,8 @@ mod tests {
         tell(async || {
             let core = core();
             let probe = Probe::new(&core);
+            let first = probe.clone();
+            core.set_first(move |ev| first.takes(ev));
             let ask = |name: &str| {
                 let (send, answer) = oneshot::channel();
                 probe.ask(name, send);

@@ -1,0 +1,5 @@
+# A d3d11va-copy decoder creates a standalone D3D11 device: its lines must not reach the
+# headline (only vo/ prefixes describe the video output's device).
+[vd] Using Direct3D 11 feature level 11_0
+[ffmpeg/video] Device Name: Some decoder device
+[vd] Using hardware decoding (d3d11va-copy).

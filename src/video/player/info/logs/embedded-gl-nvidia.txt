@@ -1,0 +1,8 @@
+# Embedded mode (libmpv render API on the app's OpenGL context), NVIDIA.
+[libmpv_render] GL_VERSION='4.6.0 NVIDIA 595.95'
+[libmpv_render] GL_VENDOR='NVIDIA Corporation'
+[libmpv_render] GL_RENDERER='NVIDIA GeForce RTX 5060 Laptop GPU/PCIe/SSE2'
+[libmpv_render] GL_SHADING_LANGUAGE_VERSION='4.60 NVIDIA'
+[libmpv_render] Using the gpu-next renderer.
+[vd] Using hardware decoding (d3d11va-copy).
+[cplayer] VO: [libmpv] 1280x720 nv12

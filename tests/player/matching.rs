@@ -54,15 +54,13 @@ async fn plays(s: &Stage, track: bool) -> BaseItemDto {
     }
     s.player.play(vec![film.clone()], PlayOptions::default());
     s.plays(&film).await;
-    // (Its server is a film file: it stays there.)
-    std::mem::forget(raw);
     film
 }
 
 fn add(s: &Stage, name: &str, text: &str) {
     let path = s.folder.0.join(name);
     std::fs::write(&path, text).unwrap();
-    s.player.add_subtitles(path);
+    s.player.add_subtitles(vec![path]);
 }
 
 async fn moved(s: &Stage, what: &str) -> String {

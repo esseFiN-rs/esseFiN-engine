@@ -85,6 +85,8 @@ pub struct Playing {
     pub can_seek: bool,
     pub can_reset: bool,
     pub can_rate: bool,
+    /// It takes subtitle files, found ones and those of this computer.
+    pub can_add_subtitles: bool,
     pub favorite: bool,
     /// Which version plays, and how it comes.
     pub version: Option<String>,

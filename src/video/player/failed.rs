@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use media_rules::retry::{Cause, Failures, Offer, Server, offer};
 
 use super::desk::Desk;
+use super::info;
 use super::snapshot::{Asks, Question};
 
 /// How long the server has to answer, and the time between two questions.
@@ -65,8 +66,14 @@ impl Desk {
                     self.close();
                 }
             }
-            (Asks::Convert, Some(f)) if yes => pb.try_converted(f),
-            (_, Some(f)) if yes => pb.try_again(f),
+            (Asks::Convert, Some(f)) if yes => {
+                info::tried_again(self);
+                pb.try_converted(f);
+            }
+            (_, Some(f)) if yes => {
+                info::tried_again(self);
+                pb.try_again(f);
+            }
             (_, Some(_)) => {
                 self.close();
                 pb.give_up();
@@ -125,6 +132,7 @@ impl Desk {
     fn go_on(&self) {
         self.failed.failures.borrow_mut().went_on(Instant::now());
         if let Some(f) = self.ctx.playback.last_failure() {
+            info::tried_again(self);
             self.ctx.playback.try_again(f);
         }
     }

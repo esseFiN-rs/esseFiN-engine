@@ -509,6 +509,22 @@ pub fn started(d: &Rc<Desk>) {
     }
 }
 
+/// "Which file is it?": several files of this computer, the likeliest first.
+pub fn open_with(d: &Rc<Desk>, files: Vec<Found>) {
+    let Some(now) = playing(d) else { return };
+    let just_asks = !is_open(d) || on_page(d);
+    if just_asks {
+        open(d, now);
+    }
+    with(d, |s| {
+        s.just_asks |= just_asks;
+        s.next_run();
+        s.go(FinderView::Files);
+        s.pack = files;
+    });
+    draw(d);
+}
+
 fn back(d: &Rc<Desk>) {
     if !with(d, State::back) {
         close(d);

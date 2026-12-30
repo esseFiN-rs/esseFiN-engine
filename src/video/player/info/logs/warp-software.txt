@@ -1,0 +1,6 @@
+# No GPU: Windows' software adapter (WARP).
+[vo/gpu-next/d3d11] Using Direct3D 11 feature level 11_1
+[vo/gpu-next/d3d11] Using a software adapter
+[vo/gpu-next/libplacebo] Direct3D 11 device properties:
+    Device Name: Microsoft Basic Render Driver
+    Device ID: 1414:008c (rev 00)

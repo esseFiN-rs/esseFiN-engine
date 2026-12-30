@@ -1,6 +1,5 @@
 //! The audio and subtitle lists of the panel, and choosing from them.
 
-use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use jellyfin_api::models::{MediaStream, MediaStreamType, SubtitleDeliveryMethod};
@@ -8,8 +7,7 @@ use jellyfin_api::models::{MediaStream, MediaStreamType, SubtitleDeliveryMethod}
 use super::desk::Desk;
 use super::rules::{second_line_candidates, track_detail, track_name};
 use super::snapshot::{PlayerEvent, Track, Tracks};
-use super::files::Found;
-use crate::video::own_subtitles::Kind;
+use subtitle_files::names::Kind;
 use crate::video::{own_subtitles, show_memory, subtitle_offset};
 
 fn row(s: &MediaStream, chosen: i32, duplicate: bool) -> Track {
@@ -148,33 +146,14 @@ impl Desk {
     pub fn open_delay_bar(self: &Rc<Self>, on: bool) {
         self.show(|s| s.delay.open = on && s.delay.possible);
     }
-
-    /// A subtitle file from this computer for what plays; it comes on at once.
-    pub fn add_subtitles(self: &Rc<Self>, file: PathBuf) {
-        let Some(now) = self.now().filter(|n| n.is_video()) else { return };
-        let d = self.clone();
-        tokio::task::spawn_local(async move {
-            let read = tokio::task::spawn_blocking(move || read_subtitles(&file)).await;
-            let Some(found) = read.ok().flatten() else { return d.tell(PlayerEvent::Say(d.tr("SubDropBad"))) };
-            d.put(&now.item, now.source.id.as_deref(), found, "SubAdded").await;
-        });
-    }
 }
 
-/// By the name of a file.
+/// What a file dialog shows.
+pub const EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "vtt", "sup", "zip", "7z"];
+
+/// By the name of a file: subtitles, or an archive that may hold some.
 pub fn takes(name: &str) -> bool {
-    !Kind::of(name).ext().is_empty()
-}
-
-/// None: it is no subtitle file, or too large for one.
-fn read_subtitles(file: &Path) -> Option<Found> {
-    const MOST: u64 = 200 << 20;
-    let name = file.file_name()?.to_string_lossy().into_owned();
-    let kind = Kind::of(&name);
-    if kind.ext().is_empty() || file.metadata().ok()?.len() > MOST {
-        return None;
-    }
-    Some(Found { name, kind, data: std::fs::read(file).ok()?, lang: None, from: own_subtitles::From::File })
+    Kind::of(name) != Kind::Other
 }
 
 #[cfg(test)]
@@ -183,9 +162,9 @@ mod tests {
 
     #[test]
     fn which_files_are_subtitles() {
-        assert!(["Film.srt", "film.en.ASS", "a.vtt", "b.sup"].iter().all(|n| takes(n)));
-        // (An archive is not opened yet.)
-        assert!(!["Film.mkv", "notes", "subs.zip", ""].iter().any(|n| takes(n)));
+        assert!(["Film.srt", "film.en.ASS", "a.vtt", "b.sup", "subs.zip", "Subs.7Z"].iter().all(|n| takes(n)));
+        assert!(!["Film.mkv", "notes", "subs.rar", ""].iter().any(|n| takes(n)));
+        assert!(EXTENSIONS.iter().all(|e| takes(&format!("a.{e}"))), "the dialog offers nothing that is refused");
     }
 
     fn stream(index: i32, kind: MediaStreamType, title: &str) -> MediaStream {

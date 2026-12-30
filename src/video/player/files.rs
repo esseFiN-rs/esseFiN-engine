@@ -1,5 +1,6 @@
 //! From a subtitle file, of this computer or of the server, to a track of a video.
 
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use jellyfin_api::models::{BaseItemDto, BaseItemKind, MediaSourceInfo, MediaStream};
@@ -8,6 +9,7 @@ use subtitle_files::names::{Kind, Lang, Trust, Want, parse, rank_names};
 use subtitle_files::open::{Bad, Limits, Opened, TextFile, open};
 
 use super::desk::Desk;
+use super::{finder, tracks};
 use super::snapshot::PlayerEvent;
 use crate::video::own_subtitles::{self as own, Added, From};
 use crate::video::{show_memory, subtitle_offset};
@@ -48,6 +50,41 @@ pub async fn unpack(name: &str, data: Vec<u8>) -> Result<Vec<Found>, &'static st
     let name = name.to_owned();
     let opened = tokio::task::spawn_blocking(move || open(&name, data, &Limits::default())).await;
     opened.unwrap_or(Err(Bad::Archive)).map(found_in).map_err(problem)
+}
+
+/// Reads files of this computer. What is no subtitle file says why, unless another one is. Takes a
+/// while: beside the player's thread.
+pub fn read(files: &[PathBuf], limits: &Limits) -> Result<Vec<Found>, &'static str> {
+    let mut found = Vec::new();
+    let mut why = None;
+    for path in files {
+        match read_one(path, limits) {
+            Ok(opened) => found.extend(found_in(opened)),
+            Err(e) => why = why.or(Some(e)),
+        }
+    }
+    if found.is_empty() { Err(why.unwrap_or("SubDropBad")) } else { Ok(found) }
+}
+
+fn read_one(path: &Path, limits: &Limits) -> Result<Opened, &'static str> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if !tracks::takes(&name) {
+        return Err("SubDropBad");
+    }
+    let unreadable = |e: std::io::Error| {
+        log::warn!("subtitle file: {e}");
+        "SubDropBad"
+    };
+    // (Before a film with a wrong name is read into memory. A pipe would never end.)
+    let about = std::fs::metadata(path).map_err(unreadable)?;
+    if !about.is_file() {
+        return Err("SubDropBad");
+    }
+    if about.len() > limits.of(&name) as u64 {
+        return Err("SubTooBig");
+    }
+    let data = std::fs::read(path).map_err(unreadable)?;
+    open(&name, data, limits).map_err(problem)
 }
 
 /// The episode or film, as file names are read for it.
@@ -98,6 +135,29 @@ impl Desk {
     /// What plays can have an added file: a video of the server.
     pub fn takes_files(&self) -> bool {
         self.now().is_some_and(|n| n.is_video() && !n.is_live() && n.item.id.is_some()) && self.ctx.who().is_some()
+    }
+
+    /// Files of this computer for what plays: subtitles or archives with some. The one that fits
+    /// comes on at once; the finder asks when that is not clear.
+    pub fn add_subtitles(self: &Rc<Self>, files: Vec<PathBuf>) {
+        let Some(now) = self.now().filter(|_| self.takes_files()) else { return };
+        let d = self.clone();
+        tokio::task::spawn_local(async move {
+            let read = tokio::task::spawn_blocking(move || read(&files, &Limits::default())).await;
+            let mut found = match read.unwrap_or(Err("SubDropBad")) {
+                Ok(f) => f,
+                Err(key) => return d.tell(PlayerEvent::Say(d.tr(key))),
+            };
+            let names: Vec<&str> = found.iter().map(|f| f.name.as_str()).collect();
+            match choose(&names, &want(&now.item, &now.source)) {
+                Pick::This(i) => {
+                    d.put(&now.item, now.source.id.as_deref(), found.swap_remove(i), "SubAdded").await;
+                }
+                // (Not over the next video, which came meanwhile.)
+                Pick::Ask(order) if d.now().is_some_and(|n| n.item.id == now.item.id) => finder::open_with(&d, finder::sorted(found, order)),
+                Pick::Ask(_) => {}
+            }
+        });
     }
 
     /// Stores a file for a video, turns it on and says so (`said`: a text key, or nothing). Its
@@ -157,6 +217,35 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_are_read_and_refused() {
+        let dir = std::env::temp_dir().join(format!("essefin-add-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(dir.join("folder.srt")).unwrap();
+        let put = |name: &str, data: &[u8]| {
+            std::fs::write(dir.join(name), data).unwrap();
+            dir.join(name)
+        };
+        let good = put("a.srt", "\u{feff}1\r\n00:00:01,000 --> 00:00:02,000\r\nline\r\n".as_bytes());
+        let empty = put("b.srt", b"");
+        let film = put("c.mkv", b"\x1aE\xdf\xa3");
+        let damaged = put("d.7z", b"nothing of the kind");
+        let small = Limits { text: 40, ..Default::default() };
+        let l = Limits::default();
+        let ok = read(&[film.clone(), damaged.clone(), good.clone()], &l).unwrap();
+        assert_eq!((ok.len(), ok[0].name.as_str(), ok[0].kind), (1, "a.srt", Kind::Srt));
+        assert!(ok[0].data.starts_with(b"1"), "without the byte order mark");
+        assert_eq!(read(&[good.clone(), good.clone()], &l).unwrap().len(), 2);
+        assert_eq!(read(&[good], &small), Err("SubTooBig"));
+        assert_eq!(read(&[empty], &l), Err("SubEmpty"));
+        assert_eq!(read(std::slice::from_ref(&film), &l), Err("SubDropBad"));
+        assert_eq!(read(std::slice::from_ref(&damaged), &l), Err("SubArchiveBad"));
+        assert_eq!(read(&[film, damaged], &l), Err("SubDropBad"), "the first one says why");
+        assert_eq!(read(&[dir.join("gone.srt")], &l), Err("SubDropBad"));
+        assert_eq!(read(&[dir.join("folder.srt")], &l), Err("SubDropBad"));
+        assert_eq!(read(&[], &l), Err("SubDropBad"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn the_file_for_the_episode() {
