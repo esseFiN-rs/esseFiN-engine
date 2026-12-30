@@ -246,6 +246,8 @@ struct Inner {
     changing_stream: bool,
     progress_timer: Option<Task>,
     endpoint: Option<Endpoint>,
+    /// The loudness of what plays is changed by so many dB.
+    gain_db: Option<f64>,
     play_options: PlayOptions,
     generation: u64,
     /// Next negotiation disables direct play (transcode retry, PLAY-068).
@@ -456,6 +458,15 @@ impl Manager {
     /// An item is on its way (chosen, its file not loaded yet).
     pub fn is_starting(&self) -> bool {
         self.inner.borrow().start.on
+    }
+
+    /// Where the server is, once a play has asked for it.
+    pub fn known_endpoint(&self) -> Option<Endpoint> {
+        self.inner.borrow().endpoint
+    }
+
+    pub fn gain_db(&self) -> Option<f64> {
+        self.inner.borrow().gain_db
     }
 
     pub fn is_playing(&self) -> bool {

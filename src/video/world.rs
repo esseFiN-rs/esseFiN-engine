@@ -6,11 +6,12 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::Instant;
 
-use jellyfin_api::models::BaseItemDto;
+use jellyfin_api::models::{BaseItemDto, MediaStreamType};
 use media_rules::ids::Who;
 use media_rules::tracks::{Chosen, OwnChoice, choose_audio, choose_subtitle};
 
 use super::core::Core;
+use super::core::tracks::map_stream;
 use super::manager::{Carried, Deps, Manager};
 use super::show_memory::{self, Book};
 use super::{own_subtitles, play_settings, subtitle_offset};
@@ -32,6 +33,12 @@ pub struct World {
     pub last_input: Cell<Instant>,
     /// In pixels, 0 when it is not known.
     pub screen_width: Cell<i32>,
+    /// The picture is covered until the first frame of what was loaded last.
+    pub covered: Cell<bool>,
+    /// The second subtitle line; -1 is one that was switched off.
+    second: Cell<Option<i32>>,
+    /// The one to switch on when the file is open.
+    second_waits: Cell<Option<i32>>,
     say: Box<dyn Fn(String)>,
 }
 
@@ -59,6 +66,9 @@ impl World {
                 offsets: Default::default(),
                 last_input: Cell::new(Instant::now()),
                 screen_width: Cell::new(0),
+                covered: Cell::default(),
+                second: Cell::default(),
+                second_waits: Cell::default(),
                 say: Box::new(say),
             }
         })
@@ -80,10 +90,41 @@ impl World {
 
     /// The stream index of the second subtitle line.
     pub fn second_line(&self) -> Option<i32> {
-        None
+        self.second.get().filter(|i| *i >= 0)
     }
 
-    pub fn set_second_line(&self, _index: i32) {}
+    /// Another second subtitle line, or none (-1).
+    pub fn set_second_line(&self, index: i32) {
+        // While the file is opening mpv would forget it, or show the track that has its number in
+        // the file before.
+        let opens = self.covered.get() && !self.core.has_restarted();
+        self.second_waits.set(Some(index).filter(|i| opens && *i >= 0));
+        let had = self.second.replace(Some(index)).filter(|i| *i >= 0);
+        if opens || (index < 0 && had.is_none()) {
+            return;
+        }
+        let Some(n) = self.playback.now_playing() else { return };
+        let streams = n.source.media_streams.clone().unwrap_or_default();
+        let track = map_stream(&streams, MediaStreamType::Subtitle, Some(index).filter(|i| *i >= 0), Some(&n.stream.play_method));
+        self.core.select_secondary_sub(&track);
+    }
+
+    /// Something starts. `same`: what plays, with another stream: its second line comes back.
+    /// Otherwise the one remembered for its show comes.
+    pub fn second_line_starts(&self, same: bool) {
+        let before = self.second.take().filter(|i| *i >= 0).or(self.second_waits.get());
+        self.second_waits.set(if same { before } else { show_memory::second(self) });
+    }
+
+    /// The file is open: a second line that waits for it comes on.
+    pub fn restore_second_line(&self) {
+        // (Not when another one was chosen meanwhile.)
+        if let Some(i) = self.second_waits.take()
+            && self.second.get().is_none_or(|now| now == i)
+        {
+            self.set_second_line(i);
+        }
+    }
 
     /// The audio and the subtitle track an item starts with when the user picked none
     /// (`media_rules::tracks`). `source`: the version, when it is known.

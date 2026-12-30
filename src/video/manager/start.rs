@@ -491,6 +491,7 @@ impl Manager {
     /// Album/track normalization gain through an mpv `volume` filter (PLAY-044).
     pub(super) async fn apply_normalization(&self, api: &Client, item: &BaseItemDto) {
         let _ = self.player.mpv().command(&["af", "remove", normalization::FILTER_LABEL]);
+        self.inner.borrow_mut().gain_db = None;
         if item.media_type != Some(MediaType::Audio) {
             return;
         }
@@ -509,10 +510,10 @@ impl Manager {
                 .await
                 .and_then(|a| a.normalization_gain.map(f64::from));
         }
-        if let Some(db) = normalization::gain_db(&mode, track, album)
-            && let Err(e) = self.player.mpv().command(&["af", "add", &normalization::filter(db)])
-        {
-            log::warn!("normalization filter: {e}");
+        let Some(db) = normalization::gain_db(&mode, track, album) else { return };
+        match self.player.mpv().command(&["af", "add", &normalization::filter(db)]) {
+            Ok(()) => self.inner.borrow_mut().gain_db = Some(db),
+            Err(e) => log::warn!("normalization filter: {e}"),
         }
     }
 

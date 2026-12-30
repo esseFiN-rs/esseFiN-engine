@@ -157,6 +157,9 @@ pub struct LogLine {
     pub text: String,
 }
 
+pub type Heard = Box<dyn Fn(&LogLine) + Send>;
+type First = Rc<dyn Fn(&Event) -> bool>;
+
 /// What [`Core::new`] starts mpv with.
 #[derive(Default)]
 pub struct Start {
@@ -166,7 +169,7 @@ pub struct Start {
     /// ([`super::user_mpv`]).
     pub user_options: config::Opts,
     /// Hears every line of mpv's log at `v` and above, on the thread that waits for mpv.
-    pub heard: Option<Box<dyn Fn(&LogLine) + Send>>,
+    pub heard: Option<Heard>,
 }
 
 /// Work of the player's thread that waits for its time. Dropped, it is not done.
@@ -174,7 +177,7 @@ pub struct Start {
 pub struct Task(Option<tokio::task::AbortHandle>);
 
 impl Task {
-    fn new(work: impl Future<Output = ()> + 'static) -> Self {
+    pub fn new(work: impl Future<Output = ()> + 'static) -> Self {
         Self(Some(tokio::task::spawn_local(work).abort_handle()))
     }
 
@@ -299,7 +302,7 @@ struct Inner {
     /// user option falls back to.
     base: BTreeMap<String, String>,
     /// Sees every event first; what it takes, nobody else hears of.
-    first: Option<Rc<dyn Fn(&Event) -> bool>>,
+    first: Option<First>,
 }
 
 impl Inner {
@@ -941,6 +944,23 @@ impl Core {
 
     pub fn state(&self) -> PlaybackState {
         self.inner.borrow().sm.current()
+    }
+
+    /// A command of the user, as one line.
+    pub fn user_command(&self, line: &str) -> anyhow::Result<()> {
+        let words: Vec<Node> = line.split_whitespace().map(Node::from).collect();
+        anyhow::ensure!(!words.is_empty(), "an empty command");
+        self.mpv.command_node(&Node::Array(words))?;
+        if line.contains("aid") || line.contains("audio") {
+            self.audio_changed_by_hand();
+        }
+        Ok(())
+    }
+
+    /// A property as mpv writes it for people ("00:01:23", "75%").
+    pub fn osd_string(&self, name: &str) -> String {
+        let ask = Node::Array(vec!["expand-text".into(), format!("${{{name}}}").into()]);
+        self.mpv.command_node(&ask).ok().and_then(|n| n.as_str().map(str::to_owned)).unwrap_or_default()
     }
 
     /// `f` sees mpv's events before everybody else, and keeps those for which it says true.
