@@ -17,4 +17,5 @@ pub mod rows;
 pub mod session;
 pub mod sign_in;
 pub mod spoilers;
+pub mod start;
 pub mod tokens;

@@ -5,4 +5,6 @@
 pub mod header;
 pub mod overview;
 pub mod pictures;
+pub mod play;
 pub mod rules;
+pub mod tracks;
