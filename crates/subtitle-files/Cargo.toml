@@ -1,0 +1,20 @@
+[package]
+name = "subtitle-files"
+description = "Subtitle files without a window: names, archives, encodings, lines, and when they are said"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+encoding_rs = "0.8.44"
+chardetng = "1.0.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate", "deflate64"] }
+# Without AES, BZip2 and PPMd: such archives cannot be opened.
+sevenz-rust2 = { version = "0.28.0", default-features = false }
+
+[dev-dependencies]
+serde_json.workspace = true
+# Packs the test archives.
+sevenz-rust2 = { version = "0.28.0", default-features = false, features = ["compress"] }

@@ -77,6 +77,10 @@ opt-level = 2
 [profile.dev.package.fake-server]
 opt-level = 2
 
+# It compares lines with an hour of voices.
+[profile.dev.package.subtitle-files]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 4
