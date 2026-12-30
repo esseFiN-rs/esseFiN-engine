@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
-use jellyfin_api::generated::api::{GetItemParams, RefreshItemParams, RemoveItemFromPlaylistParams};
+use jellyfin_api::generated::api::{GetAncestorsParams, GetItemParams, RefreshItemParams, RemoveItemFromPlaylistParams};
 use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, MediaSourceInfo, MetadataRefreshMode};
 use jellyfin_api::{Client, Error};
 use serde_json::json;
@@ -32,6 +32,9 @@ pub type Failure = &'static str;
 /// The menu waits so long for the server before it opens with what is known. It does not change
 /// while it is open.
 pub const WAIT: Duration = Duration::from_millis(150);
+
+/// Deleting goes on without knowing the folders of the item after this.
+const FOLDERS_WAIT: Duration = Duration::from_secs(2);
 
 /// A menu that is open.
 #[derive(Clone)]
@@ -283,14 +286,21 @@ impl Delete {
         question(&self.session.covered(&self.item, true, tr_args), tr_args)
     }
 
-    /// Every page takes it out, and its own page is left. The error is a text to say.
+    /// Its own page is left, and every other one follows. The error is a text to say.
     pub async fn yes(self) -> Result<(), Failure> {
-        let id = self.item.id.clone().unwrap_or_default();
-        self.session.client.delete_item(&id).await.map_err(|e| start::failed("delete", &e, "ErrorDeletingItem"))?;
+        let (client, id) = (&self.session.client, self.item.id.clone().unwrap_or_default());
+        // Its library reads its items again when it hears of a change in it. Afterwards nobody
+        // knows any more which one it was.
+        let params = GetAncestorsParams { user_id: Some(self.session.user_id()) };
+        let folders = timeout(FOLDERS_WAIT, client.get_ancestors(&id, &params)).await;
+        let folders: Vec<String> = folders.ok().and_then(Result::ok).unwrap_or_default().into_iter().filter_map(|f| f.id).collect();
+        client.delete_item(&id).await.map_err(|e| start::failed("delete", &e, "ErrorDeletingItem"))?;
         // The server says it as well, but not at once.
-        let gone = json!({ "MessageType": "LibraryChanged", "Data": { "ItemsRemoved": [id] } });
+        let gone = json!({ "MessageType": "LibraryChanged", "Data": { "ItemsRemoved": [id], "FoldersRemovedFrom": folders } });
+        let teller = self.session.live.teller();
         // An error only says that nobody listens.
-        _ = self.session.live.teller().send(News::Message(Arc::new(gone)));
+        _ = teller.send(News::Message(Arc::new(gone)));
+        _ = teller.send(News::Marked);
         Ok(())
     }
 }

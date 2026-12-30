@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use essefin_engine::jellyfin::details::{Details, DetailsEvent, Timing as Calm};
+use essefin_engine::jellyfin::events;
 use essefin_engine::jellyfin::item_menu::{self, Action, Chosen, Env, Menu, Options, PlaylistEntry, RefreshMode, State, playlist_right};
+use essefin_engine::jellyfin::live::News;
 use essefin_engine::jellyfin::route::{DetailsTarget, Route};
 use essefin_engine::jellyfin::search::{Scope, Search};
 use essefin_engine::jellyfin::session::Session;
@@ -180,6 +182,38 @@ fn deleting_asks_first_and_every_page_follows() {
         assert_eq!(delete.yes().await, Ok(()));
         until(&mut found, "one less", |s| s.groups.iter().all(|g| g.row.id != "Movies" || g.all.is_empty())).await;
         let DetailsEvent::Leave(_) = tokio::time::timeout(Duration::from_secs(5), events.recv()).await.expect("the page is left").unwrap();
+    });
+}
+
+#[test]
+fn the_library_of_a_deleted_item_hears_of_it() {
+    run(async {
+        let fake = server().await;
+        let session = signed_in(&fake).await;
+        // The menu takes the item as the card has it.
+        fake.rule(fails("/Items/", 500));
+        fake.rule(answers(&format!("/Items/{}/Ancestors", id(100)), json!([{ "Id": id(50), "Type": "Folder" }, { "Id": id(10), "Type": "CollectionFolder" }])));
+        fake.rule(takes("DELETE", "/Items/"));
+        let film = BaseItemDto { can_delete: Some(true), ..card(100, K::Movie) };
+        let Chosen::AskDelete(delete) = menu(&session, film, Options::default()).await.choose(Action::Delete).await else { panic!("it did not ask") };
+        let mut news = session.live.listen();
+        delete.yes().await.unwrap();
+        let message = async {
+            loop {
+                if let Ok(News::Message(m)) = news.recv().await
+                    && m["MessageType"] == "LibraryChanged"
+                {
+                    return m;
+                }
+            }
+        };
+        let m = tokio::time::timeout(Duration::from_secs(5), message).await.expect("the message");
+        let change = events::parse_library_changed(&m["Data"]);
+        assert_eq!(change.items_removed, [id(100)]);
+        assert!(events::library_change_affects(&change, Some(&id(10))), "its library reads its items again");
+        assert!(!events::library_change_affects(&change, Some(&id(11))), "another one does not");
+        // Home asks for its rows at once.
+        assert!(matches!(tokio::time::timeout(Duration::from_secs(5), news.recv()).await, Ok(Ok(News::Marked))));
     });
 }
 
