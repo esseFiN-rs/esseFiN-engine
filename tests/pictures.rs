@@ -140,6 +140,8 @@ fn the_token_is_in_no_file() {
         assert!(!String::from_utf8_lossy(&std::fs::read(&files[0]).unwrap()).contains(TOKEN));
         assert_eq!(cache_key("http://h/Items/1/Images/Primary?tag=a&ApiKey=secret"), "http://h/Items/1/Images/Primary?tag=a");
         assert_eq!(cache_key("http://h/x?api_key=s"), "http://h/x");
+        // Of a client without an address.
+        assert!(!cache_key("/Items/1/Images/Primary?tag=a&ApiKey=secret").contains("secret"));
     });
 }
 

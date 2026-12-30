@@ -188,12 +188,8 @@ impl Client {
     /// sends `Range: bytes=<n>-` (and `If-Range` with `validator` when known). Any status other
     /// than 2xx / 416 is an [`Error::Status`].
     pub async fn open_download(&self, url: &str, resume_from: u64, validator: Option<&str>) -> Result<reqwest::Response> {
-        let mut rb = self
-            .http()
-            .request(Method::GET, url)
-            .header("Authorization", self.auth_header())
-            // Byte-identical files: no transparent decompression of the media.
-            .header("Accept-Encoding", "identity");
+        // Byte-identical files: no transparent decompression of the media.
+        let mut rb = self.signed(self.http().request(Method::GET, url)).header("Accept-Encoding", "identity");
         if resume_from > 0 {
             rb = rb.header("Range", range_header(resume_from));
             if let Some(v) = validator {
@@ -206,7 +202,7 @@ impl Client {
             return Ok(resp);
         }
         let body = resp.text().await.unwrap_or_default();
-        Err(Error::Status { status, body: body.chars().take(300).collect() })
+        Err(Error::Status { status, body: self.start_of(&body, 300) })
     }
 }
 

@@ -32,6 +32,12 @@ fn cstr(s: &str) -> Result<CString> {
     CString::new(s).map_err(|_| Error::Nul)
 }
 
+fn command_name(args: &Node) -> &str {
+    args.as_array().and_then(|a| a.first()).or_else(|| args.get("name")).and_then(Node::as_str).unwrap_or_default()
+}
+
+/// `context` names what was asked for, not with what: an address or a header may have the sign-in
+/// in it, and errors end in the log.
 fn check(code: c_int, context: impl FnOnce() -> String) -> Result<()> {
     if code >= 0 {
         return Ok(());
@@ -127,7 +133,7 @@ impl Mpv {
     pub fn set_option(&self, name: &str, value: &str) -> Result<()> {
         let (n, v) = (cstr(name)?, cstr(value)?);
         check(unsafe { (self.api().mpv_set_option_string)(self.h(), n.as_ptr(), v.as_ptr()) }, || {
-            format!("set_option {name}={value}")
+            format!("set_option {name}")
         })
     }
 
@@ -144,7 +150,7 @@ impl Mpv {
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(ptr::null());
         check(unsafe { (self.api().mpv_command)(self.h(), ptrs.as_mut_ptr()) }, || {
-            format!("command {:?}", args.iter().map(|a| a.as_ref()).collect::<Vec<_>>())
+            format!("command {}", args.first().map_or("", |a| a.as_ref()))
         })
     }
 
@@ -164,7 +170,7 @@ impl Mpv {
         let mut result = node::zeroed();
         check(
             unsafe { (self.api().mpv_command_node)(self.h(), holder.as_mut_ptr(), &mut result) },
-            || format!("command_node {args:?}"),
+            || format!("command_node {}", command_name(args)),
         )?;
         let out = unsafe { Node::from_raw(&result) };
         unsafe { (self.api().mpv_free_node_contents)(&mut result) };
@@ -184,14 +190,14 @@ impl Mpv {
                     holder.as_mut_ptr() as *mut c_void,
                 )
             },
-            || format!("set_property {name}={value:?}"),
+            || format!("set_property {name}"),
         )
     }
 
     pub fn set_property_string(&self, name: &str, value: &str) -> Result<()> {
         let (n, v) = (cstr(name)?, cstr(value)?);
         check(unsafe { (self.api().mpv_set_property_string)(self.h(), n.as_ptr(), v.as_ptr()) }, || {
-            format!("set_property_string {name}={value}")
+            format!("set_property_string {name}")
         })
     }
 

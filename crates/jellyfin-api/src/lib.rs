@@ -11,22 +11,25 @@ pub mod de;
 pub mod discovery;
 pub mod download;
 pub mod generated;
+mod secrets;
 pub mod ws;
 
 pub use generated::models;
+pub use secrets::without_secrets;
 
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 pub use reqwest::StatusCode;
+use reqwest::header::HeaderValue;
 use reqwest::{Method, RequestBuilder};
 use serde::de::DeserializeOwned;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("network error: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(#[source] reqwest::Error),
     #[error("no answer from the server in time")]
     NoAnswer,
     #[error("server returned {status}: {body}")]
@@ -65,7 +68,7 @@ pub struct DeviceInfo {
     pub version: String,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 struct State {
     base: Option<url::Url>,
     token: Option<String>,
@@ -315,6 +318,22 @@ impl Client {
         s
     }
 
+    /// [`Client::auth_header`], marked so that no `Debug` of a request shows it.
+    pub(crate) fn authorization(&self) -> Result<HeaderValue, reqwest::header::InvalidHeaderValue> {
+        let mut value = HeaderValue::try_from(self.auth_header())?;
+        value.set_sensitive(true);
+        Ok(value)
+    }
+
+    /// Tells the server who asks.
+    pub(crate) fn signed(&self, rb: RequestBuilder) -> RequestBuilder {
+        match self.authorization() {
+            Ok(value) => rb.header("Authorization", value),
+            // (What fits in no header fails when it is sent.)
+            Err(_) => rb.header("Authorization", self.auth_header()),
+        }
+    }
+
     fn base_str(&self) -> String {
         self.state
             .read()
@@ -350,17 +369,11 @@ impl Client {
 
     #[doc(hidden)]
     pub fn request(&self, method: Method, path: &str, query: &[(&'static str, String)]) -> RequestBuilder {
-        let url = self.url(path, query);
-        let rb = self
-            .http
-            .request(method, url)
-            .header("Authorization", self.auth_header())
-            .header("Accept", "application/json; profile=\"PascalCase\"");
-        let lang = accept_language();
-        if lang.is_empty() { rb } else { rb.header("Accept-Language", lang) }
+        let rb = self.signed(self.http.request(method, self.url(path, query)));
+        with_language(rb.header("Accept", "application/json; profile=\"PascalCase\""))
     }
 
-    async fn check(rb: RequestBuilder) -> Result<reqwest::Response> {
+    async fn check(&self, rb: RequestBuilder) -> Result<reqwest::Response> {
         let resp = answer(rb, None).await?;
         let status = resp.status();
         if status.is_success() {
@@ -371,32 +384,32 @@ impl Client {
             h(status, code);
         }
         let body = resp.text().await.unwrap_or_default();
-        Err(Error::Status { status, body: body.chars().take(500).collect() })
+        Err(Error::Status { status, body: self.start_of(&body, 500) })
     }
 
     #[doc(hidden)]
     pub async fn send_json<T: DeserializeOwned>(&self, rb: RequestBuilder) -> Result<T> {
-        let resp = Self::check(rb).await?;
+        let resp = self.check(rb).await?;
         let bytes = resp.bytes().await?;
         if bytes.is_empty() {
             // Some endpoints return 204 for "no data"; let `Option`-like types decode null.
             return Ok(serde_json::from_slice(b"null")?);
         }
         serde_json::from_slice(&bytes).map_err(|e| {
-            log::warn!("decode failure: {e}; body starts {:?}", String::from_utf8_lossy(&bytes[..bytes.len().min(300)]));
+            log::warn!("decode failure: {e}; body starts {:?}", self.start_of(&String::from_utf8_lossy(&bytes[..bytes.len().min(4000)]), 300));
             Error::Decode(e)
         })
     }
 
     #[doc(hidden)]
     pub async fn send_empty(&self, rb: RequestBuilder) -> Result<()> {
-        Self::check(rb).await?;
+        self.check(rb).await?;
         Ok(())
     }
 
     #[doc(hidden)]
     pub async fn send_bytes(&self, rb: RequestBuilder) -> Result<bytes::Bytes> {
-        Ok(Self::check(rb).await?.bytes().await?)
+        Ok(self.check(rb).await?.bytes().await?)
     }
 
     /// Does this address belong to the server this client talks to?
@@ -406,7 +419,7 @@ impl Client {
 
     fn get_request(&self, url: &str) -> RequestBuilder {
         let rb = with_language(self.http.get(url));
-        if self.is_own(url) { rb.header("Authorization", self.auth_header()) } else { rb }
+        if self.is_own(url) { self.signed(rb) } else { rb }
     }
 
     /// Fetch an address, usually a picture. Only the server itself is told who asks: the pictures
@@ -414,7 +427,7 @@ impl Client {
     pub async fn get_bytes(&self, url: &str) -> Result<bytes::Bytes> {
         let rb = self.get_request(url);
         if self.is_own(url) {
-            return Ok(Self::check(rb).await?.bytes().await?);
+            return Ok(self.check(rb).await?.bytes().await?);
         }
         // (A "401" from elsewhere says nothing about our sign-in: not for `FAILURE_HANDLER`.)
         // (Pictures. Who waits for one joins the request that is under way: it has to end.)

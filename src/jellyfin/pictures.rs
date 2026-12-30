@@ -87,7 +87,8 @@ impl Pictures {
 /// The address without its token, so that a kept picture outlives the sign-in. It is the same
 /// picture for everybody who may see it.
 pub fn cache_key(url: &str) -> String {
-    let Ok(mut u) = url::Url::parse(url) else { return url.to_owned() };
+    // (Of a client without an address it is only a path.)
+    let Ok(mut u) = url::Url::parse(url) else { return jellyfin_api::without_secrets(url) };
     if u.query().is_none() {
         return u.into();
     }
