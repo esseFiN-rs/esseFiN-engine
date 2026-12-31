@@ -53,6 +53,11 @@ impl Group {
         self.all.len() - self.row.items.len()
     }
 
+    /// Everything is shown because it was asked for.
+    pub fn unfolded(&self) -> bool {
+        self.more() == 0 && self.all.len() > SHOWN
+    }
+
     pub(super) fn show_all(&mut self) {
         self.row.items = self.all.clone();
     }

@@ -248,6 +248,10 @@ fn the_last_searches_are_kept() {
         assert_eq!(**watch.borrow().recent, ["aurora"]);
         other.forget_all();
         assert!(watch.borrow().recent.is_empty() && recent::list(&session).is_empty());
+        // Somebody comes back to the first page.
+        assert_eq!(search.watch().borrow().recent.len(), 2);
+        search.open(Scope::default(), "");
+        assert!(search.watch().borrow().recent.is_empty());
     });
 }
 

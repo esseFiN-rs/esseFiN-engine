@@ -92,6 +92,14 @@ pub fn row_cards(session: &Session, row: &ItemRow, draw: &Draw) -> Vec<CardModel
     row.items.iter().map(|i| card(session, i, (&row.card, shape, cover), draw)).collect()
 }
 
+/// The same for a search: whoever looks for an episode by its name knows it, so nothing is covered
+/// (KUR-036).
+pub fn open_row_cards(session: &Session, row: &ItemRow, draw: &Draw) -> Vec<CardModel> {
+    let (shape, cover) = cards::resolve_shape(&row.items, &row.card);
+    let options = CardOptions { width: draw.width, scale_factor: draw.scale, ..row.card.clone() };
+    row.items.iter().map(|i| cards::build(&session.client, i, shape, cover, &options, draw.locale, draw.now, draw.tr_args)).collect()
+}
+
 impl LibraryState {
     /// None: item `i` was not read yet.
     pub fn card(&self, session: &Session, i: usize, draw: &Draw) -> Option<CardModel> {

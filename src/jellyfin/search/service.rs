@@ -149,6 +149,8 @@ impl Search {
                 *s = SearchState { scope, recent: s.recent.clone(), ..Default::default() };
             }
             s.text = text.to_owned();
+            // (Another page of the same kind may have added some.)
+            s.recent = Arc::new(recent::list(&self.0.session));
         });
         drop(tasks);
         self.run();
