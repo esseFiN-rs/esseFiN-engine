@@ -14,7 +14,7 @@ use super::desk::{Desk, Out, Surroundings};
 use super::probe::{Log, Probe};
 use super::screen::Place;
 use super::snapshot::PlayerEvent;
-use super::{Keys, Options};
+use super::{Keys, Options, lines};
 use crate::jellyfin::events::parse_user_data;
 use crate::jellyfin::live::News;
 use crate::jellyfin::session::Session;
@@ -119,7 +119,7 @@ pub(super) fn tls(settings: &DesktopSettings) -> anyhow::Result<Opts> {
 }
 
 fn open(options: Options, shared: &Shared) -> anyhow::Result<Rc<Desk>> {
-    let Options { settings, folder, cache, pictures, texts: _, drawn, display, name, mpv: last } = options;
+    let Options { settings, folder, cache, pictures, texts: _, drawn, display, name, mpv: last, dictionaries } = options;
     let s = settings.clone();
     let get = move |section: &str, key: &str| s.get(section, key);
     // What wins, from low to high: mpv's own, the program's start options, the settings, the user's
@@ -153,7 +153,7 @@ fn open(options: Options, shared: &Shared) -> anyhow::Result<Rc<Desk>> {
         let _ = events.send(PlayerEvent::Say(text));
     };
     let ctx = World::new(shared.kept.clone(), core, say);
-    Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, listening, display, drawn: !drawn || OWN_OUTPUT, keys: shared.keys.clone(), place: shared.place.clone(), log: shared.log.clone() }))
+    Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, listening, display, drawn: !drawn || OWN_OUTPUT, keys: shared.keys.clone(), place: shared.place.clone(), log: shared.log.clone(), dictionaries }))
 }
 
 /// What comes from outside: settings that change, and the server. It ends with the tasks.
@@ -171,7 +171,10 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
                 d.ctx.core.apply_settings(&d.setting(), None);
                 d.settings_changed();
                 d.lift_subtitles();
+                d.follow_lines();
             });
+        } else if section == lines::SECTION {
+            tell(|d| d.follow_lines());
         }
     });
     session.settings.on_change(move |_| {
@@ -180,6 +183,7 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
             if d.now().is_some() {
                 d.ctx.playback.apply_subtitle_style();
                 d.lift_subtitles();
+                d.follow_lines();
             }
         });
     });
@@ -229,7 +233,17 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
             sleep(LOOK_AHEAD).await;
         }
     });
-    vec![server, learn, ahead]
+    let mut tasks = vec![server, learn, ahead];
+    if let Some(all) = &desk.dictionaries {
+        let (d, mut states) = (Rc::downgrade(desk), all.watch());
+        tasks.push(Task::new(async move {
+            while states.changed().await.is_ok() {
+                let Some(d) = d.upgrade() else { return };
+                d.follow_lines();
+            }
+        }));
+    }
+    tasks
 }
 
 #[cfg(test)]
@@ -291,7 +305,7 @@ mod tests {
             let folder = std::env::temp_dir().join(format!("essefin-asks-{}", std::process::id()));
             let mpv = [("vo", "null"), ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec();
             let texts: &'static Texts = Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))));
-            let options = Options { settings: DesktopSettings::in_memory(), cache: folder.join("cache"), folder: folder.clone(), pictures: None, texts, drawn: false, display: None, name: "test".into(), mpv };
+            let options = Options { settings: DesktopSettings::in_memory(), cache: folder.join("cache"), folder: folder.clone(), pictures: None, texts, drawn: false, display: None, name: "test".into(), mpv, dictionaries: None };
             let kept = Memories::new(session.clone(), options.settings.clone(), options.texts, options.folder.clone());
             let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept, changes_display: false };
             let desk = open(options, &shared).unwrap();

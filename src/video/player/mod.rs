@@ -15,6 +15,7 @@ mod frame;
 pub mod info;
 mod input;
 pub mod keys;
+mod lines;
 mod menus;
 mod offers;
 mod probe;
@@ -36,6 +37,7 @@ use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+use japanese::shown::{Readings, Shown};
 use jellyfin_api::models::{BaseItemDto, MediaSourceInfo, SessionInfoDto};
 use mpv::{Mpv, Node};
 use tokio::sync::{broadcast, mpsc as channel, oneshot, watch};
@@ -61,6 +63,7 @@ use super::own_subtitles;
 use super::queue::{RepeatMode, ShuffleMode};
 use super::user_mpv::forward::{Forward, Key};
 use super::user_mpv::keys::{KeyMods, Mouse};
+use crate::dictionaries::Dictionaries;
 use crate::jellyfin::session::Session;
 use crate::preferences::Preferences;
 use crate::runtime;
@@ -88,6 +91,8 @@ pub struct Options {
     pub name: String,
     /// Options for mpv's start that come after all others.
     pub mpv: Vec<(String, String)>,
+    /// What Japanese is read with. None: only readings that a subtitle brings itself show.
+    pub dictionaries: Option<Dictionaries>,
 }
 
 /// The keys the user's own bindings of mpv want. Answered at once, on any thread.
@@ -142,6 +147,11 @@ impl Player {
 
     pub fn events(&self) -> broadcast::Receiver<PlayerEvent> {
         self.shared.out.events.subscribe()
+    }
+
+    /// Japanese subtitles, to be drawn over the video while [`Around::lines`] says so.
+    pub fn lines(&self) -> watch::Receiver<Arc<Shown>> {
+        self.shared.out.lines.subscribe()
     }
 
     /// "Find subtitles": opened with [`Wants::FindSubtitles`] and by the panel.
@@ -407,6 +417,10 @@ impl Player {
         self.by_hand(move |d| d.set_subtitle(index));
     }
 
+    pub fn set_furigana(&self, which: Readings) {
+        self.by_hand(move |d| d.set_furigana(which));
+    }
+
     pub fn set_second_subtitle(&self, index: i32) {
         self.by_hand(move |d| d.set_second_subtitle(index));
     }
@@ -566,7 +580,7 @@ impl Player {
         let does = match (m.ctrl, m.alt || m.meta) {
             (_, true) => None,
             (true, _) => keys::player_ctrl_key(key.name, m.shift),
-            (false, _) => keys::player_key(key.name, m.shift, false, tv_input),
+            (false, _) => keys::works(key.name, m.shift, self.shared.out.state.borrow().furigana.is_some(), tv_input),
         };
         let Some(does) = does else {
             self.by_hand(|_| {});

@@ -360,6 +360,11 @@ pub fn picture_chosen(ctx: &World, mode: &str) -> bool {
     kept
 }
 
+/// And for the readings over kanji.
+pub fn furigana_chosen(ctx: &World, which: &str) -> bool {
+    keep(ctx, Change::Furigana(which.to_owned()))
+}
+
 fn keep(ctx: &World, change: Change) -> bool {
     let Some(n) = here(ctx).filter(|n| key(&ctx.kept, &n.item).is_some()) else { return false };
     record(ctx, &n.item, change);
@@ -410,8 +415,7 @@ pub fn offset(ctx: &World, n: &NowPlaying, index: i32) -> Option<f64> {
 
 // ------------------------------------------------------------------------------- "This show"
 
-/// The rows of the menu, for reading. `picture`: the name of a mode. (English and furigana come
-/// with stage 3.)
+/// The rows of the menu, for reading. `picture`: the name of a mode. (English comes with stage 3.)
 pub fn rows(s: &Show, tr: &dyn Fn(&str) -> String, picture: &dyn Fn(&str) -> String) -> Vec<String> {
     let row = |key: &str, value: String| tr(key).replace("{0}", &value);
     let language = |lang: &str| if lang.is_empty() { tr("Unknown") } else { super::language::name(lang) };
@@ -424,10 +428,16 @@ pub fn rows(s: &Show, tr: &dyn Fn(&str) -> String, picture: &dyn Fn(&str) -> Str
     v.extend(s.audio.as_ref().map(|c| row("ShowAudio", track(c))));
     v.extend(s.subtitle.as_ref().map(|c| row("ShowSubtitles", track(c))));
     v.extend(s.second.as_ref().map(|c| row("ShowSecond", track(c))));
+    v.extend(s.furigana.as_deref().and_then(furigana_name).map(|k| row("FuriganaChip", tr(k))));
     v.extend(s.speed.map(|r| row("ShowSpeed", format!("{r}x"))));
     v.extend(s.delay.as_ref().map(|d| row("ShowOffset", super::subtitle_offset::text(d.ms as f64 / 1000.0))));
     v.extend(s.picture.as_ref().map(|m| row("ShowPicture", picture(m))));
     v
+}
+
+/// The text key of a choice. (None: it comes later.)
+pub fn furigana_name(which: &str) -> Option<&'static str> {
+    [("all", "FuriganaAll"), ("hover", "FuriganaOnHover"), ("off", "Off")].into_iter().find(|(id, _)| *id == which).map(|(_, key)| key)
 }
 
 fn track_text(d: &TrackDesc, language: String, tr: &dyn Fn(&str) -> String) -> String {
@@ -615,7 +625,7 @@ pub(crate) mod tests {
         for c in [
             Change::Audio(TrackChoice::Track(TrackDesc { lang: "jpn".into(), ..Default::default() })),
             Change::Subtitle(choice(3, &s).unwrap()),
-            Change::Furigana("unknown".into()),
+            Change::Furigana("hover".into()),
             Change::Speed(1.1),
             Change::Delay(-0.3),
             Change::Picture("zoom".into()),
@@ -625,7 +635,7 @@ pub(crate) mod tests {
         }
         let rows = rows(&show, &en, &|m| format!("<{m}>"));
         #[rustfmt::skip]
-        assert_eq!(rows, ["Audio: Japanese", "Subtitles: Japanese, styled", "Speed: 1.1x", "Subtitle timing: -0.3 s", "Picture: <zoom>"]);
+        assert_eq!(rows, ["Audio: Japanese", "Subtitles: Japanese, styled", "Furigana: On hover", "Speed: 1.1x", "Subtitle timing: -0.3 s", "Picture: <zoom>"]);
         let show = Show { subtitle: Some(TrackChoice::Added { lang: "jpn".into() }), second: Some(TrackChoice::Off), english: Some("off".into()), ..Default::default() };
         assert_eq!(super::rows(&show, &en, &|m| m.into()), ["Subtitles: Japanese, added file", "Second subtitles: Off"]);
     }

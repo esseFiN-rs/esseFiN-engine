@@ -102,6 +102,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     player("ENTER", "MpvConfAppShowControls"),
     player("ESC", "MpvConfAppLeave"),
     player("BS", "MpvConfAppLeave"),
+    Shortcut { key: "F", text: "KeyFurigana", group: Group::Japanese, tv: true },
     player("MBTN_LEFT", "MpvConfAppPlayPause"),
     player("MBTN_LEFT_DBL", "MpvConfAppFullscreen"),
     player("WHEEL_UP", "MpvConfAppVolUp"),
@@ -175,7 +176,7 @@ pub fn shown(key: &str, os: Os) -> String {
 /// What [`rows`] is asked for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Shows {
-    /// The keys for a Japanese track too. (There are none yet.)
+    /// The keys for a Japanese track too.
     pub japanese: bool,
     /// Without the keys that the keymap has in the TV input mode.
     pub tv_input: bool,
@@ -235,7 +236,7 @@ pub fn rows(tr: &dyn Fn(&str) -> String, shows: Shows, os: Os) -> Vec<ShortcutRo
 
 #[cfg(test)]
 mod tests {
-    use super::super::keys::{PlayerKey, player_ctrl_key, player_key};
+    use super::super::keys::{PlayerKey, comes_later, player_ctrl_key, player_key};
     use super::*;
     use crate::text::english;
     use crate::video::user_mpv::keys::{KeyMods, from_name};
@@ -269,20 +270,7 @@ mod tests {
 
     /// The player does something with it. (`Desk::key` leaves these for stage 3.)
     fn acts(k: &PlayerKey) -> bool {
-        use PlayerKey as P;
-        !matches!(
-            k,
-            P::Taken
-                | P::English
-                | P::Furigana
-                | P::PauseAtEnd
-                | P::ReplayLine
-                | P::SubtitleList
-                | P::SearchWindow
-                | P::AlignPrevious
-                | P::AlignNext
-                | P::SaveWordOrLine
-        )
+        !comes_later(k) && !matches!(k, PlayerKey::Taken | PlayerKey::English)
     }
 
     fn does(name: &str, m: KeyMods, tv_input: bool) -> Option<PlayerKey> {
@@ -403,7 +391,10 @@ mod tests {
             assert_eq!(keys(&desktop, text).as_deref(), Some(key), "{text}");
         }
         assert_eq!(heads(&desktop), ["Everywhere", "On some pages", "Player"]);
-        assert_eq!(list(Shows { japanese: true, ..Default::default() }), desktop, "no key for a Japanese track works yet");
+        let japanese = list(Shows { japanese: true, ..Default::default() });
+        assert_eq!((japanese.len(), &japanese[..desktop.len()]), (desktop.len() + 2, &desktop[..]));
+        assert_eq!((japanese[desktop.len()].heading, keys(&japanese, "Change furigana").as_deref()), (true, Some("Shift+F")));
+        assert_eq!(player_key("F", true, true, false), Some(PlayerKey::Furigana));
 
         let tv = list(Shows { tv_input: true, tv_layout: true, ..Default::default() });
         assert!(!tv.iter().any(|r| r.text == "Lock touch" || r.text.starts_with("Save frame")));

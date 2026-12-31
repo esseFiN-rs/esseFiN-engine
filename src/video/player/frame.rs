@@ -14,6 +14,7 @@ use media_rules::frame::{file_name, free_path};
 use mpv::{Mpv, Node};
 
 use super::desk::Desk;
+use super::lines;
 use super::snapshot::{Frame, PlayerEvent, Row, Wants};
 use crate::video::manager::NowPlaying;
 
@@ -126,10 +127,12 @@ impl Desk {
         self.now().filter(|n| n.is_video() && self.shown(|s| s.cover.is_none()) && picture())
     }
 
-    /// Subtitles are where they are without the controls while a picture with them is made.
-    fn lower(&self, on: bool) {
+    /// Subtitles are where they are without the controls while a picture with them is made, and all
+    /// of them are mpv's. True: it reads them again for that ([`lines::wait_for_line`]).
+    fn lower(&self, on: bool) -> bool {
         self.unlifted.set(on);
         self.lift_subtitles();
+        self.lend_lines(on)
     }
 
     async fn run_frame(&self, job: Job) {
@@ -141,9 +144,13 @@ impl Desk {
             return self.tell(PlayerEvent::Say(self.tr("FrameNeedsNative")));
         }
         let mode = if job.subtitles { Mode::Subtitles } else { Mode::Video };
-        self.lower(job.subtitles);
+        let reads = self.lower(job.subtitles);
         if !hdr && job.target == Target::Clipboard {
-            let picture = blocking(move || grab(&mpv, mode)).await;
+            let picture = blocking(move || {
+                lines::wait_for_line(&mpv, reads);
+                grab(&mpv, mode)
+            })
+            .await;
             self.lower(false);
             return self.tell(match picture {
                 Ok(p) => PlayerEvent::FrameCopied {
@@ -158,7 +165,11 @@ impl Desk {
         }
         let secs = mpv.get_f64("time-pos").unwrap_or(n.position) + n.stream.transcoding_offset_ticks as f64 / 1e7;
         let (dir, name) = (self.frames_folder(), file_name(&n.item, secs));
-        let saved = blocking(move || write_with(&dir, &name, |part| save(&mpv, mode, hdr, part))).await;
+        let saved = blocking(move || {
+            lines::wait_for_line(&mpv, reads);
+            write_with(&dir, &name, |part| save(&mpv, mode, hdr, part))
+        })
+        .await;
         self.lower(false);
         match saved {
             Ok(file) if job.target == Target::Clipboard => {

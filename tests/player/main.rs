@@ -9,6 +9,7 @@ mod finder;
 #[cfg(target_os = "linux")]
 mod gl;
 mod info;
+mod lines;
 mod look;
 mod matching;
 mod memory;

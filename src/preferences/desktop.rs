@@ -20,9 +20,6 @@ pub const LATER: &[&str] = &[
     "main.enableWindowsTrayIcon",
     "main.enableMPV",
     "main.allowBrowserZoom",
-    "japanese.enabled",
-    "japanese.furigana",
-    "japanese.furigana_size",
     "japanese.word_gloss",
     "japanese.word_gloss_when",
     "japanese.keep_speaker_colours",
@@ -78,13 +75,16 @@ pub const FORCED: [&str; 7] = [
 ];
 
 /// Settings of a section that stand on another page or in another card.
-const ELSEWHERE: &[&str] = &["default_playback_speed", "remember_per_show", "prefer_transcode_to_h265", "allow_transcode_to_hevc", "match_timing"];
+const ELSEWHERE: &[&str] = &["default_playback_speed", "remember_per_show", "prefer_transcode_to_h265", "allow_transcode_to_hevc", "match_timing", "remember_offset"];
 
 /// Settings whose names are texts of the program.
 const NAMED: &[(&str, &str, &str)] = &[
     ("audio.volume_max", "MaxVolumeSetting", "MaxVolumeSettingHelp"),
     ("subtitles.match_timing", "SubMatchSetting", "SubMatchSettingHelp"),
     ("japanese.remember_offset", "RememberSubtitleOffset", ""),
+    ("japanese.enabled", "JapaneseStudyTools", "JapaneseStudyToolsHelp"),
+    ("japanese.furigana", "Furigana", "FuriganaTip"),
+    ("japanese.furigana_size", "FuriganaSize", ""),
 ];
 
 pub struct Desktop {
@@ -107,7 +107,8 @@ impl Desktop {
     /// Everything of a section that has no place elsewhere.
     pub fn rest(&self, section: &str) -> Vec<Item> {
         let all = self.settings.section_desc(section).map(|s| s.values).unwrap_or_default();
-        all.iter().filter(|d| !ELSEWHERE.contains(&d.key.as_str()) && !FORCED.contains(&d.key.as_str())).filter_map(|d| self.item(section, d)).collect()
+        let here = |d: &&SettingDesc| !ELSEWHERE.contains(&d.key.as_str()) && !FORCED.contains(&d.key.as_str()) && !LATER.contains(&format!("{section}.{}", d.key).as_str());
+        all.iter().filter(here).filter_map(|d| self.item(section, d)).collect()
     }
 
     fn item(&self, section: &str, d: &SettingDesc) -> Option<Item> {

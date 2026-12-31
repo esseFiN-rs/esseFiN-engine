@@ -250,7 +250,7 @@ pub fn scaled_border_override(list: &str) -> Option<bool> {
             let v = v.trim();
             v.eq_ignore_ascii_case("yes") || v.parse::<i64>().is_ok_and(|n| n != 0)
         })
-        .last()
+        .next_back()
 }
 
 /// Read the options through `get` (mpv `get_string`; `None` keeps the default).

@@ -267,13 +267,13 @@ fn digits_last(s: &str) -> Option<Last> {
     }
     Some(if v == 0 {
         Last::Zero
-    } else if v % 10 != 0 {
+    } else if !v.is_multiple_of(10) {
         Last::Digit((v % 10) as u32)
-    } else if v % 100 != 0 {
+    } else if !v.is_multiple_of(100) {
         Last::Ten
-    } else if v % 1000 != 0 {
+    } else if !v.is_multiple_of(1000) {
         Last::Hundred
-    } else if v % 10000 != 0 {
+    } else if !v.is_multiple_of(10000) {
         Last::Thousand
     } else {
         Last::Man

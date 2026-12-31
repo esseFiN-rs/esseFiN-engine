@@ -67,8 +67,18 @@ pub fn player_ctrl_key(k: &str, shift: bool) -> Option<PlayerKey> {
     matches!(k, "c" | "C").then_some(PlayerKey::CopyFrame).filter(|_| shift)
 }
 
-/// The action of a key press without Ctrl or Alt. `japanese`: the app draws a Japanese track
-/// (stage 3; false until then).
+/// The keys of a Japanese track that do nothing yet.
+pub fn comes_later(key: &PlayerKey) -> bool {
+    use PlayerKey as P;
+    matches!(key, P::PauseAtEnd | P::ReplayLine | P::SubtitleList | P::SearchWindow | P::AlignPrevious | P::AlignNext | P::SaveWordOrLine)
+}
+
+/// [`player_key`], where a key of the Japanese tools that does nothing yet is what it is otherwise.
+pub fn works(k: &str, shift: bool, japanese: bool, tv_input: bool) -> Option<PlayerKey> {
+    player_key(k, shift, japanese, tv_input).filter(|key| !comes_later(key)).or_else(|| player_key(k, shift, false, tv_input))
+}
+
+/// The action of a key press without Ctrl or Alt. `japanese`: the program draws a Japanese track.
 /// `tv_input`: the TV input mode, where the keymap has the letters the player does not claim.
 pub fn player_key(k: &str, shift: bool, japanese: bool, tv_input: bool) -> Option<PlayerKey> {
     use PlayerKey as P;
@@ -185,6 +195,9 @@ mod tests {
         assert_eq!(key("R", true, true), Some(PlayerKey::Reset));
         // Caps lock is not Shift.
         assert_eq!(key("F", false, true), Some(PlayerKey::Fullscreen));
+        // Those that do nothing yet stay what they are.
+        assert_eq!([works("F", true, true, false), works("G", true, true, false)], [Some(PlayerKey::Furigana), Some(PlayerKey::SubEarlier)]);
+        assert_eq!([works("v", false, true, false), works("F", true, false, false)], [None, None]);
     }
 
     #[test]

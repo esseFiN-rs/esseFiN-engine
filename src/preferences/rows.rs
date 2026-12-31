@@ -488,6 +488,7 @@ fn subtitles(h: &Have) -> Vec<Group> {
         h.group(Tab::Subtitles, "Subtitles", first),
         Group { note, ..h.group(Tab::Subtitles, "HeaderSubtitleAppearance", look_rows) },
         Group { note: h.tr("SubtitlesInPlayerHelp"), ..h.group(Tab::Subtitles, "HeaderSubtitlesInPlayer", h.desktop.rest("subtitles")) },
+        h.group(Tab::Subtitles, "JapaneseSubtitlesCardTitle", h.desktop.rest("japanese")),
         h.group(Tab::Subtitles, "HeaderAddedSubtitles", added),
     ]
 }

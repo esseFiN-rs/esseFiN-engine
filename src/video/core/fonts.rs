@@ -8,9 +8,15 @@ pub const DEFAULT_SUB_FONT: &str = "Noto Sans SemiBold";
 
 pub(crate) static NOTO_SANS_SEMIBOLD: &[u8] = include_bytes!("../../../resources/fonts/NotoSans-SemiBold.ttf");
 
-/// (The Japanese one comes with stage 3. Until then Japanese lines have the system's font.)
-fn bundled() -> [(&'static str, &'static [u8]); 1] {
-    [("NotoSans-SemiBold.ttf", NOTO_SANS_SEMIBOLD)]
+/// The same for Japanese: the default one has no kana and no kanji.
+pub const JAPANESE_SUB_FONT: &str = "Noto Sans JP SemiBold";
+
+/// "Noto Sans JP", regular and semi-bold.
+pub(crate) static NOTO_SANS_JP: [&[u8]; 2] =
+    [include_bytes!("../../../resources/fonts/NotoSansJP-Regular.ttf"), include_bytes!("../../../resources/fonts/NotoSansJP-SemiBold.ttf")];
+
+fn bundled() -> [(&'static str, &'static [u8]); 3] {
+    [("NotoSans-SemiBold.ttf", NOTO_SANS_SEMIBOLD), ("NotoSansJP-Regular.ttf", NOTO_SANS_JP[0]), ("NotoSansJP-SemiBold.ttf", NOTO_SANS_JP[1])]
 }
 
 /// Write the bundled fonts to `<cache_dir>/fonts` (skipping files already up to date) and return

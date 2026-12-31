@@ -6,6 +6,7 @@ pub mod cues;
 pub mod furigana;
 pub mod layout;
 pub mod normalize;
+pub mod shown;
 pub mod style;
 pub mod tokenize;
 

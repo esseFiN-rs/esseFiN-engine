@@ -265,6 +265,7 @@ impl Desk {
     pub fn forget_show(&self, item: BaseItemDto) {
         let Some(show) = show_memory::forget(&self.ctx, &item) else { return };
         *self.forgotten.borrow_mut() = Some((item, show));
+        self.follow_lines();
         self.tell(PlayerEvent::Forgotten { text: self.tr("ShowForgotten"), undo: self.tr("Undo"), for_time: rules::UNDO });
     }
 
@@ -272,6 +273,7 @@ impl Desk {
     pub fn remember_show_again(&self) {
         if let Some((item, show)) = self.forgotten.take() {
             show_memory::put_back(&self.ctx, &item, show);
+            self.follow_lines();
         }
     }
 }

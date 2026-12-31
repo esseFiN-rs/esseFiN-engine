@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use japanese::shown::Readings;
 use jellyfin_api::Client;
 use jellyfin_api::generated::api::GetTrickplayTileImageParams;
 use jellyfin_api::models::{BaseItemDto, PlayMethod, TrickplayInfoDto};
@@ -41,6 +42,8 @@ pub struct PlayerState {
     pub dim: f64,
     pub tracks: Arc<Tracks>,
     pub delay: SubtitleDelay,
+    /// Which readings show over the kanji. None: no Japanese track is drawn by the program.
+    pub furigana: Option<Readings>,
     /// The level "Subtitle timing" under the subtitle tracks.
     pub timing: Arc<Timing>,
     /// The text of the quality button. None: the quality cannot be changed.

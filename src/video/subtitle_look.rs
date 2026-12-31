@@ -1,7 +1,7 @@
 //! How subtitles really look: what "Subtitle appearance" says, and what stands over it (PLY-486).
 
 use super::core::config::{Get, Opts, parse_other_conf, subtitle_options};
-use super::core::fonts::NOTO_SANS_SEMIBOLD;
+use super::core::fonts::{NOTO_SANS_JP, NOTO_SANS_SEMIBOLD};
 use super::subtitle_style::{parse_css_color, subtitle_reset_options};
 
 /// mpv has two names for some options.
@@ -19,6 +19,8 @@ fn is_of_the_look(name: &str) -> bool {
 
 /// The font that comes with the program, to draw with.
 pub const FONT: &[u8] = NOTO_SANS_SEMIBOLD;
+/// "Noto Sans JP", regular and semi-bold, for Japanese ones.
+pub const JAPANESE_FONTS: [&[u8]; 2] = NOTO_SANS_JP;
 const FAMILY: &str = "Noto Sans";
 
 /// Weights at the end of a font's full name.

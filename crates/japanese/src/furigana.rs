@@ -108,12 +108,11 @@ pub fn strip_given_ruby(input: &str) -> Annotated {
     while i < input.len() {
         let rest = &input[i..];
         // WebVTT ruby.
-        if rest.starts_with("<ruby>") {
-            if let Some(len) = webvtt_ruby(rest, i, &mut out) {
+        if rest.starts_with("<ruby>")
+            && let Some(len) = webvtt_ruby(rest, i, &mut out) {
                 i += len;
                 continue;
             }
-        }
         let c = rest.chars().next().unwrap_or(' ');
         let clen = c.len_utf8();
         match c {
@@ -124,8 +123,8 @@ pub fn strip_given_ruby(input: &str) -> Annotated {
                 }
             }
             '《' => {
-                if let Some(start) = out.trailing_kanji_start() {
-                    if let Some(end) = rest.find('》') {
+                if let Some(start) = out.trailing_kanji_start()
+                    && let Some(end) = rest.find('》') {
                         let reading = &rest[clen..end];
                         if is_reading(reading) {
                             out.given.push(GivenRuby { range: start..out.text.len(), reading: reading.to_owned() });
@@ -133,7 +132,6 @@ pub fn strip_given_ruby(input: &str) -> Annotated {
                             continue;
                         }
                     }
-                }
             }
             '(' | '（' => {
                 if let Some(start) = out.trailing_kanji_start() {
@@ -379,8 +377,8 @@ fn merge_counters(text: &str, morphemes: &[Morpheme]) -> Vec<Unit> {
             // The counter may be one morpheme (本) or two (時 + 間 are one word in IPADIC anyway).
             let counter = &morphemes[j].surface;
             let all_numeral = counters::is_kanji_number(number) || counters::is_digit_number(number);
-            if all_numeral && counters::is_counter(counter) {
-                if let Some(r) = counters::counter_reading(number, counter) {
+            if all_numeral && counters::is_counter(counter)
+                && let Some(r) = counters::counter_reading(number, counter) {
                     let range = number_range.start..morphemes[j].range.end;
                     let surface = text[range.clone()].to_owned();
                     let nlen = number.len();
@@ -408,7 +406,6 @@ fn merge_counters(text: &str, morphemes: &[Morpheme]) -> Vec<Unit> {
                     i = j + 1;
                     continue;
                 }
-            }
         }
         // Not merged: a lone kanji number still gets its full reading (八百 はっぴゃく).
         if j > i + 1 {

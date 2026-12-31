@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use essefin_engine::dictionaries::Dictionaries;
 use essefin_engine::jellyfin::connection::{ConnectionMode, ServerInfo};
 use essefin_engine::jellyfin::session::{Session, save_server};
 use essefin_engine::jellyfin::sign_in::{self, SignIn, SignInState};
@@ -32,6 +33,8 @@ pub struct Stage {
     pub position: watch::Receiver<Position>,
     pub events: Arc<Mutex<Vec<PlayerEvent>>>,
     pub folder: Folder,
+    /// With a real one in it, if the tests were told where one is.
+    pub dictionaries: Option<Dictionaries>,
     /// How long the server takes for what it is asked next.
     pub delay: Cell<Duration>,
 }
@@ -87,6 +90,7 @@ pub fn options(settings: &DesktopSettings, folder: &Folder, drawn: bool) -> Opti
         drawn,
         display: None,
         name: "esseFiN test".into(),
+        dictionaries: None,
         mpv: silent.to_vec(),
     }
 }
@@ -100,7 +104,11 @@ fn tell_all(drawn: bool, before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&
         let folder = Folder::new();
         before(&folder);
         let settings = DesktopSettings::in_memory();
-        let options = options(&settings, &folder, drawn);
+        let dictionaries = std::env::var_os("JAPANESE_TEST_DICT").and_then(|one| {
+            let all = PathBuf::from(one).parent()?.to_owned();
+            Some(Dictionaries::with(session.settings.app().clone(), all, |_, _, _| anyhow::bail!("none is fetched here")))
+        });
+        let options = Options { dictionaries: dictionaries.clone(), ..options(&settings, &folder, drawn) };
         let player = Player::new(session.clone(), options);
         let events = Arc::new(Mutex::new(Vec::new()));
         let (mut heard, all) = (player.events(), events.clone());
@@ -121,7 +129,7 @@ fn tell_all(drawn: bool, before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&
             return;
         }
         assert!(version.as_str().is_some_and(|v| v.starts_with("mpv")));
-        let stage = Stage { fake, session, settings, position: player.position(), state, player, events, folder, delay: Cell::default() };
+        let stage = Stage { fake, session, settings, position: player.position(), state, player, events, folder, dictionaries, delay: Cell::default() };
         story(&stage).await;
         assert!(tokio::task::block_in_place(|| stage.player.close(Duration::from_secs(10))), "it ended in time");
     });

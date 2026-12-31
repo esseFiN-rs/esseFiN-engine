@@ -682,7 +682,7 @@
       {
         "value": "enabled",
         "display_name": "Japanese study tools",
-        "help": "Draws Japanese subtitles with furigana over the kanji. Needs a one-time download of the Japanese tokenizer.",
+        "help": "Draws Japanese subtitles with furigana over the kanji. Readings come from the subtitle itself and from the Japanese dictionary.",
         "default": true
       },
       {
@@ -692,8 +692,6 @@
         "possible_values": [
           [ "all", "All" ],
           [ "hover", "On hover" ],
-          [ "uncommon", "Uncommon words" ],
-          [ "unknown", "Words not known" ],
           [ "off", "Off" ]
         ]
       },

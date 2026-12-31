@@ -130,6 +130,12 @@ impl Dictionaries {
         self.0.app.dictionaries().in_use
     }
 
+    /// The one to read with and its folder, once it is here.
+    pub fn to_read(&self) -> Option<(Dictionary, PathBuf)> {
+        let (root, dictionary) = (self.0.root.as_ref()?, self.in_use()?);
+        files::is_installed(root, dictionary).then(|| (dictionary, files::folder(root, dictionary)))
+    }
+
     /// It is wanted from now on, and the one in use if none was.
     pub fn get(&self, dictionary: Dictionary) {
         self.change(|s| files::want(&mut s.in_use, &mut s.wanted, dictionary));

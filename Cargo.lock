@@ -1124,6 +1124,7 @@ dependencies = [
  "if-addrs",
  "image",
  "include_dir",
+ "japanese",
  "jellyfin-api",
  "libloading",
  "log",

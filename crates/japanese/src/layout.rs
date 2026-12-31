@@ -433,8 +433,8 @@ fn choose_breaks(widths: &[f32], max: f32, wrap_style: u8) -> Vec<usize> {
     for l in 1..=lines {
         for i in l..=n {
             let mut cand: Option<(f32, Vec<usize>)> = None;
-            for j in (l - 1)..i {
-                let (prev_w, ref prev_b) = best[l - 1][j];
+            for (j, (prev_w, prev_b)) in best[l - 1].iter().enumerate().take(i).skip(l - 1) {
+                let prev_w = *prev_w;
                 if !prev_w.is_finite() {
                     continue;
                 }
@@ -499,8 +499,8 @@ pub fn layout_event(input: &EventInput, p: &LayoutParams, m: &mut dyn Measure, e
         if a < n {
             token_starts[a] = true;
         }
-        for k in a..b.min(n) {
-            token_of[k] = ti as i32;
+        for of in token_of.iter_mut().take(b).skip(a) {
+            *of = ti as i32;
         }
     }
     let covered: Vec<bool> = token_of.iter().map(|t| *t >= 0).collect();
@@ -1121,9 +1121,9 @@ mod tests {
     #[test]
     fn runs_split_on_style_changes() {
         let text = "あいうえ";
-        let italic = [3..6];
+        let italic = std::slice::from_ref(&(3..6));
         let colors = [(6..12, Rgba { r: 255, g: 0, b: 0, a: 255 })];
-        let input = EventInput { text, tokens: &[], italic: &italic, colors: &colors, glosses: &[] };
+        let input = EventInput { text, tokens: &[], italic, colors: &colors, glosses: &[] };
         let l = layout_event(&input, &params(500.0), &mut FixedMeasure, 0);
         let texts: Vec<&str> = l.runs.iter().map(|r| r.text.as_str()).collect();
         assert_eq!(texts, ["あ", "い", "うえ"]);

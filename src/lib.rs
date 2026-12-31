@@ -9,6 +9,7 @@ pub use jellyfin_api as api;
 pub use media_rules as rules;
 
 pub mod dictionaries;
+pub use japanese;
 pub mod jellyfin;
 pub mod preferences;
 pub mod program;

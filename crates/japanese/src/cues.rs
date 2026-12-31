@@ -335,7 +335,7 @@ pub fn strip_markup_keep_ruby(s: &str) -> String {
             return out;
         };
         let tag = &tail[1..close];
-        let name = tag.trim_start_matches('/').split(|c: char| c == '.' || c == ' ' || c == '>').next().unwrap_or("").to_ascii_lowercase();
+        let name = tag.trim_start_matches('/').split(['.', ' ', '>']).next().unwrap_or("").to_ascii_lowercase();
         if matches!(name.as_str(), "ruby" | "rt" | "rp" | "rb") {
             out.push_str(&tail[..=close]);
         }
@@ -372,7 +372,7 @@ fn vtt_compare_key(s: &str) -> String {
         out.push_str(&rest[..i]);
         let tail = &rest[i..];
         let ruby_close = tail.find('>').filter(|&close| {
-            let name = tail[1..close].trim_start_matches('/').split(|c: char| c == '.' || c == ' ').next().unwrap_or("").to_ascii_lowercase();
+            let name = tail[1..close].trim_start_matches('/').split(['.', ' ']).next().unwrap_or("").to_ascii_lowercase();
             matches!(name.as_str(), "ruby" | "rt" | "rp" | "rb")
         });
         match ruby_close {
@@ -616,8 +616,8 @@ pub fn classify_styles(styles: &[AssStyle], events: Option<&[Cue]>) -> HashMap<S
         let aligned = matches!(st.alignment, 1..=3 | 7..=9);
         let vertical = st.fontname.trim_start().starts_with('@');
         let mut dialogue = aligned && !vertical && !sign_name(&st.name);
-        if dialogue {
-            if let Some(ev) = events {
+        if dialogue
+            && let Some(ev) = events {
                 let (mut total, mut typeset) = (0usize, 0usize);
                 for e in ev.iter().filter(|e| e.style.eq_ignore_ascii_case(&st.name)) {
                     total += 1;
@@ -629,7 +629,6 @@ pub fn classify_styles(styles: &[AssStyle], events: Option<&[Cue]>) -> HashMap<S
                     dialogue = false;
                 }
             }
-        }
         out.insert(st.name.clone(), if dialogue { StyleClass::Dialogue } else { StyleClass::Sign });
     }
     out

@@ -7,6 +7,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use japanese::shown::Shown;
 use jellyfin_api::models::{BaseItemDto, BaseItemKind, MediaStreamType, MediaType, PlayMethod};
 use media_rules::volume::Wheel;
 use serde_json::Value;
@@ -24,7 +25,8 @@ use super::skips::SkipChain;
 use super::snapshot::*;
 use super::visit::Visit;
 use super::finder::{self, FinderState};
-use super::{Keys, failed, rules, sleep, tracks};
+use super::{Keys, failed, lines, rules, sleep, tracks};
+use crate::dictionaries::Dictionaries;
 use crate::jellyfin::images;
 use crate::jellyfin::items;
 use crate::jellyfin::live::News;
@@ -57,6 +59,7 @@ pub struct Out {
     pub finder: watch::Sender<FinderState>,
     pub info: watch::Sender<InfoState>,
     pub config: watch::Sender<ConfigState>,
+    pub lines: watch::Sender<Arc<Shown>>,
     pub events: broadcast::Sender<PlayerEvent>,
 }
 
@@ -68,6 +71,7 @@ impl Out {
             finder: watch::channel(FinderState::default()).0,
             info: watch::channel(InfoState::default()).0,
             config: watch::channel(ConfigState::default()).0,
+            lines: watch::channel(Arc::default()).0,
             events: broadcast::channel(64).0,
         }
     }
@@ -83,6 +87,7 @@ impl Out {
         self.finder.send_replace(FinderState::default());
         self.info.send_replace(InfoState::default());
         self.config.send_replace(ConfigState::default());
+        self.lines.send_replace(Arc::default());
     }
 }
 
@@ -104,6 +109,8 @@ pub struct Around {
     pub statistics: bool,
     /// The rows of [`Timing`] are open: how a match ends stands there, and needs no message.
     pub timing: bool,
+    /// It draws Japanese subtitles now ([`Player::lines`](super::Player::lines)). Otherwise mpv does.
+    pub lines: bool,
 }
 
 /// What the program gives the player at its start.
@@ -118,6 +125,7 @@ pub struct Surroundings {
     pub keys: Arc<Keys>,
     pub place: Arc<Place>,
     pub log: Arc<Log>,
+    pub dictionaries: Option<Dictionaries>,
 }
 
 pub struct Desk {
@@ -134,6 +142,8 @@ pub struct Desk {
     pub(super) finder: finder::Holder,
     pub(super) info: info::Holder,
     pub(super) config: config::Holder,
+    pub(super) lines: lines::Holder,
+    pub(super) dictionaries: Option<Dictionaries>,
     pub(super) place: Arc<Place>,
     pub(super) log: Arc<Log>,
     /// The program draws the picture with a [`Screen`](super::Screen).
@@ -182,7 +192,7 @@ pub struct Desk {
 
 impl Desk {
     pub fn new(ctx: Rc<World>, out: Out, own: UserMpv, probe: Rc<Probe>, surroundings: Surroundings) -> Rc<Self> {
-        let Surroundings { pictures, listening, display, drawn, keys, place, log } = surroundings;
+        let Surroundings { pictures, listening, display, drawn, keys, place, log, dictionaries } = surroundings;
         let desk = Rc::new_cyclic(|me: &Weak<Desk>| Self {
             ctx,
             out,
@@ -197,6 +207,8 @@ impl Desk {
             finder: Default::default(),
             info: Default::default(),
             config: Default::default(),
+            lines: Default::default(),
+            dictionaries,
             place,
             log,
             screened: !drawn,
@@ -361,6 +373,7 @@ impl Desk {
                 self.refresh_tracks();
                 self.tell(PlayerEvent::Say(self.tr("SubsNotLoaded")));
             }
+            CoreEvent::SubVisibility(_) => self.lines_switched(),
             CoreEvent::SubDelay(_) => {
                 subtitle_offset::on_delay(&self.ctx);
                 self.refresh_delay();
@@ -854,6 +867,7 @@ impl Desk {
     }
 
     pub(super) fn refresh_tracks(&self) {
+        self.follow_lines();
         let Some(n) = self.now() else { return };
         // The offset belongs to the track.
         if self.subtitle.replace(n.subtitle_index) != n.subtitle_index {
@@ -973,6 +987,9 @@ impl Desk {
         if before.clearance != now.clearance {
             self.lift_subtitles();
         }
+        if before.lines != now.lines {
+            self.follow_lines();
+        }
         if before.controls != now.controls {
             self.controls_shown(now.controls);
         }
@@ -990,6 +1007,7 @@ impl Desk {
         if let Err(e) = mpv.set_property_string("sub-pos", &pos.to_string()) {
             log::debug!("sub-pos {pos}: {e}");
         }
+        self.lines_at(pos);
     }
 
     /// Dims the video, until the player closes. A black layer over the picture does it: every pixel
