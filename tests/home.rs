@@ -237,6 +237,23 @@ fn a_mark_that_comes_during_a_load_stays() {
     });
 }
 
+/// The page is read while the server has not taken the mark yet.
+#[test]
+fn a_mark_that_is_under_way_is_on_fresh_rows() {
+    run(async {
+        let fake = fake_server::start(0).await;
+        let session = signed_in(&fake).await;
+        let home = Home::with(session.clone(), QUIET);
+        let film = loaded(&mut home.watch()).await.spotlight.as_ref().unwrap().item.clone();
+        fake.rule(Rule { method: "POST", path: "/UserPlayedItems".into(), delay: Duration::from_millis(600), ..Default::default() });
+        session.marks.played(&film, true);
+        let new = Home::with(session, QUIET);
+        let s = loaded(&mut new.watch()).await;
+        assert!(is_played(&s, film.id.as_deref().unwrap()));
+        assert_eq!(s.spotlight.as_ref().unwrap().item.user_data.as_ref().unwrap().played, Some(true));
+    });
+}
+
 /// Over the web socket, as it really comes.
 #[test]
 fn what_is_watched_on_another_device_shows_here() {

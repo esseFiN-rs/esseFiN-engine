@@ -177,7 +177,8 @@ impl Home {
         let kinds = sections::sections_from_settings(&s.settings.home_sections(false));
         let mut tasks = self.0.tasks.lock();
         tasks.turn += 1;
-        tasks.meanwhile.clear();
+        // The server may answer before it has taken a mark that is on its way to it.
+        tasks.meanwhile = s.marks.under_way().into_iter().collect();
         self.0.state.send_modify(|s| s.loading = true);
         let first = self.0.state.borrow().rows.is_empty();
         let load = Load { home: Arc::downgrade(&self.0), turn: tasks.turn, session: s.clone(), late: self.0.timing.late, settings, kinds, first, tries };
