@@ -2379,7 +2379,7 @@
   "MpvConfScriptsTrust": "Scripts run inside the player with your permissions. Only add scripts you trust.",
   "MpvConfSearch": "Search options",
   "MpvConfSearchResults": "Search results",
-  "MpvConfSettingsHelp": "Your own mpv settings: options from mpv.conf, key bindings from input.conf, scripts and profiles. They apply on top of the settings above.",
+  "MpvConfSettingsHelp": "Your own mpv settings: options from mpv.conf, key bindings from input.conf, scripts and profiles. They apply on top of the other settings.",
   "MpvConfStatusClean": "No unsaved changes",
   "MpvConfStatusErrors": "Fix the errors to save",
   "MpvConfStatusErrorsIn": "Fix the errors in {0} to save it",

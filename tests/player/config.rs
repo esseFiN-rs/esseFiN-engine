@@ -134,6 +134,13 @@ fn text_and_keys() {
         look.config.add_binding();
         look.config.binding_field(BindingField::Key, "x".into());
         look.config.binding_field(BindingField::Command, "cycle".into());
+        // What is called so comes before what only mentions it.
+        look.config.binding_pick(Pick::Command);
+        look.config.picker_search("cycle".into());
+        let now = look.until("the commands", |s| s.picker.as_ref().is_some_and(|p| p.query == "cycle")).await;
+        let names: Vec<String> = now.picker.unwrap().items.iter().map(|i| i.id.clone()).collect();
+        assert!(names[0] == "cycle" && names[1].starts_with("cycle") && names.iter().any(|n| !n.contains("cycle")), "{names:?}");
+        look.config.close_picker();
         look.config.binding_pick(Pick::Argument(0));
         look.config.picker_search("fullscr".into());
         let now = look.until("the properties", |c| c.picker.as_ref().is_some_and(|p| p.items.iter().any(|i| i.id == "fullscreen"))).await;

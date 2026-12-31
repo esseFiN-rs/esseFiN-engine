@@ -472,6 +472,11 @@ impl Page {
         let hit = |a: &str, b: &str| query.is_empty() || a.to_lowercase().contains(&query) || b.to_lowercase().contains(&query);
         let item = |id: &str, text: String| hit(id, &text).then(|| PickItem { id: id.to_owned(), title: id.to_owned(), text, chosen: false });
         let plain = |all: &[String]| all.iter().filter_map(|c| item(c, String::new())).collect::<Vec<_>>();
+        // First what is called so, last what only speaks of it.
+        let rank = |i: &PickItem| {
+            let id = i.id.to_lowercase();
+            if id == query { 0 } else if id.starts_with(&query) { 1 } else if id.contains(&query) { 2 } else { 3 }
+        };
         // A value that is in no list can be given too.
         let mut free = true;
         let (title, mut items) = match what {
@@ -489,8 +494,7 @@ impl Page {
                 let set: HashSet<&str> = self.conf.doc.options_in(profile_of(scope)).into_iter().map(|(_, o)| self.cat.canonical(&o.name)).collect();
                 let new = self.cat.options.keys().filter(|n| !protected::is_protected(n) && !set.contains(n.as_str()));
                 let mut items: Vec<PickItem> = new.filter_map(|n| item(n, self.cat.doc(n).map(|d| d.summary.clone()).unwrap_or_default())).collect();
-                // (Here too, first those that are called so.)
-                items.sort_by_key(|i| !i.id.contains(&query));
+                items.sort_by_key(rank);
                 items.truncate(OFFERED);
                 let title = match scope {
                     Scope::Profile(name) => self.tr_args("MpvConfAddOptionTo", &[name]),
@@ -517,6 +521,9 @@ impl Page {
                 (self.tr_args("MpvConfChooseValue", &[arg.map_or("", |a| &a.name)]), arg.map(|a| plain(&a.choices)).unwrap_or_default())
             }
         };
+        if !query.is_empty() {
+            items.sort_by_key(rank);
+        }
         let own = typed.trim();
         if free && !own.is_empty() && !items.iter().any(|i| i.id == own) {
             items.insert(0, PickItem { id: own.to_owned(), title: self.tr_args("MpvConfUseValue", &[own]), ..Default::default() });

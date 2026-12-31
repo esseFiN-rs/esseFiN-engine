@@ -189,13 +189,14 @@ pub fn parse_line(raw: &str) -> Kind {
     Kind::Option(OptLine { name, value, quote, name_span: (name_start, name_end), value_span })
 }
 
+/// mpv would read something else without them.
+fn needs_quotes(v: &str) -> bool {
+    v.is_empty() || v.contains(['#', '\n']) || v.starts_with(['"', '\'', '%']) || v.trim() != v
+}
+
 /// Write a value with the given preferred quoting, switching style when needed.
 pub fn quote_value(v: &str, prefer: Quote) -> String {
-    let needs = v.is_empty()
-        || v.contains('#')
-        || v.starts_with(['"', '\'', '%'])
-        || v.trim() != v
-        || v.contains('\n');
+    let needs = needs_quotes(v);
     let style = match prefer {
         Quote::Double if !v.contains('"') => Quote::Double,
         Quote::Single if !v.contains('\'') => Quote::Single,
@@ -287,7 +288,9 @@ impl ConfDoc {
         let new = if o.value.is_none() {
             format!("{}={}{}", &raw[..o.name_span.1], quote_value(value, Quote::None), &raw[o.name_span.1..])
         } else {
-            format!("{}{}{}", &raw[..o.value_span.0], quote_value(value, o.quote), &raw[o.value_span.1..])
+            // (Those may have come with a blank at the end that was only on the way.)
+            let quote = if needs_quotes(o.value.as_deref().unwrap_or_default()) && !needs_quotes(value) { Quote::None } else { o.quote };
+            format!("{}{}{}", &raw[..o.value_span.0], quote_value(value, quote), &raw[o.value_span.1..])
         };
         self.lines[i].raw = new;
         self.reparse();
@@ -449,6 +452,19 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "# my mpv.conf\r\n\r\n--hwdec=auto-safe\r\nsub-color=\"#FFFFFF\"   # white\r\nvolume = 80\r\nfullscreen\r\nsub-font='Noto Sans'\r\nscript-opts=%5%a=b,c\r\n  osd-level=1# inline\r\n[anime]\r\nprofile-desc=\"Anime\"\r\ndeband\r\n[default]\r\nmute=no";
+
+    #[test]
+    fn quotes_only_a_former_value_needed_go_with_it() {
+        let mut d = ConfDoc::parse("contrast=7 # mine\nsub-font=\"Noto\"\nsub-color='#fff'");
+        // As it is typed.
+        for value in ["", "w", "w ", "w >", "w > 1"] {
+            d.set_value(0, value);
+        }
+        // The user's own stay, and so does the kind of them.
+        d.set_value(1, "Inter");
+        d.set_value(2, "#000");
+        assert_eq!(d.text(), "contrast=w > 1 # mine\nsub-font=\"Inter\"\nsub-color='#000'");
+    }
 
     #[test]
     fn a_byte_order_mark_is_skipped_and_kept() {
