@@ -132,11 +132,11 @@ pub fn appearance(app: &AppSettings, texts: &Texts) -> Group {
     use ThemeChoice as T;
     let themes = [(T::System, "ThemeSystem"), (T::Light, "ThemeLight"), (T::Dark, "ThemeDark"), (T::Black, "ThemeBlack")];
     let styles = [
+        (C::Mono, "ColorStyleMono"),
         (C::Tonal, "ColorStyleTonal"),
+        (C::Faithful, "ColorStyleFaithful"),
         (C::Vibrant, "ColorStyleVibrant"),
         (C::Expressive, "ColorStyleExpressive"),
-        (C::Faithful, "ColorStyleFaithful"),
-        (C::Mono, "ColorStyleMono"),
     ];
     let (a, b) = (app.clone(), app.clone());
     let items = vec![

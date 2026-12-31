@@ -8,6 +8,7 @@
 
 mod desktop;
 mod find;
+pub mod japanese;
 mod rows;
 
 use std::sync::{Arc, Weak};
@@ -99,6 +100,9 @@ pub enum Kind {
     Color(String),
     /// How subtitles look with these settings.
     Look(Box<Look>),
+    /// Buttons, and what holds now; that may be empty. [`Preferences::set`] with the value of a
+    /// button presses it.
+    Actions { now: String, buttons: Vec<Choice> },
     /// Does something, after a question. [`Preferences::set`] with any value does it.
     Button(Ask),
 }
@@ -134,6 +138,7 @@ impl Kind {
         match self {
             Kind::Switch(_) => value.as_bool().map(Value::Bool),
             Kind::Choice { options, .. } => options.iter().find(|o| same(&o.value, value)).map(|o| o.value.clone()),
+            Kind::Actions { buttons, .. } => buttons.iter().find(|b| b.value == *value).map(|b| b.value.clone()),
             Kind::Slider { min, max, step, .. } => {
                 let n = value.as_f64()?.clamp(*min, *max);
                 Some(Value::from(((n - min) / step).round() * step + min))
@@ -181,13 +186,18 @@ pub fn set_appearance(app: &AppSettings, texts: &Texts, id: &str, value: &Value)
 fn pages(groups: Vec<Group>, texts: &Texts) -> Vec<Page> {
     let mut pages: Vec<Page> = Vec::new();
     for group in groups.into_iter().filter(|g| !g.items.is_empty()) {
-        let card = Card { title: group.title, note: group.note, rows: group.items.into_iter().map(|i| i.row).collect() };
-        match pages.iter_mut().find(|p| p.tab == group.tab) {
+        let tab = group.tab;
+        let card = card_of(group);
+        match pages.iter_mut().find(|p| p.tab == tab) {
             Some(page) => page.cards.push(card),
-            None => pages.push(Page { tab: group.tab, title: texts.tr(group.tab.title_key()), cards: vec![card] }),
+            None => pages.push(Page { tab, title: texts.tr(tab.title_key()), cards: vec![card] }),
         }
     }
     pages
+}
+
+fn card_of(group: Group) -> Card {
+    Card { title: group.title, note: group.note, rows: group.items.into_iter().map(|i| i.row).collect() }
 }
 
 /// False: there is no such row, or this is no value of it.

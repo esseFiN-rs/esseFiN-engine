@@ -9,6 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::storage::Storage;
+use crate::dictionaries::Selection;
 use super::{Shared, ColorStyle, ThemeChoice};
 
 /// How the controls over a video look.
@@ -143,14 +144,32 @@ impl AppSettings {
         self.set("essefin-player-controls", v.as_ref().and_then(|v| v.as_str()), None);
     }
 
-    /// `essefin-color-style`: `faithful` (default), `tonal`, `vibrant`, `expressive` or `mono`.
+    /// `essefin-color-style`: `mono` (default), `faithful`, `tonal`, `vibrant` or `expressive`.
     pub fn color_style(&self) -> ColorStyle {
-        self.get("essefin-color-style", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or(ColorStyle::Faithful)
+        self.get("essefin-color-style", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or(ColorStyle::Mono)
     }
     /// Set `essefin-color-style`.
     pub fn set_color_style(&self, v: ColorStyle) {
         let v = serde_json::to_value(v).ok();
         self.set("essefin-color-style", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-welcomed`: the questions of the first start were answered (default false).
+    pub fn welcomed(&self) -> bool {
+        self.get_bool("essefin-welcomed", false)
+    }
+    /// Set `essefin-welcomed`.
+    pub fn set_welcomed(&self, v: bool) {
+        self.set_bool("essefin-welcomed", v);
+    }
+
+    /// `essefin-dictionaries`: those for Japanese (default none).
+    pub fn dictionaries(&self) -> Selection {
+        self.get("essefin-dictionaries", None).and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
+    }
+    /// Set `essefin-dictionaries`.
+    pub fn set_dictionaries(&self, v: &Selection) {
+        self.set("essefin-dictionaries", serde_json::to_string(v).ok().as_deref(), None);
     }
 
     /// `enableAutoLogin` (default true).
@@ -415,17 +434,17 @@ mod tests {
         assert_eq!(s.theme(), ThemeChoice::System);
     }
 
-    /// As the owner has it in sympHH, not Material's calmer default.
+    /// Black, white and grey, unlike in sympHH.
     #[test]
-    fn colours_stay_close_to_the_picture_unless_chosen() {
+    fn there_are_no_colours_unless_chosen() {
         let s = AppSettings::new(Storage::in_memory());
-        assert_eq!(s.color_style(), ColorStyle::Faithful);
+        assert_eq!(s.color_style(), ColorStyle::Mono);
         for c in [ColorStyle::Tonal, ColorStyle::Vibrant, ColorStyle::Expressive, ColorStyle::Mono, ColorStyle::Faithful] {
             s.set_color_style(c);
             assert_eq!(s.color_style(), c);
         }
         s.set("essefin-color-style", Some("purple"), None);
-        assert_eq!(s.color_style(), ColorStyle::Faithful);
+        assert_eq!(s.color_style(), ColorStyle::Mono);
     }
 
     #[test]

@@ -6,6 +6,8 @@ use super::{Kind, Page, Row, Tab};
 
 /// Words people use for a setting that are not in its texts.
 const WORDS: &[(&str, &str)] = &[
+    ("dictionary:ipadic", "japanese kanji furigana words"),
+    ("dictionary:sudachidict", "japanese kanji furigana words"),
     ("theme", "dark light colour color appearance"),
     ("colorStyle", "colour color palette"),
     ("playerControls", "minimal material buttons theme look"),

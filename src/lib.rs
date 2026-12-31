@@ -8,6 +8,7 @@ pub use jellyfin_api as api;
 /// The rules of playback, texts and problems, free of any server.
 pub use media_rules as rules;
 
+pub mod dictionaries;
 pub mod jellyfin;
 pub mod preferences;
 pub mod program;
