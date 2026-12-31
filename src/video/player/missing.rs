@@ -14,15 +14,22 @@ fn said(e: &anyhow::Error, texts: &Texts, system: &str, release: &str) -> String
         _ if !no_library => texts.tr_args("PlayerNotStarted", &[&format!("{e:#}")]),
         "windows" => texts.tr("PlayerMissingWindows"),
         "macos" => texts.tr("PlayerMissingMac"),
+        // Ubuntu 22.04 and what is made from it: their newest is mpv 0.34, with libmpv.so.1.
+        _ if field(release, "UBUNTU_CODENAME") == Some("jammy") => texts.tr("PlayerTooOld"),
         _ => command(release).map_or_else(|| texts.tr("PlayerMissing"), |c| texts.tr_args("PlayerMissingCommand", &[c])),
     }
 }
 
+/// What an `os-release` says under this name.
+fn field<'a>(release: &'a str, name: &str) -> Option<&'a str> {
+    let value = release.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('='))?;
+    Some(value.trim().trim_matches(['"', '\'']))
+}
+
 /// Installs the library on the Linux system that calls itself this in its `os-release`.
 fn command(release: &str) -> Option<&'static str> {
-    let field = |name: &str| release.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('='));
     // (What it is made from comes second, the nearest first.)
-    let names = [field("ID"), field("ID_LIKE")].into_iter().flatten().flat_map(|v| v.trim().trim_matches(['"', '\'']).split_whitespace());
+    let names = ["ID", "ID_LIKE"].into_iter().filter_map(|name| field(release, name)).flat_map(str::split_whitespace);
     names.into_iter().find_map(|name| match name {
         "arch" => Some("sudo pacman -S mpv"),
         "debian" | "ubuntu" => Some("sudo apt install libmpv2"),
@@ -52,6 +59,18 @@ mod tests {
         ] {
             assert_eq!(command(release), wanted, "{release}");
         }
+    }
+
+    #[test]
+    fn a_system_that_has_only_an_older_one_gets_no_command_that_fails() {
+        let texts = &Texts::with_os_locale(Some("en-us"), Some("en-US"));
+        let none = anyhow::Error::from(mpv::Error::Load("tried: libmpv.so.2".into()));
+        for release in ["ID=ubuntu\nID_LIKE=debian\nUBUNTU_CODENAME=jammy\n", "ID=linuxmint\nID_LIKE=\"ubuntu debian\"\nUBUNTU_CODENAME=\"jammy\"\n"] {
+            let words = said(&none, texts, "linux", release);
+            assert!(words.contains("older") && words.contains("Ubuntu 24.04") && !words.contains("sudo"), "{words}");
+        }
+        let newer = said(&none, texts, "linux", "ID=ubuntu\nID_LIKE=debian\nUBUNTU_CODENAME=noble\n");
+        assert!(newer.contains("sudo apt install libmpv2"), "{newer}");
     }
 
     #[test]

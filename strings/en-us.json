@@ -2711,6 +2711,7 @@
   "PlayerSoundLost": "The sound output could not be opened. Reset the player to try again.",
   "PlayerSubtitlesOff": "Subtitles off",
   "PlayerSubtitlesOn": "Subtitles on",
+  "PlayerTooOld": "Videos need mpv's library, libmpv.so.2, and this version of your system only has an older one. Ubuntu 24.04, Linux Mint 22 and newer have it.",
   "PlayerVersion": "Version",
   "PlayerVolume": "Volume",
   "PlayerZoomFill": "Zoom to fill",
