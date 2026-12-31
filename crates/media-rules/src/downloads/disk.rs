@@ -262,12 +262,17 @@ mod system {
         let (fat, remote) = kind(&c);
         Some(Drive {
             id: format!("dev-{dev}"),
-            free: s.map(|s| s.f_bavail * block),
-            total: s.map(|s| s.f_blocks * block),
+            free: s.map(|s| wide(s.f_bavail) * block),
+            total: s.map(|s| wide(s.f_blocks) * block),
             cluster: block.max(1),
             max_file: fat.then_some(FAT_LARGEST),
             remote,
         })
+    }
+
+    /// Apple counts blocks in 32 bits, Linux in 64.
+    fn wide(blocks: impl Into<u64>) -> u64 {
+        blocks.into()
     }
 
     /// (FAT, on the network)
