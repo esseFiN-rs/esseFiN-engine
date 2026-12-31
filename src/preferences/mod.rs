@@ -26,7 +26,10 @@ use crate::settings::Shared;
 use crate::settings::app::AppSettings;
 use crate::text::Texts;
 use crate::video::player::Player;
-use crate::video::subtitle_style::{SubStyle, parse_css_color};
+use crate::video::core::config::Opts;
+use crate::video::subtitle_look::Look;
+use crate::video::subtitle_style::parse_css_color;
+use crate::video::user_mpv;
 
 /// The languages of the server are waited for so long, and asked for again when the pages open.
 const LIMIT: Duration = Duration::from_secs(15);
@@ -39,11 +42,11 @@ pub enum Tab {
     Video,
     Audio,
     Subtitles,
+    /// The user's own files for mpv. What is on it the app knows.
+    Mpv,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [Tab::Appearance, Tab::Playback, Tab::Quality, Tab::Video, Tab::Audio, Tab::Subtitles];
-
     /// The text key of its name.
     pub fn title_key(self) -> &'static str {
         match self {
@@ -53,6 +56,7 @@ impl Tab {
             Tab::Video => "Video",
             Tab::Audio => "Audio",
             Tab::Subtitles => "Subtitles",
+            Tab::Mpv => "TitleMpv",
         }
     }
 }
@@ -94,7 +98,7 @@ pub enum Kind {
     /// `#rrggbb`.
     Color(String),
     /// How subtitles look with these settings.
-    Look(SubStyle),
+    Look(Box<Look>),
     /// Does something, after a question. [`Preferences::set`] with any value does it.
     Button(Ask),
 }
@@ -150,7 +154,9 @@ struct Inner {
     player: Player,
     /// What the server knows: three letters and the name.
     languages: Shared<Vec<(String, String)>>,
-    pages: watch::Sender<Vec<Page>>,
+    /// What the user's `mpv.conf` sets, when somebody looked last.
+    file: Shared<Opts>,
+    pages: watch::Sender<Arc<Vec<Page>>>,
     /// Held while the pages are made and told, so that older ones never come last.
     turn: Shared<()>,
     changed: Arc<Notify>,
@@ -200,8 +206,9 @@ impl Preferences {
         let kept = player.memories();
         let session = kept.session().clone();
         let changed = Arc::new(Notify::new());
-        let inner = Inner { player, languages: Shared::default(), pages: watch::Sender::default(), turn: Shared::default(), changed: changed.clone() };
+        let inner = Inner { player, languages: Shared::default(), file: Shared::default(), pages: watch::Sender::default(), turn: Shared::default(), changed: changed.clone() };
         let me = Self(Arc::new(inner));
+        me.read_file();
         me.refresh();
         // (Those who tell of changes may do so in the middle of one: it is looked at afterwards.)
         let tell = |weak: Weak<Inner>| {
@@ -237,14 +244,20 @@ impl Preferences {
         me
     }
 
-    pub fn watch(&self) -> watch::Receiver<Vec<Page>> {
+    pub fn watch(&self) -> watch::Receiver<Arc<Vec<Page>>> {
         self.0.pages.subscribe()
+    }
+
+    /// As they are now. What [`set`](Self::set) changed is in them when it returns.
+    pub fn pages(&self) -> Arc<Vec<Page>> {
+        self.0.pages.borrow().clone()
     }
 
     /// Somebody looks at them: what could not be read or saved before is tried again.
     pub fn open(&self) {
         let kept = self.0.player.memories();
         kept.session().account.retry();
+        self.read_file();
         self.refresh();
         if !self.0.languages.lock().is_empty() {
             return;
@@ -281,15 +294,22 @@ impl Preferences {
 
     fn groups(&self) -> Vec<Group> {
         let languages = self.0.languages.lock().clone();
-        rows::all(&Have::new(&self.0.player, languages))
+        rows::all(&Have::new(&self.0.player, languages, self.0.file.lock().clone()))
+    }
+
+    fn read_file(&self) {
+        let conf = user_mpv::files::MpvDir::new(self.0.player.memories().folder()).conf();
+        *self.0.file.lock() = user_mpv::user_options(&user_mpv::conf::ConfDoc::parse(&user_mpv::files::read(&conf)));
     }
 
     fn refresh(&self) {
         let _turn = self.0.turn.lock();
         let now = pages(self.groups(), self.0.player.memories().texts());
         self.0.pages.send_if_modified(|pages| {
-            let other = *pages != now;
-            *pages = now;
+            let other = **pages != now;
+            if other {
+                *pages = Arc::new(now);
+            }
             other
         });
     }

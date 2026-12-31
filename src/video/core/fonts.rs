@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 /// The font subtitles have unless the user chose another one.
 pub const DEFAULT_SUB_FONT: &str = "Noto Sans SemiBold";
 
-static NOTO_SANS_SEMIBOLD: &[u8] = include_bytes!("../../../resources/fonts/NotoSans-SemiBold.ttf");
+pub(crate) static NOTO_SANS_SEMIBOLD: &[u8] = include_bytes!("../../../resources/fonts/NotoSans-SemiBold.ttf");
 
 /// (The Japanese one comes with stage 3. Until then Japanese lines have the system's font.)
 fn bundled() -> [(&'static str, &'static [u8]); 1] {

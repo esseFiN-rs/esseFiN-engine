@@ -1,9 +1,12 @@
 //! The pages of the settings, against the pretend server and a player.
 
+use std::sync::Arc;
+
 use essefin_engine::jellyfin::account::Saving;
 use essefin_engine::preferences::{Kind, LATER, Page, Preferences, Row, Tab, find};
 use essefin_engine::settings::app::PlayerControls;
 use fake_server::USER_ID;
+use mpv::Node;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
@@ -11,7 +14,7 @@ use super::stage::{Stage, tell};
 
 struct Look {
     preferences: Preferences,
-    pages: watch::Receiver<Vec<Page>>,
+    pages: watch::Receiver<Arc<Vec<Page>>>,
 }
 
 impl Look {
@@ -140,6 +143,7 @@ fn a_row_is_there_when_it_can_do_something() {
         s.fake.push(json!({ "MessageType": "UserUpdated", "Data": user }));
         look.until("no right to have videos converted", |l| l.row("videoInNetwork").is_none()).await;
         assert!(look.row("subtitleburnin").is_none() && look.row("maxVideoWidth").is_none());
+        assert!(look.pages.borrow().iter().all(|p| p.tab != Tab::Quality), "all of that page is about converting");
         assert!(look.pages.borrow().iter().all(|p| p.cards.iter().all(|c| !c.rows.is_empty())), "no empty card is left");
     });
 }
@@ -171,17 +175,48 @@ fn the_look_of_subtitles_has_a_preview() {
             Kind::Look(style) => style,
             other => panic!("{other:?}"),
         };
-        assert_eq!((style(&look).bold, style(&look).position), (false, -3));
+        // The style that comes with the program stands in "Extra options", over what is chosen here.
+        assert_eq!((style(&look).font.as_str(), style(&look).size, style(&look).bold), ("Noto Sans SemiBold", 38.0, true));
+        let Kind::Button(ask) = look.row("subtitlesOwn").unwrap().kind else { panic!() };
+        assert!(ask.text.contains("Extra options"), "{}", ask.text);
+        look.set("subtitlesOwn", Value::Null);
+        assert_eq!(s.settings.get_string("other", "other_conf"), "sub-spacing=0\nsub-margin-x=160");
+        assert!(look.row("subtitlesOwn").is_none());
+        assert_eq!((style(&look).bold, style(&look).margin, style(&look).size), (false, 149.0, 55.0));
         look.set("textWeight", json!("bold"));
         look.set("textColor", json!("#ffff00"));
         look.set("textColor", json!("yellowish"));
         look.set("verticalPosition", json!(4.2));
         look.set("textSize", json!("larger"));
         let now = style(&look);
-        assert_eq!((now.bold, now.color.as_str(), now.position, now.size_em), (true, "#ffff00", 4, 2.0));
+        assert_eq!((now.bold, now.color, now.bottom, now.margin, now.size), (true, [255, 255, 0, 255], false, 437.0, 81.0));
         assert_eq!((look.shows("verticalPosition"), look.shows("textSize")), (json!(4.0), json!("larger")));
         look.set("verticalPosition", json!(400));
         assert_eq!(look.shows("verticalPosition"), json!(16.0));
+        // As mpv has them on its own: nothing that was chosen here counts.
+        look.set("subtitleStyling", json!("Native"));
+        let now = style(&look);
+        assert_eq!((now.bold, now.color, now.margin, now.size, now.border), (false, [255; 4], 22.0, 55.0, 3.0));
+        assert!(look.row("textSize").is_none() && look.row("verticalPosition").is_none());
+        look.set("subtitleStyling", json!("Custom"));
+        assert_eq!(look.shows("textSize"), json!("larger"));
+    });
+}
+
+/// What was chosen for the look reaches mpv as long as nobody chose otherwise for this player.
+#[test]
+fn the_look_of_subtitles_is_the_one_of_the_player() {
+    tell(async |s| {
+        let look = Look::new(s);
+        look.set("subtitlesOwn", Value::Null);
+        look.set("font", json!("typewriter"));
+        let (film, _made) = s.film(12, 20);
+        s.player.play(vec![film], Default::default());
+        look.until("the film", |_| s.now().open && s.at() > 0.0).await;
+        assert_eq!(s.player.ask("sub-font").await, Node::String("Courier New".into()));
+        look.set("subtitles.font", json!("serif"));
+        look.until("the other font", |_| s.settings.get_string("subtitles", "font") == "serif").await;
+        assert_eq!(s.player.ask("sub-font").await, Node::String("serif".into()));
     });
 }
 

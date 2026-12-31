@@ -140,7 +140,10 @@ pub fn mpv_options(a: &Map<String, Value>, render_pgs: bool) -> Vec<(&'static st
     }
     let mpv_color = |rgba: [u8; 4]| format!("#{:02X}{:02X}{:02X}{:02X}", rgba[3], rgba[0], rgba[1], rgba[2]);
     out.push(("sub-color", mpv_color(parse_css_color(&st.color).unwrap_or([255, 255, 255, 255]))));
-    out.push(("sub-back-color", mpv_color(parse_css_color(&st.background).unwrap_or([0, 0, 0, 0]))));
+    // (The shadow has this colour too: with none it could not be seen.)
+    let clear = if matches!(st.shadow, Shadow::Raised | Shadow::Depressed) { [0, 0, 0, 255] } else { [0; 4] };
+    let back = parse_css_color(&st.background).filter(|c| c[3] > 0).unwrap_or(clear);
+    out.push(("sub-back-color", mpv_color(back)));
     let (border, shadow, blur) = match st.shadow {
         Shadow::None => (0.0, 0.0, 0.0),
         Shadow::Raised | Shadow::Depressed => (0.0, 0.04 * size, 0.0),
@@ -218,6 +221,12 @@ mod tests {
         assert_eq!(get("sub-align-y").as_deref(), Some("bottom"));
         assert_eq!(get("sub-margin-y").as_deref(), Some("149"));
         assert_eq!(get("stretch-image-subs-to-screen").as_deref(), Some("no"));
+        // A shadow has a colour, or mpv shows none. (What was chosen for behind the text stays.)
+        let back = |a: &Map<String, Value>| mpv_options(a, false).into_iter().find(|(n, _)| *n == "sub-back-color").unwrap().1;
+        a.insert("dropShadow".into(), Value::from("raised"));
+        assert_eq!(back(&a), "#FF000000");
+        a.insert("textBackground".into(), Value::from("#102030"));
+        assert_eq!(back(&a), "#FF102030");
         a.insert("subtitleStyling".into(), Value::from("Native"));
         assert_eq!(mpv_options(&a, false), vec![]);
     }

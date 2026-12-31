@@ -17,7 +17,9 @@ use crate::video::player::Player;
 use crate::video::segments;
 use crate::video::still_watching;
 use crate::video::stream::VIDEO_STEPS;
-use crate::video::subtitle_style::{json_str, or, style};
+use crate::video::core::config::Opts;
+use crate::video::subtitle_look::{Over, without_look};
+use crate::video::subtitle_style::{json_str, mpv_options, or, style};
 use crate::video::{language, play_settings};
 
 pub struct Item {
@@ -39,6 +41,8 @@ pub struct Have {
     texts: &'static Texts,
     languages: Vec<(String, String)>,
     desktop: Desktop,
+    /// What the user's `mpv.conf` sets.
+    file: Opts,
 }
 
 const SKIP_LENGTHS: [i64; 8] = [5, 10, 15, 20, 25, 30, 45, 60];
@@ -151,10 +155,10 @@ fn seconds(texts: &Texts, ms: i64) -> String {
 }
 
 impl Have {
-    pub fn new(player: &Player, languages: Vec<(String, String)>) -> Self {
+    pub fn new(player: &Player, languages: Vec<(String, String)>, file: Opts) -> Self {
         let kept = player.memories();
         let desktop = Desktop::new(kept.settings().clone(), kept.texts(), player.changes_display());
-        Self { player: player.clone(), session: kept.session().clone(), texts: kept.texts(), languages, desktop }
+        Self { player: player.clone(), session: kept.session().clone(), texts: kept.texts(), languages, desktop, file }
     }
 
     fn tr(&self, key: &str) -> String {
@@ -310,21 +314,22 @@ fn playback(h: &Have) -> Vec<Group> {
     ]
 }
 
+/// All of it is about what the server converts.
 fn quality(h: &Have) -> Vec<Group> {
-    let (app, user) = (h.app(), h.user());
-    let mut first = Vec::new();
-    if h.may_convert() {
-        let mut widths = vec![("0".to_owned(), h.tr("Auto")), ("-1".to_owned(), h.tr("ScreenResolution"))];
-        widths.extend(WIDTHS.map(|(v, name)| (v.to_owned(), name.to_owned())));
-        let set_width = h.on_app(AppSettings::set_max_video_width);
-        first = vec![
-            h.quality("videoInNetwork", "LabelHomeNetworkQuality", true),
-            h.quality("videoInternet", "LabelInternetQuality", false),
-            pick("maxVideoWidth", h.tr("LabelMaxVideoResolution"), widths, &app.max_video_width().to_string(), move |v| drop(v.parse().map(&set_width))),
-            switch("limitSupportedVideoResolution", h.tr("LimitSupportedVideoResolution"), app.limit_supported_video_resolution(), h.on_app(AppSettings::set_limit_supported_video_resolution))
-                .help(h.tr("LimitSupportedVideoResolutionHelp")),
-        ];
+    if !h.may_convert() {
+        return Vec::new();
     }
+    let (app, user) = (h.app(), h.user());
+    let mut widths = vec![("0".to_owned(), h.tr("Auto")), ("-1".to_owned(), h.tr("ScreenResolution"))];
+    widths.extend(WIDTHS.map(|(v, name)| (v.to_owned(), name.to_owned())));
+    let set_width = h.on_app(AppSettings::set_max_video_width);
+    let first = vec![
+        h.quality("videoInNetwork", "LabelHomeNetworkQuality", true),
+        h.quality("videoInternet", "LabelInternetQuality", false),
+        pick("maxVideoWidth", h.tr("LabelMaxVideoResolution"), widths, &app.max_video_width().to_string(), move |v| drop(v.parse().map(&set_width))),
+        switch("limitSupportedVideoResolution", h.tr("LimitSupportedVideoResolution"), app.limit_supported_video_resolution(), h.on_app(AppSettings::set_limit_supported_video_resolution))
+            .help(h.tr("LimitSupportedVideoResolutionHelp")),
+    ];
     let set_video = h.on_app(|a, v: String| a.set_preferred_transcode_video_codec(&v));
     let set_audio = h.on_app(|a, v: String| a.set_preferred_transcode_video_audio_codec(&v));
     let mut how = vec![
@@ -421,11 +426,24 @@ fn subtitles(h: &Have) -> Vec<Group> {
 
     let (now, set) = (or(json_str(&look, "subtitleStyling"), "Auto"), set_look(h, "subtitleStyling"));
     let (stylings, styling_help) = with_help(&STYLINGS, &now);
-    let styled = style(&look);
-    let position = f64::from(styled.position);
-    let look_rows = vec![
-        written("previewBox", h.tr("Preview"), Kind::Look(styled), |_| ()),
+    // (Then the player leaves them as mpv has them.)
+    let native = now == "Native";
+    let position = f64::from(style(&look).position);
+    let settings = h.player.memories().settings().clone();
+    let over = Over::new(&|section, key| settings.get(section, key), h.file.clone());
+    let seen = over.look(&mpv_options(&look, false));
+    let mut look_rows = vec![written("previewBox", h.tr("TheseSettingsAffectSubtitlesOnThisDevice"), Kind::Look(Box::new(seen)), |_| ())];
+    if over.by_extra() {
+        let ask = Ask { title: h.tr("SubtitleLookOwn"), text: h.tr("SubtitleLookOwnConfirm"), yes: h.tr("SubtitleLookOwn") };
+        let free = item("subtitlesOwn", h.tr("SubtitleLookByExtra"), Kind::Button(ask), move |_| {
+            settings.set("other", "other_conf", without_look(&settings.get_string("other", "other_conf")).into());
+        });
+        look_rows.push(free.help(h.tr("SubtitleLookByExtraHelp")));
+    }
+    look_rows.push(
         pick("subtitleStyling", h.tr("LabelSubtitleStyling"), stylings, &now, move |v| set(&Value::from(v))).help(styling_help),
+    );
+    let own = vec![
         of_look("textSize", "LabelTextSize", &TEXT_SIZES, ""),
         of_look("textWeight", "LabelTextWeight", &TEXT_WEIGHTS, "normal"),
         of_look("font", "LabelFont", &FONTS, ""),
@@ -437,7 +455,14 @@ fn subtitles(h: &Have) -> Vec<Group> {
         })
         .help(h.tr("SubtitleVerticalPositionHelp")),
     ];
-    let note = format!("{}\n\n{}", h.tr("TheseSettingsAffectSubtitlesOnThisDevice"), h.tr("SubtitleAppearanceSettingsDisclaimer"));
+    if !native {
+        look_rows.extend(own);
+    }
+
+    let mut note = h.tr("SubtitleAppearanceSettingsDisclaimer");
+    if over.by_file() {
+        note = format!("{note}\n\n{}", h.tr("SubtitleLookByFile"));
+    }
 
     let mut added = Vec::new();
     added.extend(h.desktop.one("subtitles", "match_timing"));
@@ -451,7 +476,7 @@ fn subtitles(h: &Have) -> Vec<Group> {
     vec![
         h.group(Tab::Subtitles, "Subtitles", first),
         Group { note, ..h.group(Tab::Subtitles, "HeaderSubtitleAppearance", look_rows) },
-        h.group(Tab::Subtitles, "HeaderSubtitlesInPlayer", h.desktop.rest("subtitles")),
+        Group { note: h.tr("SubtitlesInPlayerHelp"), ..h.group(Tab::Subtitles, "HeaderSubtitlesInPlayer", h.desktop.rest("subtitles")) },
         h.group(Tab::Subtitles, "HeaderAddedSubtitles", added),
     ]
 }

@@ -2,7 +2,7 @@
 //! show and the subtitle files that the user added. Any thread may ask, and the answer is there at
 //! once, also without mpv.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use jellyfin_api::models::{BaseItemDto, MediaStream};
@@ -46,6 +46,10 @@ impl Memories {
 
     pub(crate) fn texts(&self) -> &'static Texts {
         self.0.texts
+    }
+
+    pub(crate) fn folder(&self) -> &Path {
+        &self.0.folder
     }
 
     /// Subtitle files the user added.

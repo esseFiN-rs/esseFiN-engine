@@ -1256,7 +1256,8 @@ mod tests {
             &s.get("video", "refreshrate.delay"),
             &Value::from(3)
         ));
-        assert_eq!(s.get("subtitles", "font"), Value::from("sans-serif"));
+        // (None of its own: the font of the appearance is used, unless one is chosen here.)
+        assert_eq!(s.get("subtitles", "font"), Value::from(""));
         assert_eq!(
             s.get("subtitles", "ass_scale_border_and_shadow"),
             Value::Bool(true)
