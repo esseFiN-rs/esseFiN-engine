@@ -362,3 +362,93 @@ fn the_server_being_back_brings_what_is_missing() {
         until(&mut watch, "all of it", |s| s.problem.is_none() && !s.loading).await;
     });
 }
+
+/// An empty folder for the saved copy.
+fn folder(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("essefin-home-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn copies(folder: &std::path::Path) -> usize {
+    std::fs::read_dir(folder).map_or(0, |d| d.count())
+}
+
+const EVERYTHING: [&str; 6] = ["/UserViews", "/UserItems/Resume", "/Shows/NextUp", "/Items/Latest", "/Items", "/LiveTv/Programs/Recommended"];
+
+#[test]
+fn the_next_start_shows_at_once_what_was_there() {
+    run(async {
+        let folder = folder("next");
+        let fake = fake_server::start(0).await;
+        let session = signed_in(&fake).await;
+        let home = Home::kept(session.clone(), QUIET, folder.clone());
+        let before = loaded(&mut home.watch()).await;
+        soon("the copy", || copies(&folder) == 1).await;
+        drop(home);
+
+        // The server takes its time now.
+        for path in EVERYTHING {
+            fake.rule(Rule { path: path.into(), delay: Duration::from_millis(1500), ..Default::default() });
+        }
+        let start = Instant::now();
+        let home = Home::kept(session, QUIET, folder.clone());
+        let mut watch = home.watch();
+        let shown = until(&mut watch, "the copy", |s| !s.rows.is_empty()).await;
+        assert!(start.elapsed() < Duration::from_millis(1000), "{:?}", start.elapsed());
+        assert!(shown.loading, "and the server is asked");
+        assert!(!shown.spotlight_pending);
+        assert_eq!(shown.libraries, before.libraries);
+        assert_eq!(shown.spotlight.unwrap().item, before.spotlight.as_ref().unwrap().item);
+        // What is on now was on then.
+        let lasting: Vec<_> = ids(&before).into_iter().filter(|id| !id.starts_with("livetv")).collect();
+        assert_eq!(shown.rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), lasting);
+        for r in shown.rows.iter() {
+            let was = row(&before, &r.id).unwrap();
+            assert_eq!((&r.items, r.title_key, &r.title_args, &r.title_link, &r.style), (&was.items, was.title_key, &was.title_args, &was.title_link, &was.style));
+        }
+        let after = loaded(&mut watch).await;
+        assert_eq!(ids(&after), ids(&before));
+        let _ = std::fs::remove_dir_all(&folder);
+    });
+}
+
+#[test]
+fn a_copy_that_cannot_be_read_is_none() {
+    run(async {
+        let folder = folder("broken");
+        let fake = fake_server::start(0).await;
+        let session = signed_in(&fake).await;
+        let home = Home::kept(session.clone(), QUIET, folder.clone());
+        loaded(&mut home.watch()).await;
+        soon("the copy", || copies(&folder) == 1).await;
+        drop(home);
+        let file = std::fs::read_dir(&folder).unwrap().next().unwrap().unwrap().path();
+        std::fs::write(&file, "{\"libraries\": 3").unwrap();
+        let home = Home::kept(session, QUIET, folder.clone());
+        assert!(!loaded(&mut home.watch()).await.rows.is_empty());
+        soon("a good one", || std::fs::read_to_string(&file).is_ok_and(|s| s.contains("nextup"))).await;
+        let _ = std::fs::remove_dir_all(&folder);
+    });
+}
+
+#[test]
+fn nothing_is_kept_of_who_does_not_want_to_stay_signed_in() {
+    run(async {
+        let folder = folder("guest");
+        let fake = fake_server::start(0).await;
+        let session = signed_in(&fake).await;
+        let home = Home::kept(session.clone(), QUIET, folder.clone());
+        loaded(&mut home.watch()).await;
+        soon("the copy", || copies(&folder) == 1).await;
+        // Signed out.
+        home.forget();
+        soon("nothing", || copies(&folder) == 0).await;
+        drop(home);
+        session.settings.app().set_enable_auto_login(false);
+        let home = Home::kept(session, QUIET, folder.clone());
+        loaded(&mut home.watch()).await;
+        sleep(Duration::from_millis(200)).await;
+        assert_eq!(copies(&folder), 0);
+    });
+}

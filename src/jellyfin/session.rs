@@ -90,13 +90,16 @@ pub struct SignedIn {
 
 /// After signing in: the user, what they set, and what this program can do.
 pub async fn complete_sign_in(client: &Client) -> jellyfin_api::Result<SignedIn> {
-    let user = client.get_current_user().await?;
-    let user_id = user.id.clone().unwrap_or_default();
-    client.set_user_id(Some(user_id.clone()));
-    let display_prefs = account::preferences(client, &user_id).await;
-    if let Err(e) = connection::report_capabilities(client).await {
+    // (The token came with the user's id: nothing has to wait for the user.)
+    let id = client.user_id().unwrap_or_default();
+    let (user, display_prefs, told) = tokio::join!(client.get_current_user(), account::preferences(client, &id), connection::report_capabilities(client));
+    let user = user?;
+    if let Err(e) = told {
         log::warn!("capabilities report failed: {e}");
     }
+    let user_id = user.id.clone().unwrap_or_default();
+    client.set_user_id(Some(user_id.clone()));
+    let display_prefs = if user_id == id { display_prefs } else { account::preferences(client, &user_id).await };
     Ok(SignedIn { user, display_prefs })
 }
 

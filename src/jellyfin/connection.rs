@@ -12,6 +12,8 @@ use jellyfin_api::models::{AuthenticationResult, ClientCapabilitiesDto, GeneralC
 use jellyfin_api::{Client, DeviceInfo, without_secrets};
 use serde::{Deserialize, Serialize};
 
+use super::session::{SignedIn, complete_sign_in};
+
 /// Minimum supported server version (`@jellyfin/sdk` MINIMUM_VERSION, AUTH-036).
 pub const MINIMUM_SERVER_VERSION: (u32, u32, u32) = (10, 10, 0);
 /// Per-address connection timeout (AUTH-035).
@@ -279,7 +281,8 @@ pub fn race_candidates(s: &ServerInfo) -> Vec<(String, ConnectionMode, Duration)
         if let Some(a) = a.as_deref().filter(|a| !a.is_empty()) {
             let a = normalize_address(a);
             if !v.iter().any(|(x, _, _)| x.eq_ignore_ascii_case(&a)) {
-                v.push((a, m, Duration::from_millis(d)));
+                let wait = if s.last_connection_mode == Some(m) { 0 } else { d };
+                v.push((a, m, Duration::from_millis(wait)));
             }
         }
     };
@@ -336,20 +339,22 @@ pub struct ConnectResult {
     pub server: ServerInfo,
     pub client: Option<Client>,
     pub public_info: Option<PublicSystemInfo>,
+    /// Who the saved token signed in.
+    pub signed: Option<SignedIn>,
 }
 
 pub async fn connect_to_server(device: &DeviceInfo, saved: ServerInfo, auto_login: bool) -> ConnectResult {
     let mut server = saved.clone();
     let Some((client, info, _addr, mode)) = try_reconnect(device, &saved).await else {
-        return ConnectResult { state: ConnectionState::Unavailable, server, client: None, public_info: None };
+        return ConnectResult { state: ConnectionState::Unavailable, server, client: None, public_info: None, signed: None };
     };
     let version = info.version.clone().unwrap_or_default();
     if !version_supported(&version) {
-        return ConnectResult { state: ConnectionState::ServerUpdateNeeded, server, client: Some(client), public_info: Some(info) };
+        return ConnectResult { state: ConnectionState::ServerUpdateNeeded, server, client: Some(client), public_info: Some(info), signed: None };
     }
     let responding_id = info.id.clone().unwrap_or_default();
     if !saved.id.is_empty() && !responding_id.is_empty() && saved.id != responding_id {
-        return ConnectResult { state: ConnectionState::ServerMismatch, server, client: Some(client), public_info: Some(info) };
+        return ConnectResult { state: ConnectionState::ServerMismatch, server, client: Some(client), public_info: Some(info), signed: None };
     }
     // Bookkeeping (AUTH-040).
     server.id = responding_id;
@@ -367,12 +372,15 @@ pub async fn connect_to_server(device: &DeviceInfo, saved: ServerInfo, auto_logi
         server.access_token = None;
         server.user_id = None;
     }
+    let mut signed = None;
     if server.has_token() {
-        // AUTH-038: validate the token.
+        // AUTH-038: validate the token. (It mostly is good: whatever comes next is asked with it.)
         client.set_token(server.access_token.clone());
         client.set_user_id(server.user_id.clone());
-        match client.get_system_info().await {
-            Ok(full) => {
+        let (full, user) = tokio::join!(client.get_system_info(), complete_sign_in(&client));
+        match full.and_then(|full| Ok((full, user?))) {
+            Ok((full, user)) => {
+                signed = Some(user);
                 if let Some(n) = full.server_name {
                     server.name = n;
                 }
@@ -383,7 +391,7 @@ pub async fn connect_to_server(device: &DeviceInfo, saved: ServerInfo, auto_logi
             // The server is in trouble. The token may be good: nobody has to sign in again for that.
             Err(e) if !token_refused(&e) => {
                 log::info!("the saved token could not be checked: {e}");
-                return ConnectResult { state: ConnectionState::Unavailable, server: saved, client: None, public_info: Some(info) };
+                return ConnectResult { state: ConnectionState::Unavailable, server: saved, client: None, public_info: Some(info), signed: None };
             }
             Err(e) => {
                 log::info!("saved token rejected: {e}");
@@ -395,7 +403,7 @@ pub async fn connect_to_server(device: &DeviceInfo, saved: ServerInfo, auto_logi
         }
     }
     let state = if server.has_token() { ConnectionState::SignedIn } else { ConnectionState::ServerSignIn };
-    ConnectResult { state, server, client: Some(client), public_info: Some(info) }
+    ConnectResult { state, server, client: Some(client), public_info: Some(info), signed }
 }
 
 /// `updateSavedServerId` (Connect Anyway, AUTH-043): race the saved addresses again and return
@@ -724,7 +732,10 @@ mod tests {
         let c = race_candidates(&s);
         assert_eq!(c.len(), 3);
         assert_eq!(c[1].0, "https://jf.example.org");
-        assert_eq!(c[2].2, Duration::from_millis(200));
+        // The address that was good the last time does not wait for the others.
+        assert_eq!(c.iter().map(|c| c.2.as_millis()).collect::<Vec<_>>(), [0, 100, 0]);
+        s.last_connection_mode = Some(ConnectionMode::Manual);
+        assert_eq!(race_candidates(&s).iter().map(|c| c.2.as_millis()).collect::<Vec<_>>(), [0, 0, 200]);
         s.manual_address_only = true;
         assert_eq!(race_candidates(&s).len(), 1);
     }

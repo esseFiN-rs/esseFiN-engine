@@ -445,15 +445,10 @@ impl SignIn {
         let r = connection::connect_to_server(&self.0.device, ServerInfo { access_token: token, ..server }, true).await;
         let setup_done = r.public_info.as_ref().and_then(|i| i.startup_wizard_completed);
         let server = ServerInfo { access_token: None, ..r.server };
-        match (connection::decide(&r.state, origin, setup_done), r.client) {
-            (Outcome::SignedIn, Some(client)) => match session::complete_sign_in(&client).await {
-                Ok(signed) => drop(self.enter(turn, server, &client, r.public_info, signed, None)),
-                Err(e) if connection::token_refused(&e) => return self.refused(turn, server),
-                Err(e) => {
-                    log::warn!("signed in, but: {e}");
-                    self.unreachable(turn, server, origin);
-                }
-            },
+        match (connection::decide(&r.state, origin, setup_done), r.client.zip(r.signed)) {
+            (Outcome::SignedIn, Some((client, signed))) => {
+                self.enter(turn, server, &client, r.public_info, signed, None);
+            }
             (Outcome::Login | Outcome::Wizard, _) if had => return self.refused(turn, server),
             (Outcome::Login | Outcome::Wizard, _) => return self.in_turn(turn, |_| session::save_server(&self.0.storage, server)),
             (Outcome::ErrorPage(kind), _) => self.show(turn, SignInState::CannotConnect { server, kind }),

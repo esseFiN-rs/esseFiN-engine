@@ -9,6 +9,8 @@ use jellyfin_api::generated::api::{
 };
 use jellyfin_api::models::{BaseItemDto, CollectionType, ImageType, ItemFields, MediaType};
 
+use serde::{Deserialize, Serialize};
+
 use crate::jellyfin::cards::{CardOptions, PreferThumb};
 use crate::jellyfin::images::CardShape;
 use crate::jellyfin::route::Route;
@@ -205,8 +207,89 @@ fn has_latest(v: &BaseItemDto, s: &HomeSettings) -> bool {
 }
 
 async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: &HomeSettings) -> jellyfin_api::Result<Vec<Row>> {
+    if *kind == SectionKind::LatestMedia {
+        let mut rows = Vec::new();
+        for v in views.iter().filter(|v| has_latest(v, s)) {
+            let v = std::slice::from_ref(v);
+            rows.extend(rows_of(kind, v, s, ask(api, kind, v, s).await?));
+        }
+        return Ok(rows);
+    }
+    Ok(rows_of(kind, views, s, ask(api, kind, views, s).await?))
+}
+
+/// What the server has for a section; "Recently added" is asked for one library.
+async fn ask(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: &HomeSettings) -> jellyfin_api::Result<Vec<BaseItemDto>> {
     let uid = Some(s.user_id.clone());
-    Ok(match kind {
+    let found = match kind {
+        SectionKind::None | SectionKind::SmallLibraryTiles | SectionKind::LibraryButtons => None,
+        SectionKind::ActiveRecordings => api.get_recordings(&recordings_params(s.user_id.clone(), true, true)).await?.items,
+        SectionKind::Resume(media) => {
+            let params = GetResumeItemsParams {
+                user_id: uid,
+                limit: Some(12),
+                fields: fields(&[ItemFields::PrimaryImageAspectRatio]),
+                image_type_limit: Some(1),
+                enable_image_types: images3(),
+                enable_total_record_count: Some(false),
+                media_types: Some(vec![media_type(media)]),
+                ..Default::default()
+            };
+            api.get_resume_items(&params).await?.items
+        }
+        SectionKind::NextUp => {
+            let mut p = next_up_params(uid, s, 24);
+            p.fields = fields(&[ItemFields::PrimaryImageAspectRatio, ItemFields::DateCreated, ItemFields::Path, ItemFields::MediaSourceCount]);
+            p.enable_image_types = images3();
+            api.get_next_up(&p).await?.items
+        }
+        SectionKind::LatestMedia => {
+            let Some(v) = views.first() else { return Ok(Vec::new()) };
+            let params = GetLatestMediaParams {
+                user_id: uid,
+                parent_id: v.id.clone(),
+                limit: Some(if collection(v) == Some("music") { 30 } else { 16 }),
+                fields: fields(&[ItemFields::PrimaryImageAspectRatio, ItemFields::Path]),
+                image_type_limit: Some(1),
+                enable_image_types: images3(),
+                ..Default::default()
+            };
+            Some(api.get_latest_media(&params).await?)
+        }
+        SectionKind::LiveTv => {
+            if !s.live_tv_access {
+                return Ok(Vec::new());
+            }
+            let base = GetRecommendedProgramsParams {
+                user_id: uid,
+                is_airing: Some(true),
+                image_type_limit: Some(1),
+                enable_image_types: Some(vec![ImageType::Primary, ImageType::Thumb, ImageType::Backdrop]),
+                enable_total_record_count: Some(false),
+                fields: fields(&[ItemFields::ChannelInfo, ItemFields::PrimaryImageAspectRatio]),
+                ..Default::default()
+            };
+            let probe = api.get_recommended_programs(&GetRecommendedProgramsParams { limit: Some(1), ..base.clone() }).await?;
+            if probe.items.as_ref().is_none_or(|i| i.is_empty()) {
+                return Ok(Vec::new());
+            }
+            api.get_recommended_programs(&GetRecommendedProgramsParams { limit: Some(24), ..base }).await?.items
+        }
+    };
+    Ok(found.unwrap_or_default())
+}
+
+fn media_type(of_resume: &str) -> MediaType {
+    match of_resume {
+        "Audio" => MediaType::Audio,
+        "Book" => MediaType::Book,
+        _ => MediaType::Video,
+    }
+}
+
+/// The rows of a section with what the server has for it ("Recently added": of one library).
+pub(super) fn rows_of(kind: &SectionKind, views: &[BaseItemDto], s: &HomeSettings, items: Vec<BaseItemDto>) -> Vec<Row> {
+    match kind {
         SectionKind::None => Vec::new(),
         SectionKind::SmallLibraryTiles => vec![Row {
             id: "smalllibrarytiles".into(),
@@ -239,28 +322,9 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
             parent_id: None,
             click: RowClick::Link,
         }],
-        SectionKind::ActiveRecordings => {
-            let r = api.get_recordings(&recordings_params(s.user_id.clone(), true, true)).await?;
-            vec![recordings_row(r.items.unwrap_or_default(), true)]
-        }
+        SectionKind::ActiveRecordings => vec![recordings_row(items, true)],
         SectionKind::Resume(media) => {
-            let mt = match *media {
-                "Audio" => MediaType::Audio,
-                "Book" => MediaType::Book,
-                _ => MediaType::Video,
-            };
-            let r = api
-                .get_resume_items(&GetResumeItemsParams {
-                    user_id: uid,
-                    limit: Some(12),
-                    fields: fields(&[ItemFields::PrimaryImageAspectRatio]),
-                    image_type_limit: Some(1),
-                    enable_image_types: images3(),
-                    enable_total_record_count: Some(false),
-                    media_types: Some(vec![mt.clone()]),
-                    ..Default::default()
-                })
-                .await?;
+            let mt = media_type(media);
             let (key, id) = match mt {
                 MediaType::Audio => ("HeaderContinueListening", "resumeaudio"),
                 MediaType::Book => ("HeaderContinueReading", "resumebook"),
@@ -272,7 +336,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                 title_args: vec![],
                 title_link: None,
                 style: RowStyle::Cards,
-                items: r.items.unwrap_or_default(),
+                items,
                 card: CardOptions {
                     shape: if mt == MediaType::Book { CardShape::OverflowPortrait } else { CardShape::OverflowBackdrop },
                     prefer_thumb: PreferThumb::Yes,
@@ -292,17 +356,13 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
             }]
         }
         SectionKind::NextUp => {
-            let mut p = next_up_params(uid, s, 24);
-            p.fields = fields(&[ItemFields::PrimaryImageAspectRatio, ItemFields::DateCreated, ItemFields::Path, ItemFields::MediaSourceCount]);
-            p.enable_image_types = images3();
-            let r = api.get_next_up(&p).await?;
             vec![Row {
                 id: "nextup".into(),
                 title_key: "NextUp",
                 title_args: vec![],
                 title_link: Some(Route::parse("list?type=nextup")),
                 style: RowStyle::Cards,
-                items: r.items.unwrap_or_default(),
+                items,
                 card: CardOptions {
                     shape: CardShape::OverflowBackdrop,
                     prefer_thumb: PreferThumb::Yes,
@@ -321,61 +381,26 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
             }]
         }
         SectionKind::LatestMedia => {
-            let mut rows = Vec::new();
-            for v in views {
-                let id = v.id.clone().unwrap_or_default();
-                let ct = collection(v);
-                if !has_latest(v, s) {
-                    continue;
-                }
-                let items = api
-                    .get_latest_media(&GetLatestMediaParams {
-                        user_id: uid.clone(),
-                        parent_id: Some(id.clone()),
-                        limit: Some(if ct == Some("music") { 30 } else { 16 }),
-                        fields: fields(&[ItemFields::PrimaryImageAspectRatio, ItemFields::Path]),
-                        image_type_limit: Some(1),
-                        enable_image_types: images3(),
-                        ..Default::default()
-                    })
-                    .await?;
-                rows.push(Row {
-                    id: format!("latest-{id}"),
-                    title_key: "LatestFromLibrary",
-                    title_args: vec![v.name.clone().unwrap_or_default()],
-                    // The library's "latest" tab (`getRouteUrl(item, { section: 'latest' })`).
-                    title_link: Some(route::route_for_item_with(
-                        v,
-                        &route::ItemRouteOptions { section: Some("latest".into()), ..Default::default() },
-                    )),
-                    style: RowStyle::Cards,
-                    items,
-                    card: latest_card_options(ct),
-                    follows_library: true,
-                    parent_id: Some(id),
-                    click: RowClick::Link,
-                });
-            }
-            rows
+            let Some(v) = views.first() else { return Vec::new() };
+            let id = v.id.clone().unwrap_or_default();
+            vec![Row {
+                id: format!("latest-{id}"),
+                title_key: "LatestFromLibrary",
+                title_args: vec![v.name.clone().unwrap_or_default()],
+                // The library's "latest" tab (`getRouteUrl(item, { section: 'latest' })`).
+                title_link: Some(route::route_for_item_with(v, &route::ItemRouteOptions { section: Some("latest".into()), ..Default::default() })),
+                style: RowStyle::Cards,
+                items,
+                card: latest_card_options(collection(v)),
+                follows_library: true,
+                parent_id: Some(id),
+                click: RowClick::Link,
+            }]
         }
         SectionKind::LiveTv => {
-            if !s.live_tv_access {
-                return Ok(Vec::new());
+            if items.is_empty() {
+                return Vec::new();
             }
-            let base = GetRecommendedProgramsParams {
-                user_id: uid,
-                is_airing: Some(true),
-                image_type_limit: Some(1),
-                enable_image_types: Some(vec![ImageType::Primary, ImageType::Thumb, ImageType::Backdrop]),
-                enable_total_record_count: Some(false),
-                fields: fields(&[ItemFields::ChannelInfo, ItemFields::PrimaryImageAspectRatio]),
-                ..Default::default()
-            };
-            let probe = api.get_recommended_programs(&GetRecommendedProgramsParams { limit: Some(1), ..base.clone() }).await?;
-            if probe.items.as_ref().is_none_or(|i| i.is_empty()) {
-                return Ok(Vec::new());
-            }
-            let on_now = api.get_recommended_programs(&GetRecommendedProgramsParams { limit: Some(24), ..base }).await?;
             vec![
                 Row {
                     id: "livetv-buttons".into(),
@@ -395,7 +420,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                     title_args: vec![],
                     title_link: Some(Route::parse("list?type=Programs&IsAiring=true")),
                     style: RowStyle::Cards,
-                    items: on_now.items.unwrap_or_default(),
+                    items,
                     card: CardOptions {
                         shape: CardShape::AutoOverflow,
                         default_shape: Some(CardShape::OverflowBackdrop),
@@ -417,7 +442,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                 },
             ]
         }
-    })
+    }
 }
 
 /// `GET /LiveTv/Recordings` of `activeRecordings.ts` (SHELL-080, LTV-171): in-progress recordings
@@ -615,7 +640,7 @@ fn next_up_params(user_id: Option<String>, s: &HomeSettings, limit: i32) -> GetN
 }
 
 /// Where the spotlight item comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum From {
     Resume,
     NextUp,

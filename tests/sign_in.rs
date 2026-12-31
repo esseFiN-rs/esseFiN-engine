@@ -263,6 +263,27 @@ fn a_wrong_password_says_so() {
 }
 
 #[test]
+fn a_kept_sign_in_asks_for_everything_at_once() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+        until_token(&home, Some(TOKEN)).await;
+        let slow = Duration::from_millis(700);
+        for path in ["/System/Info", "/Users/Me", "/DisplayPreferences/usersettings", "/Sessions/Capabilities/Full"] {
+            fake.rule(Rule { path: path.into(), delay: slow, ..Default::default() });
+        }
+        let (again, mut watch) = home.open();
+        let start = Instant::now();
+        again.start();
+        until_signed_in(&mut watch).await;
+        // (Two: the first one finds out which address answers.)
+        assert!(start.elapsed() < slow * 5 / 2, "{:?}", start.elapsed());
+    });
+}
+
+#[test]
 fn a_refused_token_leads_to_the_sign_in_page() {
     run(async {
         let home = Home::new();

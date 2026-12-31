@@ -2,9 +2,11 @@
 //!
 //! A page without rows shows them as they arrive, each when those above it are there, so that
 //! nothing moves down later. A page with rows changes once, at the end, and keeps the rows of
-//! what failed.
+//! what failed. With a folder to keep them in ([`Home::kept`]) it has rows from the beginning:
+//! those of the last time.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -15,9 +17,10 @@ use jellyfin_api::models::BaseItemDto;
 use media_rules::problem::{LoadProblem, load_problem, worst};
 use serde_json::Value;
 use tokio::sync::{broadcast, watch};
-use tokio::task::AbortHandle;
+use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::sleep;
 
+use super::copy::{self, Copy};
 use super::sections::{self, Answer, From, HomeSettings, Part, Row, SectionKind, TimerEvent};
 use crate::jellyfin::events;
 use crate::jellyfin::live::News;
@@ -34,6 +37,8 @@ struct Inner {
     timing: Timing,
     state: watch::Sender<HomeState>,
     tasks: Shared<Tasks>,
+    /// Where the page is kept for the next start.
+    file: Option<PathBuf>,
 }
 
 /// Held while the state changes.
@@ -47,6 +52,10 @@ struct Tasks {
     /// Messages about marks that came during the load: its answers may be older.
     meanwhile: Vec<Value>,
     listen: Option<AbortHandle>,
+    /// The page on its way to the disk.
+    writing: Option<JoinHandle<()>>,
+    /// The user has signed out: nothing is kept any more.
+    left: bool,
 }
 
 impl Drop for Inner {
@@ -105,12 +114,67 @@ impl Home {
     }
 
     pub fn with(session: Arc<Session>, timing: Timing) -> Self {
+        let home = Self::make(session, timing, None);
+        home.load(0);
+        home
+    }
+
+    /// Starts with what was there the last time, and keeps it in this folder for the next. Not for
+    /// somebody who does not want to stay signed in.
+    pub fn kept(session: Arc<Session>, timing: Timing, folder: PathBuf) -> Self {
+        let file = copy::file(&folder, &session.server.id, &session.user_id());
+        let stays = session.settings.app().enable_auto_login();
+        let home = Self::make(session, timing, stays.then(|| file.clone()));
+        let weak = Arc::downgrade(&home.0);
+        let start = runtime::handle().spawn(async move {
+            let read = move || if stays { copy::read(&file) } else { copy::forget(&file); None };
+            let copy = tokio::task::spawn_blocking(read).await.ok().flatten();
+            let Some(home) = weak.upgrade().map(Home) else { return };
+            if let Some(copy) = copy {
+                home.show(copy);
+            }
+            home.load(0);
+        });
+        home.0.tasks.lock().later = Some(start.abort_handle());
+        home
+    }
+
+    /// Whoever was signed in is not any more.
+    pub fn forget(&self) {
+        let mut tasks = self.0.tasks.lock();
+        tasks.turn += 1;
+        tasks.left = true;
+        if let Some(file) = self.0.file.clone() {
+            // (After what may just be written.)
+            let writing = tasks.writing.take();
+            runtime::handle().spawn(async move {
+                if let Some(w) = writing {
+                    let _ = w.await;
+                }
+                let _ = tokio::task::spawn_blocking(move || copy::forget(&file)).await;
+            });
+        }
+    }
+
+    fn show(&self, copy: Copy) {
+        let rows = copy.rows(&self.kinds(), &self.settings());
+        if rows.is_empty() {
+            return;
+        }
+        self.0.state.send_modify(|s| {
+            s.libraries = Arc::new(copy.libraries);
+            s.spotlight = copy.top.map(|(item, from)| Arc::new(Spotlight { item, from }));
+            s.spotlight_pending = false;
+            s.rows = Arc::new(rows);
+        });
+    }
+
+    fn make(session: Arc<Session>, timing: Timing, file: Option<PathBuf>) -> Self {
         let news = session.live.listen();
         let state = watch::channel(HomeState { loading: true, spotlight_pending: true, ..Default::default() }).0;
-        let home = Self(Arc::new(Inner { session, timing, state, tasks: Shared::new(Tasks::default()) }));
+        let home = Self(Arc::new(Inner { session, timing, state, tasks: Shared::new(Tasks::default()), file }));
         let listen = runtime::handle().spawn(listen(Arc::downgrade(&home.0), news));
         home.0.tasks.lock().listen = Some(listen.abort_handle());
-        home.load(0);
         home
     }
 
@@ -152,6 +216,27 @@ impl Home {
         }
     }
 
+    /// Writes down what the page has.
+    fn keep(&self) {
+        let Some(file) = self.0.file.clone() else { return };
+        let copy = {
+            let s = self.0.state.borrow();
+            Copy::new(&s.libraries, s.spotlight.as_ref().map(|t| (t.item.clone(), t.from)), &s.rows)
+        };
+        let mut tasks = self.0.tasks.lock();
+        if tasks.left {
+            return;
+        }
+        // One after the other: the last one counts.
+        let before = tasks.writing.take();
+        tasks.writing = Some(runtime::handle().spawn(async move {
+            if let Some(b) = before {
+                let _ = b.await;
+            }
+            let _ = tokio::task::spawn_blocking(move || copy::write(&file, &copy)).await;
+        }));
+    }
+
     fn kinds(&self) -> Vec<SectionKind> {
         sections::sections_from_settings(&self.0.session.settings.home_sections(false))
     }
@@ -170,17 +255,21 @@ impl Home {
         }
     }
 
-    fn load(&self, tries: u32) {
+    fn settings(&self) -> HomeSettings {
         let s = &self.0.session;
-        let settings = HomeSettings {
+        HomeSettings {
             use_episode_images: s.settings.use_episode_images_in_next_up_and_resume(),
             max_days_for_next_up: s.settings.max_days_for_next_up(),
             enable_rewatching: s.settings.enable_rewatching_in_next_up(),
             live_tv_access: s.policy().and_then(|p| p.enable_live_tv_access).unwrap_or(false),
             latest_excludes: s.configuration().latest_items_excludes.unwrap_or_default(),
             user_id: s.user_id(),
-        };
-        let kinds = self.kinds();
+        }
+    }
+
+    fn load(&self, tries: u32) {
+        let s = &self.0.session;
+        let (settings, kinds) = (self.settings(), self.kinds());
         let mut tasks = self.0.tasks.lock();
         tasks.turn += 1;
         // The server may answer before it has taken a mark that is on its way to it.
@@ -357,6 +446,9 @@ impl Load {
             (s.loading, s.problem) = (false, problem);
             empty = s.rows.is_empty();
         });
+        if let Some(home) = self.home.upgrade().filter(|_| current && problem.is_none()) {
+            Home(home).keep();
+        }
         // (Without any row the page is the problem, with a button to try again.)
         if let Some(home) = self.home.upgrade().filter(|_| current && problem.is_some() && !empty && self.tries < TRIES) {
             let wait = home.timing.again * 2u32.pow(self.tries);
