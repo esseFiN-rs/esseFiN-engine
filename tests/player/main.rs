@@ -12,6 +12,7 @@ mod info;
 mod look;
 mod matching;
 mod memory;
+mod settings;
 mod stage;
 
 use std::time::{Duration, Instant};

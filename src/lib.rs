@@ -9,6 +9,7 @@ pub use jellyfin_api as api;
 pub use media_rules as rules;
 
 pub mod jellyfin;
+pub mod preferences;
 pub mod program;
 pub mod runtime;
 pub mod settings;

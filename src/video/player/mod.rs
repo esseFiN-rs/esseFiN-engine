@@ -60,6 +60,7 @@ use super::queue::{RepeatMode, ShuffleMode};
 use super::user_mpv::forward::{Forward, Key};
 use super::user_mpv::keys::{KeyMods, Mouse};
 use crate::jellyfin::session::Session;
+use crate::preferences::Preferences;
 use crate::runtime;
 use crate::settings::desktop::DesktopSettings;
 use crate::text::Texts;
@@ -111,7 +112,7 @@ pub struct Player {
 impl Player {
     pub fn new(session: Arc<Session>, options: Options) -> Self {
         let kept = Memories::new(session.clone(), options.settings.clone(), options.texts, options.folder.clone());
-        let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept };
+        let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept, changes_display: options.display.is_some() };
         let (work, jobs) = channel::unbounded_channel();
         let (s, me) = (shared.clone(), work.downgrade());
         let started = std::thread::Builder::new().name("essefin-player".into()).spawn(move || {
@@ -153,6 +154,15 @@ impl Player {
     /// "Player configuration (mpv)", which the settings open.
     pub fn mpv_config(&self) -> MpvConfig {
         MpvConfig(self.clone())
+    }
+
+    /// The pages of the settings.
+    pub fn preferences(&self) -> Preferences {
+        Preferences::new(self.clone())
+    }
+
+    pub(crate) fn changes_display(&self) -> bool {
+        self.shared.changes_display
     }
 
     /// What is kept of earlier choices: what the page of an item asks

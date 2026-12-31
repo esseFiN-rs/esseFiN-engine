@@ -17,6 +17,15 @@ pub enum SegmentAction {
 }
 
 impl SegmentAction {
+    /// As it is kept.
+    pub fn name(self) -> &'static str {
+        match self {
+            SegmentAction::None => "None",
+            SegmentAction::AskToSkip => "AskToSkip",
+            SegmentAction::Skip => "Skip",
+        }
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "None" => Some(SegmentAction::None),

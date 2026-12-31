@@ -44,6 +44,8 @@ pub struct Shared {
     pub keys: Arc<Keys>,
     pub log: Arc<Log>,
     pub kept: Memories,
+    /// The program can change the refresh rate of the screen.
+    pub changes_display: bool,
 }
 
 /// Works until the player is closed, or nobody has it any more.
@@ -269,7 +271,7 @@ mod tests {
             let texts: &'static Texts = Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))));
             let options = Options { settings: DesktopSettings::in_memory(), cache: folder.join("cache"), folder: folder.clone(), pictures: None, texts, drawn: false, display: None, name: "test".into(), mpv };
             let kept = Memories::new(session.clone(), options.settings.clone(), options.texts, options.folder.clone());
-            let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept };
+            let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept, changes_display: false };
             let desk = open(options, &shared).unwrap();
             let starts = || fake.seen().iter().filter(|r| r.path == "/Sessions/Playing").count();
             let asked = || desk.shown(|s| s.question.clone()).filter(|q| q.asks == Asks::StillWatching);

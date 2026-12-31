@@ -63,7 +63,7 @@
       {
         "value": "alwaysOnTop",
         "display_name": "Always on Top",
-        "help": "Keep Kurara above other windows.",
+        "help": "Keep esseFiN above other windows.",
         "default": false
       },
       {
@@ -135,7 +135,7 @@
       {
         "value": "checkForUpdates",
         "display_name": "Check For Updates",
-        "help": "Look for a new version when Kurara starts.",
+        "help": "Look for a new version when esseFiN starts.",
         "default": true
       },
       {
@@ -164,7 +164,7 @@
       {
         "value": "enableWindowsMediaIntegration",
         "display_name": "Windows Media Controls",
-        "help": "Media keys, earbuds and the Windows player control Kurara.",
+        "help": "Media keys, earbuds and the Windows player control esseFiN.",
         "default": true,
         "platforms": [ "windows" ]
       },
@@ -178,7 +178,7 @@
       {
         "value": "enableWindowsTrayIcon",
         "display_name": "Close to the Tray",
-        "help": "Closing the window keeps Kurara running in the tray.",
+        "help": "Closing the window keeps esseFiN running in the tray.",
         "default": false,
         "platforms": [ "windows" ]
       },
@@ -331,7 +331,7 @@
       {
         "value": "auto_hdr",
         "display_name": "Turn On Windows HDR for HDR Videos",
-        "help": "When an HDR10, HLG or Dolby Vision video starts and Windows HDR is off, Kurara turns it on for the display the window is on, and off again when the video ends. A display where HDR is already on is left alone. The screen goes black for a moment when it switches. Needs a Native video output and \"Pass HDR Through to the Display\". This is on by default.",
+        "help": "When an HDR10, HLG or Dolby Vision video starts and Windows HDR is off, esseFiN turns it on for the display the window is on, and off again when the video ends. A display where HDR is already on is left alone. The screen goes black for a moment when it switches. Needs a Native video output and \"Pass HDR Through to the Display\". This is on by default.",
         "default": true,
         "platforms": "windows"
       },
@@ -411,7 +411,7 @@
       {
         "value": "force_transcode_dovi",
         "display_name": "Force Transcode Dolby Vision",
-        "help": "Have the server convert Dolby Vision profile 5 videos (which have no HDR10 or SDR fallback) when the Embedded video output is used. The Native video output (Windows) applies the Dolby Vision metadata itself and always plays them directly, whatever this says.",
+        "help": "Have the server convert Dolby Vision profile 5 videos, which have no HDR10 or SDR fallback: played directly, their colors are wrong.\n\nThe Native video output (Windows) applies the Dolby Vision metadata itself and always plays them directly, whatever this says.",
         "default": true
       },
       {
@@ -524,7 +524,7 @@
       {
         "value": "frame_folder",
         "display_name": "Folder for Saved Frames",
-        "help": "Where S saves the frame that shows. Empty: the folder Kurara in your pictures.\n\nHDR videos are saved as HDR pictures. They look right in programs that understand HDR PNG, on an HDR display. Other programs show them flat and pale.",
+        "help": "Where S saves the frame that shows. Empty: the folder esseFiN in your pictures.\n\nWith the Native video output (Windows), HDR videos are saved as HDR pictures. They look right in programs that understand HDR PNG, on an HDR display. Other programs show them flat and pale.",
         "default": ""
       }
     ]
@@ -1225,7 +1225,7 @@
       {
         "value": "other_conf",
         "display_name": "Manual mpv configuration",
-        "help": "Configuration must be supplied in the same format as mpv.conf, with each configuration on a new line. i.e. \"sub-border-size=5\". Lines starting with # are comments. The default subtitle style uses the bundled Noto Sans SemiBold font. Removing all set values of a configuration, from both here and the settings above, will only restore it to default once Kurara has restarted.",
+        "help": "Configuration must be supplied in the same format as mpv.conf, with each configuration on a new line. i.e. \"sub-border-size=5\". Lines starting with # are comments. The default subtitle style uses the bundled Noto Sans SemiBold font. Removing all set values of a configuration, from both here and the settings above, will only restore it to default once esseFiN has restarted.",
         "input_type": "textarea",
         "default": "sub-font='Noto Sans SemiBold'\nsub-font-size=38\nsub-color='#FFFFFF'\nsub-border-color='#130702'\nsub-shadow-color='#000000'\nsub-bold=yes\nsub-spacing=0\nsub-border-size=1.5\nsub-shadow-offset=0\nsub-blur=0.15\nsub-margin-x=160\nsub-margin-y=30"
       },

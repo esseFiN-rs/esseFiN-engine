@@ -36,15 +36,15 @@ impl Memories {
         Self(Arc::new(Kept { session, settings, texts, folder, own: OnceLock::new(), book: OnceLock::new() }))
     }
 
-    pub(super) fn session(&self) -> &Arc<Session> {
+    pub(crate) fn session(&self) -> &Arc<Session> {
         &self.0.session
     }
 
-    pub(super) fn settings(&self) -> &DesktopSettings {
+    pub(crate) fn settings(&self) -> &DesktopSettings {
         &self.0.settings
     }
 
-    pub(super) fn texts(&self) -> &'static Texts {
+    pub(crate) fn texts(&self) -> &'static Texts {
         self.0.texts
     }
 

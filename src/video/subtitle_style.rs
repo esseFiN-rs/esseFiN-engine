@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-fn json_str(m: &Map<String, Value>, key: &str) -> String {
+pub(crate) fn json_str(m: &Map<String, Value>, key: &str) -> String {
     match m.get(key) {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Number(n)) => n.to_string(),
@@ -12,7 +12,7 @@ fn json_str(m: &Map<String, Value>, key: &str) -> String {
     }
 }
 
-fn or(s: String, default: &str) -> String {
+pub(crate) fn or(s: String, default: &str) -> String {
     if s.is_empty() { default.to_owned() } else { s }
 }
 

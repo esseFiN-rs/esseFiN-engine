@@ -28,6 +28,7 @@ use super::{Keys, failed, rules, sleep, tracks};
 use crate::jellyfin::images;
 use crate::jellyfin::items;
 use crate::text::format;
+use crate::video::core::sound::device_choices;
 use crate::video::core::{CoreEvent, LoadGate, PlaybackState, Task, every, later};
 use crate::video::manager::{NowPlaying, PlaybackEvent, Removed};
 use crate::video::reporting::secs_to_ticks;
@@ -363,6 +364,7 @@ impl Desk {
                 subtitle_offset::on_delay(&self.ctx);
                 self.refresh_delay();
             }
+            CoreEvent::AudioDevices(list) => self.ctx.settings.update_possible_values("audio", "device", device_choices(list)),
             CoreEvent::SoundLost => self.tell(PlayerEvent::Say(self.tr("PlayerSoundLost"))),
             CoreEvent::SoundGone(gone) => self.show(|s| s.sound_gone = *gone),
             // The file ended: until the next one presents (or the page closes) the picture would be

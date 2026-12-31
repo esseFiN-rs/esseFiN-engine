@@ -1,0 +1,302 @@
+//! The pages of the settings, as rows that only have to be drawn (PREF-100…PREF-155,
+//! DESK-051…DESK-058).
+//!
+//! A row stands for one value, wherever that is kept: with the account on the server, in what the
+//! user has on all their devices, on this device, or among the settings of the desktop program. A
+//! change is in force at once ([`Preferences::set`]); whether the server has it is in
+//! [`Account::saving`](crate::jellyfin::account::Account::saving).
+
+mod desktop;
+mod find;
+mod rows;
+
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use jellyfin_api::models::CultureDto;
+use serde_json::Value;
+use tokio::sync::{Notify, watch};
+use tokio::time::timeout;
+
+pub use self::desktop::LATER;
+pub use self::find::{Found, find};
+use self::rows::{Group, Have};
+use crate::runtime;
+use crate::settings::Shared;
+use crate::settings::app::AppSettings;
+use crate::text::Texts;
+use crate::video::player::Player;
+use crate::video::subtitle_style::{SubStyle, parse_css_color};
+
+/// The languages of the server are waited for so long, and asked for again when the pages open.
+const LIMIT: Duration = Duration::from_secs(15);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tab {
+    Appearance,
+    Playback,
+    Quality,
+    Video,
+    Audio,
+    Subtitles,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 6] = [Tab::Appearance, Tab::Playback, Tab::Quality, Tab::Video, Tab::Audio, Tab::Subtitles];
+
+    /// The text key of its name.
+    pub fn title_key(self) -> &'static str {
+        match self {
+            Tab::Appearance => "HeaderAppearance",
+            Tab::Playback => "TitlePlayback",
+            Tab::Quality => "Quality",
+            Tab::Video => "Video",
+            Tab::Audio => "Audio",
+            Tab::Subtitles => "Subtitles",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    pub tab: Tab,
+    pub title: String,
+    pub cards: Vec<Card>,
+}
+
+/// Settings that belong together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    pub title: String,
+    /// What holds for all of them. May be empty.
+    pub note: String,
+    pub rows: Vec<Row>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub id: String,
+    pub label: String,
+    /// May be empty, or have several paragraphs.
+    pub help: String,
+    pub kind: Kind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    Switch(bool),
+    /// One of a few or, with languages, of many. `now` None: what is set is none of them.
+    Choice { options: Vec<Choice>, now: Option<usize> },
+    Slider { now: f64, min: f64, max: f64, step: f64 },
+    Text(String),
+    /// A folder of this computer. Empty: none was chosen.
+    Folder(String),
+    /// `#rrggbb`.
+    Color(String),
+    /// How subtitles look with these settings.
+    Look(SubStyle),
+    /// Does something, after a question. [`Preferences::set`] with any value does it.
+    Button(Ask),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice {
+    /// What [`Preferences::set`] takes.
+    pub value: Value,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    /// On the button, and over the question.
+    pub title: String,
+    pub text: String,
+    pub yes: String,
+}
+
+/// `"5"` is 5, as settings are kept as texts and as numbers.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::String(s), Value::Number(n)) | (Value::Number(n), Value::String(s)) => s.parse::<f64>().ok() == n.as_f64(),
+        (Value::Bool(b), Value::String(s)) | (Value::String(s), Value::Bool(b)) => *s == b.to_string(),
+        _ => a == b,
+    }
+}
+
+impl Kind {
+    /// What is to be kept when somebody chose this. None: it is no value of this row.
+    fn takes(&self, value: &Value) -> Option<Value> {
+        match self {
+            Kind::Switch(_) => value.as_bool().map(Value::Bool),
+            Kind::Choice { options, .. } => options.iter().find(|o| same(&o.value, value)).map(|o| o.value.clone()),
+            Kind::Slider { min, max, step, .. } => {
+                let n = value.as_f64()?.clamp(*min, *max);
+                Some(Value::from(((n - min) / step).round() * step + min))
+            }
+            Kind::Text(_) | Kind::Folder(_) => value.as_str().map(|s| Value::from(s.trim())),
+            Kind::Color(_) => value.as_str().filter(|s| parse_css_color(s).is_some()).map(Value::from),
+            Kind::Look(_) => None,
+            Kind::Button(_) => Some(Value::Null),
+        }
+    }
+}
+
+/// Belongs to one session, as the player it is of.
+#[derive(Clone)]
+pub struct Preferences(Arc<Inner>);
+
+struct Inner {
+    player: Player,
+    /// What the server knows: three letters and the name.
+    languages: Shared<Vec<(String, String)>>,
+    pages: watch::Sender<Vec<Page>>,
+    /// Held while the pages are made and told, so that older ones never come last.
+    turn: Shared<()>,
+    changed: Arc<Notify>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.changed.notify_one();
+    }
+}
+
+/// How the program looks: also for somebody who is not signed in.
+pub fn appearance(app: &AppSettings, texts: &Texts) -> Page {
+    pages(vec![rows::appearance(app, texts)], texts).remove(0)
+}
+
+/// Sets a value of [`appearance`].
+pub fn set_appearance(app: &AppSettings, texts: &Texts, id: &str, value: &Value) {
+    put(vec![rows::appearance(app, texts)], id, value);
+}
+
+fn pages(groups: Vec<Group>, texts: &Texts) -> Vec<Page> {
+    let mut pages: Vec<Page> = Vec::new();
+    for group in groups.into_iter().filter(|g| !g.items.is_empty()) {
+        let card = Card { title: group.title, note: group.note, rows: group.items.into_iter().map(|i| i.row).collect() };
+        match pages.iter_mut().find(|p| p.tab == group.tab) {
+            Some(page) => page.cards.push(card),
+            None => pages.push(Page { tab: group.tab, title: texts.tr(group.tab.title_key()), cards: vec![card] }),
+        }
+    }
+    pages
+}
+
+/// False: there is no such row, or this is no value of it.
+fn put(groups: Vec<Group>, id: &str, value: &Value) -> bool {
+    let item = groups.into_iter().flat_map(|g| g.items).find(|i| i.row.id == id);
+    let Some((item, value)) = item.and_then(|i| i.row.kind.takes(value).map(|v| (i, v))) else {
+        log::warn!("no setting {id} that takes this value");
+        return false;
+    };
+    (item.set)(&value);
+    true
+}
+
+impl Preferences {
+    pub(crate) fn new(player: Player) -> Self {
+        let kept = player.memories();
+        let session = kept.session().clone();
+        let changed = Arc::new(Notify::new());
+        let inner = Inner { player, languages: Shared::default(), pages: watch::Sender::default(), turn: Shared::default(), changed: changed.clone() };
+        let me = Self(Arc::new(inner));
+        me.refresh();
+        // (Those who tell of changes may do so in the middle of one: it is looked at afterwards.)
+        let tell = |weak: Weak<Inner>| {
+            move || {
+                if let Some(inner) = weak.upgrade() {
+                    inner.changed.notify_one();
+                }
+            }
+        };
+        let weak = || Arc::downgrade(&me.0);
+        let told = tell(weak());
+        session.settings.on_change(move |_| told());
+        let told = tell(weak());
+        session.settings.app().on_change(move |_| told());
+        let told = tell(weak());
+        kept.settings().on_change(move |_, _, _| told());
+        let told = tell(weak());
+        kept.settings().on_group_update(move |_| told());
+        let (told, mut user) = (tell(weak()), session.account.watch());
+        runtime::handle().spawn(async move {
+            while user.changed().await.is_ok() {
+                told();
+            }
+        });
+        let weak = weak();
+        runtime::handle().spawn(async move {
+            loop {
+                changed.notified().await;
+                let Some(inner) = weak.upgrade() else { return };
+                Self(inner).refresh();
+            }
+        });
+        me
+    }
+
+    pub fn watch(&self) -> watch::Receiver<Vec<Page>> {
+        self.0.pages.subscribe()
+    }
+
+    /// Somebody looks at them: what could not be read or saved before is tried again.
+    pub fn open(&self) {
+        let kept = self.0.player.memories();
+        kept.session().account.retry();
+        self.refresh();
+        if !self.0.languages.lock().is_empty() {
+            return;
+        }
+        let (me, client) = (Arc::downgrade(&self.0), kept.session().client.clone());
+        runtime::handle().spawn(async move {
+            match timeout(LIMIT, client.get_cultures()).await {
+                Ok(Ok(list)) => {
+                    let Some(me) = me.upgrade().map(Self) else { return };
+                    *me.0.languages.lock() = list.into_iter().filter_map(language).collect();
+                    me.refresh();
+                }
+                Ok(Err(e)) => log::warn!("the languages could not be read: {e}"),
+                Err(_) => log::warn!("the languages could not be read: no answer"),
+            }
+        });
+    }
+
+    /// `value`: one of the choices, a truth, a number or a text, as the row has it.
+    pub fn set(&self, id: &str, value: &Value) {
+        if !put(self.groups(), id, value) {
+            return;
+        }
+        self.refresh();
+        // The player has done what it was told when it answers.
+        let (me, player) = (Arc::downgrade(&self.0), self.0.player.clone());
+        runtime::handle().spawn(async move {
+            player.ask("pid").await;
+            if let Some(me) = me.upgrade() {
+                Self(me).refresh();
+            }
+        });
+    }
+
+    fn groups(&self) -> Vec<Group> {
+        let languages = self.0.languages.lock().clone();
+        rows::all(&Have::new(&self.0.player, languages))
+    }
+
+    fn refresh(&self) {
+        let _turn = self.0.turn.lock();
+        let now = pages(self.groups(), self.0.player.memories().texts());
+        self.0.pages.send_if_modified(|pages| {
+            let other = *pages != now;
+            *pages = now;
+            other
+        });
+    }
+}
+
+fn language(c: CultureDto) -> Option<(String, String)> {
+    let code = c.three_letter_iso_language_name.filter(|c| !c.is_empty())?;
+    let name = c.display_name.or(c.name).unwrap_or_else(|| code.clone());
+    Some((code, name))
+}

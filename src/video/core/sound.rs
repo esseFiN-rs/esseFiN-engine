@@ -71,6 +71,12 @@ pub fn device_present<'a>(name: &str, names: impl IntoIterator<Item = &'a str>) 
     driver_only || names.into_iter().any(|n| n == name)
 }
 
+/// The devices to choose from in the settings, and their names.
+pub fn device_choices(devices: &[super::AudioDevice]) -> Vec<(serde_json::Value, String)> {
+    let name = |d: &super::AudioDevice| if d.description.is_empty() { d.name.clone() } else { d.description.clone() };
+    devices.iter().map(|d| (d.name.as_str().into(), name(d))).collect()
+}
+
 /// The kind of a device for the log: its driver, never its name.
 pub fn device_kind(name: &str) -> &str {
     name.split('/').next().filter(|k| !k.is_empty()).unwrap_or("auto")

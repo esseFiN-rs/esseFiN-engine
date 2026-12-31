@@ -192,7 +192,7 @@ pub struct QualityOption {
     pub auto_text: Option<String>,
 }
 
-const VIDEO_STEPS: &[(i64, &str)] = &[
+pub const VIDEO_STEPS: &[(i64, &str)] = &[
     (120_000_000, "120 Mbps"),
     (80_000_000, "80 Mbps"),
     (60_000_000, "60 Mbps"),
