@@ -9,6 +9,9 @@ pub type Get<'a> = &'a dyn Fn(&str, &str) -> Value;
 
 pub type Opts = Vec<(String, String)>;
 
+/// mpv shows the picture with an output of its own; elsewhere the program draws it with OpenGL.
+pub const OWN_OUTPUT: bool = cfg!(windows);
+
 fn s(get: Get, sec: &str, key: &str) -> String {
     match get(sec, key) {
         Value::String(v) => v,
@@ -214,10 +217,12 @@ pub fn ac3_filter_needed(cfg: &AudioConfig, codec: &str, channels: i64) -> bool 
 }
 
 /// `hwdec` and its picture format for `video.hardwareDecoding`: `copy` is `auto-copy`, since the
-/// decoded picture has to reach OpenGL.
-pub fn hwdec(setting: &str) -> (&'static str, &'static str) {
+/// decoded picture has to reach OpenGL. `own`: mpv shows the picture by itself, with what it was
+/// decoded with, and nothing has to be copied.
+pub fn hwdec(setting: &str, own: bool) -> (&'static str, &'static str) {
     match setting {
         "disabled" => ("no", "no"),
+        _ if own => ("auto-safe", "no"),
         "enabled" => ("auto", "no"),
         "osx_compat" => ("auto", "uyvy422"),
         _ => ("auto-copy", "no"),
@@ -227,7 +232,7 @@ pub fn hwdec(setting: &str) -> (&'static str, &'static str) {
 /// Video options (DESK-143, DESK-154…DESK-157).
 pub fn video_options(get: Get, display_fps: Option<f64>) -> Opts {
     let mut o = Opts::new();
-    let (hwdec, fmt) = hwdec(&s(get, "video", "hardwareDecoding"));
+    let (hwdec, fmt) = hwdec(&s(get, "video", "hardwareDecoding"), OWN_OUTPUT);
     push(&mut o, "hwdec", hwdec);
     push(&mut o, "hwdec-image-format", fmt);
     push(&mut o, "deinterlace", if b(get, "video", "deinterlace") { "yes" } else { "no" });
@@ -464,7 +469,8 @@ mod tests {
         let o = video_options(&getter(&[]), None);
         assert_eq!(get(&o, "hwdec"), Some("auto-copy"));
         assert_eq!(get(&o, "video-sync"), Some("audio"));
-        assert_eq!(["", "copy", "enabled", "osx_compat"].map(hwdec), [("auto-copy", "no"), ("auto-copy", "no"), ("auto", "no"), ("auto", "uyvy422")]);
+        assert_eq!(["", "copy", "enabled", "osx_compat"].map(|s| hwdec(s, false)), [("auto-copy", "no"), ("auto-copy", "no"), ("auto", "no"), ("auto", "uyvy422")]);
+        assert_eq!(["", "copy", "enabled", "disabled"].map(|s| hwdec(s, true).0), ["auto-safe", "auto-safe", "auto-safe", "no"]);
     }
 
     #[test]

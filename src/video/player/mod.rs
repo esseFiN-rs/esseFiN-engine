@@ -3,6 +3,7 @@
 //!
 //! No command waits for mpv or for the server. What draws the video brings a [`Screen`].
 
+mod chain;
 pub mod config;
 mod desk;
 mod display;
@@ -39,6 +40,7 @@ use jellyfin_api::models::{BaseItemDto, MediaSourceInfo, SessionInfoDto};
 use mpv::{Mpv, Node};
 use tokio::sync::{broadcast, mpsc as channel, oneshot, watch};
 
+pub use self::chain::Chain;
 pub use self::config::{ConfigState, MpvConfig};
 pub use self::desk::Around;
 use self::desk::{Desk, Out};
@@ -77,7 +79,8 @@ pub struct Options {
     /// Where saved pictures of a video go when the user set no folder.
     pub pictures: Option<PathBuf>,
     pub texts: &'static Texts,
-    /// The program draws the video with a [`Screen`]. Otherwise mpv does what `mpv` says.
+    /// The program shows the video, with a [`Screen`] or, on Windows, with a [`Chain`]. Otherwise
+    /// mpv does what `mpv` says.
     pub drawn: bool,
     /// The refresh rate of the screen, if the program can change it.
     pub display: Option<Box<dyn Display>>,
@@ -193,6 +196,12 @@ impl Player {
             }
         };
         Screen::new(self.shared.place.clone(), system, get_proc_address, frame_due, tell)
+    }
+
+    /// mpv's own output, for a program that hangs it into its window (see [`Chain`]). It may wait a
+    /// moment for mpv to start.
+    pub fn chain(&self) -> Result<Chain, ScreenError> {
+        self.shared.place.wait().map(Chain::new)
     }
 
     // ------------------------------------------------------------------------------ to do

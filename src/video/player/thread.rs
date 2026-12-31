@@ -9,6 +9,7 @@ use std::time::Duration;
 use tokio::sync::{broadcast, mpsc};
 use tokio::time::sleep;
 
+use super::chain;
 use super::desk::{Desk, Out, Surroundings};
 use super::probe::{Log, Probe};
 use super::screen::Place;
@@ -18,7 +19,7 @@ use crate::jellyfin::events::parse_user_data;
 use crate::jellyfin::live::News;
 use crate::jellyfin::session::Session;
 use crate::settings::desktop::{DesktopSettings, detect_cert_bundle_path};
-use crate::video::core::config::{self, Opts};
+use crate::video::core::config::{self, OWN_OUTPUT, Opts};
 use crate::video::core::{Core, Heard, Start, Task, fonts};
 use crate::video::memories::Memories;
 use crate::video::user_mpv::{UserMpv, disabled_scripts, slash};
@@ -62,7 +63,8 @@ pub async fn run(session: Arc<Session>, options: Options, shared: Shared, mut wo
         }
         Err(e) => {
             log::error!("no player: {e:#}");
-            let text = texts.tr_args("PlayerMissing", &[&format!("{e:#}")]);
+            // (There it comes with the installer. Where it was looked for is in the log.)
+            let text = if cfg!(windows) { texts.tr("PlayerMissingWindows") } else { texts.tr_args("PlayerMissing", &[&format!("{e:#}")]) };
             shared.place.set(Err(format!("{e:#}")));
             shared.out.state.send_modify(|s| s.missing = Some(text.clone()));
             return nothing_plays(&shared.out, &text, work).await;
@@ -130,7 +132,9 @@ fn open(options: Options, shared: &Shared) -> anyhow::Result<Rc<Desk>> {
     let fonts_dir = start.fonts_dir.or(bundled).map(|d| slash(&d));
     // The output first, so that `video.debug.force_vo` still wins.
     let mut first: Opts = Vec::new();
-    if drawn {
+    if drawn && OWN_OUTPUT {
+        first.extend(chain::options());
+    } else if drawn {
         first.push(("vo".into(), "libmpv".into()));
     }
     first.extend(start.options);
@@ -149,7 +153,7 @@ fn open(options: Options, shared: &Shared) -> anyhow::Result<Rc<Desk>> {
         let _ = events.send(PlayerEvent::Say(text));
     };
     let ctx = World::new(shared.kept.clone(), core, say);
-    Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, listening, display, drawn: !drawn, keys: shared.keys.clone(), place: shared.place.clone(), log: shared.log.clone() }))
+    Ok(Desk::new(ctx, shared.out.clone(), own, probe, Surroundings { pictures, listening, display, drawn: !drawn || OWN_OUTPUT, keys: shared.keys.clone(), place: shared.place.clone(), log: shared.log.clone() }))
 }
 
 /// What comes from outside: settings that change, and the server. It ends with the tasks.

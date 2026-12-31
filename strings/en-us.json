@@ -2699,6 +2699,7 @@
   "PlayerControlsMinimal": "Minimal",
   "PlayerHoldSpeed": "2×",
   "PlayerMissing": "Videos and music need libmpv, and it could not be loaded: {0}",
+  "PlayerMissingWindows": "Videos and music need libmpv-2.dll, which is missing here or cannot be loaded. The setup program on esseFiN's releases page puts it in place.",
   "PlayerPlayNow": "Play now",
   "PlayerReset": "Player reset",
   "PlayerSecondarySubtitles": "Secondary subtitles",

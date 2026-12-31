@@ -9,6 +9,8 @@ pub const PROTECTED: &[(&str, &str)] = &[
     ("vo", "MpvConfWhy_Vo"),
     ("wid", "MpvConfWhy_Wid"),
     ("gpu-context", "MpvConfWhy_GpuContext"),
+    ("d3d11-output-mode", "MpvConfWhy_D3d11OutputMode"),
+    ("d3d11-composition-size", "MpvConfWhy_D3d11OutputMode"),
     ("input-default-bindings", "MpvConfWhy_InputDefaultBindings"),
     ("input-builtin-bindings", "MpvConfWhy_InputBuiltinBindings"),
     ("input-vo-keyboard", "MpvConfWhy_InputVoKeyboard"),

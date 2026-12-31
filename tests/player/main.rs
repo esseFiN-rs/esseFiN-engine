@@ -586,3 +586,17 @@ fn another_quality_starts_at_the_same_place() {
         assert_eq!(s.now().queue.items.len(), 1);
     });
 }
+
+/// Where mpv does not draw into a swap chain there is none, whatever plays.
+#[test]
+fn a_chain_is_only_where_mpv_makes_one() {
+    tell(async |s| {
+        let chain = s.player.chain().unwrap();
+        assert_eq!(chain.address(), None);
+        let (film, _file) = s.film(1, 2);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        chain.resize(1280, 720);
+        assert_eq!(chain.address(), None);
+    });
+}

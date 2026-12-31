@@ -133,7 +133,7 @@ impl Place {
         self.came.notify_all();
     }
 
-    fn wait(&self) -> Result<Mpv, ScreenError> {
+    pub(super) fn wait(&self) -> Result<Mpv, ScreenError> {
         let coming = |m: &mut Machine| matches!(m, Machine::Coming);
         let (m, _) = self.came.wait_timeout_while(self.machine(), LIMIT, coming).unwrap_or_else(PoisonError::into_inner);
         match &*m {
