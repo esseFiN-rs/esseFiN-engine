@@ -8,7 +8,7 @@ use super::output::Window;
 use super::{format, redact};
 
 /// What the program is and runs on.
-pub fn host(facts: &AppFacts, info: &RendererInfo, window: &Window, mpv_version: &str, display_fps: Option<f64>) -> String {
+pub fn host(facts: &AppFacts, info: &RendererInfo, window: &Window, mpv_version: &str, display_fps: Option<f64>, addresses: &[String]) -> String {
     use std::fmt::Write;
     let ui = &info.ui;
     let or = |s: &str| if s.is_empty() { "unknown".to_owned() } else { s.to_owned() };
@@ -25,6 +25,11 @@ pub fn host(facts: &AppFacts, info: &RendererInfo, window: &Window, mpv_version:
     let _ = writeln!(s, "Files");
     let _ = writeln!(s, "  Log file: {}", ui.log_path);
     let _ = writeln!(s, "  Config file: {}", ui.config_path);
+    s.push('\n');
+    let _ = writeln!(s, "Network Addresses");
+    for address in addresses {
+        let _ = writeln!(s, "  {address}");
+    }
     s.push('\n');
     let _ = writeln!(s, "Display");
     let rate = display_fps.map(|f| format!(" at {f} Hz")).unwrap_or_default();

@@ -188,14 +188,18 @@ pub fn set_ca_bundle(path: Option<std::path::PathBuf>) {
     *CA_BUNDLE.write().unwrap_or_else(|e| e.into_inner()) = path;
 }
 
+/// The bundle of [`set_ca_bundle`].
+pub fn ca_bundle() -> Option<std::path::PathBuf> {
+    CA_BUNDLE.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// A `reqwest` client builder with the app's TLS policy (invalid-certificate acceptance and the
 /// CA bundle) and User-Agent applied (DESK-006, DESK-064, DESK-219). `fallback_ua` is used when
 /// no app-wide User-Agent was set.
 pub fn http_builder(fallback_ua: &str) -> reqwest::ClientBuilder {
     let ua = user_agent().unwrap_or_else(|| fallback_ua.to_string());
     let mut b = reqwest::Client::builder().user_agent(ua).tls_danger_accept_invalid_certs(accept_invalid_certs());
-    let bundle = CA_BUNDLE.read().unwrap_or_else(|e| e.into_inner()).clone();
-    if let Some(path) = bundle {
+    if let Some(path) = ca_bundle() {
         match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|pem| reqwest::Certificate::from_pem_bundle(&pem).map_err(|e| e.to_string())) {
             Ok(certs) if !certs.is_empty() => b = b.tls_certs_only(certs),
             Ok(_) => log::warn!("CA bundle {} has no certificates", path.display()),

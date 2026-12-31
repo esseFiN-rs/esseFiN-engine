@@ -1540,7 +1540,7 @@ pub fn plain_text(d: &Rc<Desk>, answer: oneshot::Sender<(String, String)>) {
         let info = detect(&d, &src, true, &ui);
         let (facts, window) = (app_facts(&d), with(&d, |p| p.window.clone()));
         let video = if src.bool("idle-active").unwrap_or(true) { String::new() } else { overlay::text(&src, &info, d.ctx.core.display_rate()) };
-        let _ = answer.send((overlay::host(&facts, &info, &window, src.str("mpv-version").unwrap_or_default(), d.ctx.core.display_rate()), video));
+        let _ = answer.send((overlay::host(&facts, &info, &window, src.str("mpv-version").unwrap_or_default(), d.ctx.core.display_rate(), &system::addresses()), video));
     });
 }
 

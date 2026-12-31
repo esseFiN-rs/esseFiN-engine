@@ -1,5 +1,7 @@
 //! What the program runs on.
 
+use std::net::IpAddr;
+
 /// "Arch Linux · x86_64".
 pub fn name() -> String {
     let release = if cfg!(target_os = "linux") { std::fs::read_to_string("/etc/os-release").ok() } else { None };
@@ -10,6 +12,22 @@ pub fn name() -> String {
         other => other.into(),
     });
     format!("{name} · {}", std::env::consts::ARCH)
+}
+
+/// Those of this computer in its networks.
+pub fn addresses() -> Vec<String> {
+    match if_addrs::get_if_addrs() {
+        Ok(all) => reachable(all.into_iter().map(|a| a.ip())),
+        Err(e) => {
+            log::warn!("the addresses of this computer: {e}");
+            Vec::new()
+        }
+    }
+}
+
+fn reachable(all: impl IntoIterator<Item = IpAddr>) -> Vec<String> {
+    // (An address that starts with fe80 is for one cable only.)
+    all.into_iter().filter(|a| !a.is_loopback()).map(|a| a.to_string()).filter(|a| !a.starts_with("fe80:")).collect()
 }
 
 fn pretty_name(release: &str) -> Option<String> {
@@ -29,6 +47,12 @@ pub fn short_path(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_that_others_reach() {
+        let all = ["127.0.0.1", "192.168.0.7", "::1", "fe80::1", "fd00::7"].map(|a| a.parse().unwrap());
+        assert_eq!(reachable(all), ["192.168.0.7", "fd00::7"]);
+    }
 
     #[test]
     fn the_name_of_the_system() {
