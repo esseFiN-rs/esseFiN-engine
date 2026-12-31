@@ -3,8 +3,10 @@
 
 use std::time::Instant;
 
+use jellyfin_api::models::PlayMethod;
+
 use super::desk::{Desk, is_video};
-use super::rules::next_rate;
+use super::rules::{may_be_near, next_rate};
 use super::skips::SHOWN_FOR;
 use super::snapshot::{PlayerEvent, time};
 use crate::video::manager::{ChapterJump, NowPlaying, PlayOptions};
@@ -33,7 +35,11 @@ impl Desk {
 
     /// Shows where a seek goes until mpv is there.
     fn note_target(&self, secs: f64) {
-        self.sought.set(Some((secs.max(0.0), Instant::now())));
+        self.show_wish(secs, false);
+    }
+
+    fn show_wish(&self, secs: f64, near: bool) {
+        self.sought.set(Some((secs.max(0.0), near, Instant::now())));
         self.refresh_time(true);
     }
 
@@ -50,11 +56,18 @@ impl Desk {
         self.ctx.playback.seek_ticks(secs_to_ticks(secs) + n.stream.transcoding_offset_ticks);
     }
 
-    /// To a part of the length (0 to 1). `by_key`: with a sign, because the bar may not show.
+    /// To a part of the length (0 to 1), or a little before it ([`may_be_near`]). `by_key`: with a
+    /// sign, because the bar may not show.
     pub fn seek_part(&self, part: f64, by_key: bool) {
         let Some(n) = self.now().filter(|n| n.can_seek() && n.duration > 0.0) else { return };
         let target = n.duration * part.clamp(0.0, 1.0);
-        self.seek_to(target);
+        if n.stream.play_method != PlayMethod::Transcode && may_be_near(self.playhead(&n).0, target, n.duration) {
+            self.end_skips();
+            self.ctx.playback.seek_near(secs_to_ticks(target));
+            self.show_wish(target, true);
+        } else {
+            self.seek_to(target);
+        }
         if by_key {
             let icon = if target < n.position { "fast_rewind" } else { "fast_forward" };
             self.flash(icon, &time(target, &self.locale()));

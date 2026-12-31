@@ -158,10 +158,11 @@ async fn paths(s: &Stage) {
     });
     play_one(s, episode(901, 7, Some(OTHER)), full());
     plays(s, 950).await;
-    assert_eq!(asked(s)[6..], [(None, None)]);
+    // (The episode is asked for together with its intros.)
+    assert_eq!(asked(s)[6..], [(Some(2), Some(3)), (None, None)]);
     s.pm.next_track();
     plays(s, 901).await;
-    assert_eq!(asked(s)[7..], [(Some(2), Some(3))]);
+    assert_eq!(asked(s)[8..], [(Some(2), Some(3))]);
     stop(s).await;
 }
 

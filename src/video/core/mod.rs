@@ -867,6 +867,10 @@ impl Core {
     pub fn seek(&self, secs: f64) {
         let _ = self.mpv.command(&["seek", &format!("{secs}"), "absolute+exact"]);
     }
+    /// The same as mpv's `hr-seek` says: to the keyframe before, unless the user set another there.
+    pub fn seek_near(&self, secs: f64) {
+        let _ = self.mpv.command(&["seek", &format!("{secs}"), "absolute"]);
+    }
     pub fn seek_relative(&self, secs: f64) {
         let _ = self.mpv.command(&["seek", &format!("{secs}"), "relative+exact"]);
     }

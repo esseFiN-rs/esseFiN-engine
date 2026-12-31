@@ -10,7 +10,7 @@ use tokio::time::sleep;
 use super::report::stop_active_encodings;
 use super::rules::{fade_evenly, fade_steps, next_chapter_time, previous_chapter_time};
 use super::{ChapterJump, Manager, StreamChange, bg};
-use crate::video::core::{StreamSelection, TrackKind, tracks};
+use crate::video::core::{Core, StreamSelection, TrackKind, tracks};
 use crate::video::reporting::{secs_to_ticks, ticks_to_secs};
 use crate::video::{bitrate, track_rules};
 
@@ -145,6 +145,15 @@ impl Manager {
     }
 
     pub fn seek_ticks(&self, ticks: i64) {
+        self.seek_with(ticks, Core::seek);
+    }
+
+    /// To the picture before it that a player can begin at.
+    pub fn seek_near(&self, ticks: i64) {
+        self.seek_with(ticks, Core::seek_near);
+    }
+
+    fn seek_with(&self, ticks: i64, seek: impl FnOnce(&Core, f64)) {
         if self.during_reset(|r| r.seek(ticks)) {
             return;
         }
@@ -155,7 +164,7 @@ impl Manager {
             i.sought = Some(ticks.max(0));
         }
         let off = self.inner.borrow().now.as_ref().map(|n| n.stream.transcoding_offset_ticks).unwrap_or(0);
-        self.player.seek(ticks_to_secs((ticks - off).max(0)));
+        seek(&self.player, ticks_to_secs((ticks - off).max(0)));
     }
 
     pub fn seek_percent(&self, pct: f64) {

@@ -10,12 +10,36 @@ use crate::video::stream::QualityOption;
 /// Desktop mpv video rates (PLAY-086).
 pub const RATES: &[f64] = &[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0];
 
+/// Where a seek goes, so many seconds ago. `near`: a place a little before it will do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wish {
+    pub to: f64,
+    pub age: f64,
+    pub near: bool,
+}
+
 /// The position to show, and whether it is that target: a pending seek's target until the player gets there (or 3 s pass).
-pub fn shown_position(actual: f64, target: Option<(f64, f64)>) -> (f64, bool) {
+pub fn shown_position(actual: f64, target: Option<Wish>) -> (f64, bool) {
     match target {
-        Some((t, age)) if age < 3.0 && (actual - t).abs() > 1.0 => (t, true),
+        Some(w) if w.age < 3.0 => {
+            let before = if w.near { NEAR } else { 1.0 };
+            if (w.to - before..=w.to + 1.0).contains(&actual) { (actual, false) } else { (w.to, true) }
+        }
         _ => (actual, false),
     }
+}
+
+/// How far before its target a jump may end, in seconds: films can only begin at some of their
+/// pictures, mostly every two to ten seconds.
+const NEAR: f64 = 30.0;
+/// On the bar of a film this long nobody sees the difference.
+const LONG: f64 = 600.0;
+
+/// Whether a jump on the bar goes to the picture a player can begin at, instead of to the very
+/// place: everything from there on would have to come from the server and be decoded first, which
+/// takes ten times as long. Not for short ways, which could end where they began.
+pub fn may_be_near(from: f64, to: f64, length: f64) -> bool {
+    length >= LONG && (from - to).abs() >= NEAR && to <= length - NEAR
 }
 
 /// 0..1 ranges of the segments along an item of `duration_ticks` (open-ended ones run to the end).
@@ -471,10 +495,27 @@ mod tests {
 
     #[test]
     fn a_wished_position_shows_until_the_player_is_there() {
+        let to = |to, age, near| Some(Wish { to, age, near });
         assert_eq!(shown_position(10.0, None), (10.0, false));
-        assert_eq!(shown_position(10.0, Some((300.0, 0.4))), (300.0, true));
-        assert_eq!(shown_position(299.5, Some((300.0, 0.4))), (299.5, false), "it is there");
-        assert_eq!(shown_position(10.0, Some((300.0, 3.1))), (10.0, false), "it never came");
+        assert_eq!(shown_position(10.0, to(300.0, 0.4, false)), (300.0, true));
+        assert_eq!(shown_position(299.5, to(300.0, 0.4, false)), (299.5, false), "it is there");
+        assert_eq!(shown_position(10.0, to(300.0, 3.1, false)), (10.0, false), "it never came");
+        // As near as the film allows: a little before.
+        assert_eq!(shown_position(291.0, to(300.0, 0.4, false)), (300.0, true));
+        assert_eq!(shown_position(291.0, to(300.0, 0.4, true)), (291.0, false));
+        assert_eq!(shown_position(340.0, to(300.0, 0.4, true)), (300.0, true), "still on the way back");
+        assert_eq!(shown_position(265.0, to(300.0, 0.4, true)), (300.0, true), "still on the way there");
+    }
+
+    #[test]
+    fn only_a_long_way_in_a_long_film_may_end_nearby() {
+        let film = 7200.0;
+        assert!(may_be_near(100.0, 3000.0, film));
+        assert!(may_be_near(3000.0, 100.0, film));
+        assert!(!may_be_near(3000.0, 3029.0, film), "it could end where it began");
+        assert!(!may_be_near(3000.0, 2971.0, film));
+        assert!(!may_be_near(100.0, 7190.0, film), "the end is the end");
+        assert!(!may_be_near(10.0, 300.0, 590.0), "short: it would show on the bar");
     }
 
     #[test]

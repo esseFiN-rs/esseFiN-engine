@@ -7,6 +7,7 @@ use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
 use tokio::sync::{broadcast, mpsc};
+use tokio::time::sleep;
 
 use super::desk::{Desk, Out, Surroundings};
 use super::probe::{Log, Probe};
@@ -25,6 +26,9 @@ use crate::video::world::World;
 
 /// How often the keys that mpv wants are read again: scripts can take some at any time.
 const LEARN: Duration = Duration::from_secs(2);
+/// The connection is looked at when the home page had its turn, and later when it was long ago.
+const AFTER_SIGN_IN: Duration = Duration::from_secs(3);
+const LOOK_AHEAD: Duration = Duration::from_secs(60);
 
 pub type Does = Box<dyn FnOnce(&Rc<Desk>) + Send>;
 
@@ -186,7 +190,12 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
                     d.refresh_playing();
                     continue;
                 }
-                Ok(News::Back | News::Marked | News::Arranged) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Ok(News::Back) => {
+                    let Some(d) = d.upgrade() else { return };
+                    d.ctx.playback.connection_changed();
+                    continue;
+                }
+                Ok(News::Marked | News::Arranged) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => return,
             };
             if message["MessageType"] != "UserDataChanged" {
@@ -207,7 +216,16 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
         }
     });
     desk.learn_keys();
-    vec![server, learn]
+    let d = Rc::downgrade(desk);
+    let ahead = Task::new(async move {
+        sleep(AFTER_SIGN_IN).await;
+        while let Some(d) = d.upgrade() {
+            d.ctx.playback.look_ahead().await;
+            drop(d);
+            sleep(LOOK_AHEAD).await;
+        }
+    });
+    vec![server, learn, ahead]
 }
 
 #[cfg(test)]

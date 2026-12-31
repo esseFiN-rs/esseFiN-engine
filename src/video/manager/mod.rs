@@ -291,6 +291,8 @@ struct Inner {
     /// Cinema-mode intros play with only `{fullscreen}`; the main item keeps the truncated play
     /// options (PLAY-022 `truncatePlayOptions`).
     main_after_intros: Option<MainAfterIntros>,
+    /// Asked for with the item that is starting: whether something plays before it.
+    intros: Option<tokio::task::JoinHandle<Vec<BaseItemDto>>>,
     /// PLAY-071: seconds of continuous playback of the current file, and the last position seen
     /// (a resume seek or a stream reload starts far from 0, so the absolute position says nothing).
     video_check: VideoCheck,

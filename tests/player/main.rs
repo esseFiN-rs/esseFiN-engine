@@ -12,6 +12,7 @@ mod info;
 mod look;
 mod matching;
 mod memory;
+mod quick;
 mod settings;
 mod stage;
 

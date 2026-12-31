@@ -40,8 +40,28 @@ impl Manager {
         e
     }
 
+    /// Learns while nothing plays what a start needs to know of the connection (AUTH-114).
+    pub async fn look_ahead(&self) {
+        if self.now_playing().is_some() || self.is_starting() {
+            return;
+        }
+        let (Some(api), Some(ctx)) = ((self.deps.api)(), self.ctx()) else { return };
+        let at_home = self.endpoint(&api).await.is_in_network;
+        if bitrate::is_old(&api) && ctx.app().enable_automatic_bitrate_detection(at_home, "Video") {
+            bg(async move { bitrate::detect(&api, at_home, false).await }).await;
+        }
+    }
+
+    /// The connection was gone: the server may be reached another way now.
+    pub fn connection_changed(&self) {
+        self.inner.borrow_mut().endpoint = None;
+        if let Some(api) = (self.deps.api)() {
+            bitrate::make_old(&api);
+        }
+    }
+
     /// Saved/auto max bitrate for an item (PLAY-032/033). Returns (bitrate, auto).
-    pub(super) async fn max_bitrate(&self, api: &Client, item: &BaseItemDto, ep: Endpoint, force_detect: bool) -> (Option<i64>, bool) {
+    pub(super) async fn max_bitrate(&self, api: &Client, item: &BaseItemDto, ep: Endpoint) -> (Option<i64>, bool) {
         let Some(ctx) = self.ctx() else { return ((self.deps.settings)().max_streaming_bitrate.map(i64::from), false) };
         let mt = if item.media_type == Some(MediaType::Audio) { "Audio" } else { "Video" };
         let app = &ctx.app();
@@ -52,7 +72,7 @@ impl Manager {
         if auto && matches!(item.media_type, Some(MediaType::Video | MediaType::Audio)) && !(ep.is_in_network && mt == "Audio") {
             let api = api.clone();
             let in_net = ep.is_in_network;
-            if let Some(b) = bg(async move { bitrate::detect(&api, in_net, force_detect).await }).await {
+            if let Some(b) = bg(async move { bitrate::for_start(&api, in_net).await }).await {
                 app.set_max_streaming_bitrate(ep.is_in_network, mt, b);
                 return (Some(b), true);
             }
@@ -129,7 +149,7 @@ impl Manager {
         let override_bitrate = self.inner.borrow_mut().bitrate_override.take();
         let (bitrate, auto) = match override_bitrate {
             Some((b, auto)) => (Some(b), auto),
-            None => self.max_bitrate(api, item, ep, false).await,
+            None => self.max_bitrate(api, item, ep).await,
         };
         let max = bitrate.map(|b| b.min(i32::MAX as i64) as i32);
         let mut profile = settings.profile.clone();

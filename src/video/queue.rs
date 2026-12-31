@@ -209,6 +209,19 @@ impl PlayQueue {
         true
     }
 
+    /// Items that play before the current one, beginning now. The entry of the one that waits.
+    pub fn put_first(&mut self, items: Vec<BaseItemDto>) -> Option<String> {
+        let waits = self.current_id()?.to_owned();
+        let items: Vec<_> = items.into_iter().map(|i| self.wrap(i)).collect();
+        let first = items.first()?.playlist_item_id.clone();
+        for list in [&mut self.items, &mut self.sorted] {
+            let at = list.iter().position(|q| q.playlist_item_id == waits)?;
+            list.splice(at..at, items.iter().cloned());
+        }
+        self.set_current(&first);
+        Some(waits)
+    }
+
     fn next_rand(&mut self) -> u64 {
         // xorshift64*
         let mut x = self.rng;
@@ -362,6 +375,24 @@ mod tests {
         q.clear_except_current();
         assert_eq!(ids(&q), vec!["id1"]);
         assert_eq!(q.items()[0].playlist_item_id, "playlistItem2");
+    }
+
+    #[test]
+    fn an_intro_goes_before_what_was_to_begin() {
+        let named = |ids: &[&str]| ids.iter().map(|i| BaseItemDto { id: Some((*i).into()), ..Default::default() }).collect::<Vec<_>>();
+        let mut q = PlayQueue::with_seed(5);
+        q.set(named(&["e1", "e2", "e3"]), 1);
+        let main = q.current_id().map(str::to_owned);
+        assert_eq!(q.put_first(Vec::new()), None);
+        assert_eq!(q.put_first(named(&["intro", "trailer"])), main);
+        assert_eq!((ids(&q), q.current_index()), (["e1", "intro", "trailer", "e2", "e3"].map(str::to_owned).to_vec(), Some(1)));
+        // The order of a shuffled queue keeps it there as well.
+        q.set(named(&["e1", "e2", "e3"]), 1);
+        q.set_shuffle(ShuffleMode::Shuffle);
+        q.put_first(named(&["intro"]));
+        assert_eq!((ids(&q)[..2].to_vec(), q.current_index()), (["intro", "e2"].map(str::to_owned).to_vec(), Some(0)));
+        q.set_shuffle(ShuffleMode::Sorted);
+        assert_eq!(ids(&q), ["e1", "intro", "e2", "e3"]);
     }
 
     #[test]

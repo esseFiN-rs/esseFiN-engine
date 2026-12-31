@@ -46,11 +46,10 @@ pub fn init_options(data_name: &str) -> Opts {
     // yt-dlp is enabled per-load for YouTube trailers only (design decision).
     push(&mut o, "ytdl", "no");
     push(&mut o, "video-timing-offset", "0");
-    // PLAY-102: hr-seek off (load-time starts are not exact; seeks pass `exact`), every codec may
-    // use hwdec, and a 10 MB back buffer (`cache-backbuffer`, now `demuxer-max-back-bytes`).
+    // PLAY-102: hr-seek off (load-time starts and long ways on the bar are not exact; other seeks
+    // pass `exact`), and every codec may use hwdec.
     push(&mut o, "hr-seek", "no");
     push(&mut o, "hwdec-codecs", "all");
-    push(&mut o, "demuxer-max-back-bytes", (10 * 1024 * 1024).to_string());
     push(&mut o, "idle", "yes");
     push(&mut o, "keep-open", "no");
     // mpv's own key bindings stay off (`input-builtin-bindings=no`) while bindings from the
@@ -234,7 +233,11 @@ pub fn video_options(get: Get, display_fps: Option<f64>) -> Opts {
     let sync = s(get, "video", "sync_mode");
     push(&mut o, "video-sync", if sync.is_empty() { "audio".to_string() } else { sync });
     let cache_mb: u64 = s(get, "video", "cache").parse().unwrap_or(75);
-    push(&mut o, "demuxer-max-bytes", (cache_mb * 1024 * 1024).to_string());
+    // As much behind as ahead (PLAY-102: 10 MB, four seconds of a large film): skips back find
+    // what they need without the server.
+    for k in ["demuxer-max-bytes", "demuxer-max-back-bytes"] {
+        push(&mut o, k, (cache_mb * 1024 * 1024).to_string());
+    }
     if let Some(fps) = display_fps.filter(|f| *f > 0.0) {
         push(&mut o, "display-fps-override", format!("{fps}"));
     }
@@ -454,6 +457,8 @@ mod tests {
         let o = video_options(&g, Some(59.94));
         assert_eq!(get(&o, "hwdec"), Some("no"));
         assert_eq!(get(&o, "demuxer-max-bytes"), Some("157286400"));
+        // As much behind as ahead: a skip back asks nobody.
+        assert_eq!(get(&o, "demuxer-max-back-bytes"), Some("157286400"));
         assert_eq!(get(&o, "display-fps-override"), Some("59.94"));
         let o = video_options(&getter(&[]), None);
         assert_eq!(get(&o, "hwdec"), Some("auto-copy"));

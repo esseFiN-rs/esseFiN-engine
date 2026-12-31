@@ -165,7 +165,7 @@ pub struct Desk {
     /// The subtitle that was on last, for its key.
     pub(super) last_subtitle: Cell<Option<i32>>,
     /// Where a seek goes, and since when.
-    pub(super) sought: Cell<Option<(f64, Instant)>>,
+    pub(super) sought: Cell<Option<(f64, bool, Instant)>>,
     /// Since when a reset runs.
     reset_at: Cell<Option<Instant>>,
     buffered: RefCell<Vec<(f64, f64)>>,
@@ -919,7 +919,7 @@ impl Desk {
 
     /// Where it shows to be: where a seek goes until the player is there.
     pub(super) fn playhead(&self, n: &NowPlaying) -> (f64, bool) {
-        rules::shown_position(n.position, self.sought.get().map(|(to, at)| (to, at.elapsed().as_secs_f64())))
+        rules::shown_position(n.position, self.sought.get().map(|(to, near, at)| rules::Wish { to, age: at.elapsed().as_secs_f64(), near }))
     }
 
     pub(super) fn refresh_time(&self, at_once: bool) {

@@ -249,8 +249,17 @@ impl Manager {
     /// same item is being renegotiated. True when the player was left meanwhile, with another item
     /// on its way: `Stopped` was told here.
     pub(super) async fn report_stopped_inner(&self, next_media_type: Option<String>, close_live: bool) -> bool {
-        let Some(api) = (self.deps.api)() else { return false };
-        let Some((body, ok)) = self.stop_body(next_media_type) else { return false };
+        match self.begin_stop(next_media_type, close_live) {
+            Some(told) => told.await,
+            None => false,
+        }
+    }
+
+    /// Nothing is playing any more when this returns; what it gives is over when the server knows.
+    /// Reports that come later wait for it by themselves ([`ReportQueue`]).
+    pub(super) fn begin_stop(&self, next_media_type: Option<String>, close_live: bool) -> Option<impl Future<Output = bool> + use<>> {
+        let api = (self.deps.api)()?;
+        let (body, ok) = self.stop_body(next_media_type)?;
         // The report of the stop ends a transcode; without one it is ended here.
         if let Some(id) = self.quiet_transcode() {
             let api = api.clone();
@@ -265,6 +274,11 @@ impl Manager {
         self.reports.bump();
         let live = body.live_stream_id.clone().filter(|_| close_live);
         log::info!("report stopped: {:.1} s{}", ticks_to_secs(body.position_ticks.unwrap_or(0)), if ok { "" } else { " (never started; not sent)" });
+        let this = self.clone();
+        Some(async move { this.send_stop(api, body, ok, live).await })
+    }
+
+    async fn send_stop(&self, api: Client, body: PlaybackStopInfo, ok: bool, live: Option<String>) -> bool {
         if ok {
             let (api2, reports) = (api.clone(), self.reports.clone());
             let sent = bg(async move {

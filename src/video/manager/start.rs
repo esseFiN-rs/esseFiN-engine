@@ -2,7 +2,7 @@
 
 use jellyfin_api::Client;
 use jellyfin_api::generated::api::{GetIntrosParams, GetItemParams};
-use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, MediaType};
+use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, MediaType, PlayMethod};
 use media_rules::retry::Cause;
 use media_rules::tracks::{self as tracks_logic, is_own};
 use tokio::sync::oneshot;
@@ -69,9 +69,7 @@ impl Manager {
                 }
             }
             // Cinema-mode intros (PLAY-022).
-            let mut queue_items = expanded;
-            let mut intro_count = 0;
-            if settings.enable_cinema_mode
+            let intros = (settings.enable_cinema_mode
                 && !opts.quiet
                 && opts.start_ticks.is_none()
                 && opts.start_index == 0
@@ -80,25 +78,14 @@ impl Manager {
                 && first.r#type != Some(K::TvChannel)
                 && first.status.as_deref() != Some("InProgress")
                 && !crate::jellyfin::items::is_local(&first)
-                && first.id.is_some()
-            {
-                let intros = bg({
-                    let api = api.clone();
-                    let id = first.id.clone().unwrap_or_default();
-                    let uid = user_id.clone();
-                    async move {
-                        api.get_intros(&id, &GetIntrosParams { user_id: Some(uid) }).await.ok().and_then(|r| r.items).unwrap_or_default()
-                    }
+                && first.id.is_some())
+            .then(|| {
+                let (api, id, uid) = (api.clone(), first.id.clone().unwrap_or_default(), user_id.clone());
+                // (Mostly there are none: meanwhile the item itself is asked for.)
+                tokio::spawn(async move {
+                    api.get_intros(&id, &GetIntrosParams { user_id: Some(uid) }).await.ok().and_then(|r| r.items).unwrap_or_default()
                 })
-                .await;
-                if !intros.is_empty() {
-                    // Intros play right before the requested item; playback starts at the first intro.
-                    intro_count = intros.len();
-                    let tail = queue_items.split_off(start_index);
-                    queue_items.extend(intros);
-                    queue_items.extend(tail);
-                }
-            }
+            });
             // Switching from audio to another player fades the audio out first (PLAY-106).
             let audio_playing = this.inner.borrow().now.as_ref().is_some_and(|n| n.is_audio() && !n.paused);
             if audio_playing && first.media_type != Some(MediaType::Audio) {
@@ -106,26 +93,15 @@ impl Manager {
             }
             {
                 let mut i = this.inner.borrow_mut();
-                i.queue.set(queue_items, start_index);
+                i.queue.set(expanded, start_index);
                 i.stop_after = false;
                 if opts.quiet {
                     i.queue.set_quiet();
                 }
                 let media_source_id = opts.media_source_id.clone().or(media_source_override);
                 i.main_after_intros = None;
-                if intro_count > 0 {
-                    // The intros get only `{fullscreen}`; the requested item keeps its options.
-                    let main_id = i.queue.items().get(start_index + intro_count).map(|q| q.playlist_item_id.clone());
-                    i.main_after_intros = main_id.map(|playlist_item_id| MainAfterIntros {
-                        playlist_item_id,
-                        media_source_id: media_source_id.clone(),
-                        audio_stream_index: opts.audio_stream_index,
-                        subtitle_stream_index: opts.subtitle_stream_index,
-                    });
-                    i.play_options = PlayOptions { media_source_id: None, ..opts.clone() };
-                } else {
-                    i.play_options = PlayOptions { media_source_id, ..opts.clone() };
-                }
+                i.intros = intros;
+                i.play_options = PlayOptions { media_source_id, ..opts.clone() };
                 if opts.shuffle {
                     i.queue.set_shuffle(ShuffleMode::Shuffle);
                 }
@@ -138,9 +114,24 @@ impl Manager {
             if let Some(series) = series {
                 this.fill_queue(api, series, first.id.clone().unwrap_or_default());
             }
-            let (audio, sub) = if intro_count > 0 { (None, None) } else { (opts.audio_stream_index, opts.subtitle_stream_index) };
-            this.start_current(opts.start_ticks.unwrap_or(0), audio, sub, true).await;
+            this.start_current(opts.start_ticks.unwrap_or(0), opts.audio_stream_index, opts.subtitle_stream_index, true).await;
         });
+    }
+
+    /// Intros play right before the requested item. They get only `{fullscreen}`; the item keeps
+    /// its options for its turn.
+    fn put_intros(&self, intros: Vec<BaseItemDto>) {
+        {
+            let mut i = self.inner.borrow_mut();
+            let Some(main) = i.queue.put_first(intros) else { return };
+            i.main_after_intros = Some(MainAfterIntros {
+                playlist_item_id: main,
+                media_source_id: i.play_options.media_source_id.take(),
+                audio_stream_index: i.play_options.audio_stream_index,
+                subtitle_stream_index: i.play_options.subtitle_stream_index,
+            });
+        }
+        self.emit(PlaybackEvent::Queue);
     }
 
     /// The player is left while an item is on its way (the first one, or the next while the one
@@ -264,8 +255,9 @@ impl Manager {
             i.stream_change = None;
             return;
         };
-        let generation = {
+        let (generation, intros) = {
             let mut i = self.inner.borrow_mut();
+            let intros = i.intros.take();
             i.start.on = true;
             i.generation += 1;
             i.prefetch = None;
@@ -273,7 +265,7 @@ impl Manager {
             i.question = None;
             // Whatever starts takes the place of a video that failed.
             i.failure = None;
-            i.generation
+            (i.generation, intros)
         };
         let settings = (self.deps.settings)();
         let item = qi.item.clone();
@@ -303,10 +295,23 @@ impl Manager {
         }
         // Report the previous item stopped while switching (PLAY-026).
         if self.inner.borrow().now.is_some() {
-            self.inner.borrow_mut().changing_stream = true;
-            self.report_stopped_inner(None, stream_change.is_none() || reset.is_some()).await;
-            if self.inner.borrow().generation != generation {
-                return;
+            // (The report of a stop ends a transcode: a server that may only have one needs that
+            // before the next.)
+            let converted = {
+                let mut i = self.inner.borrow_mut();
+                i.changing_stream = true;
+                i.now.as_ref().is_some_and(|n| n.stream.play_method == PlayMethod::Transcode)
+            };
+            let told = self.begin_stop(None, stream_change.is_none() || reset.is_some());
+            if let Some(told) = told {
+                if converted || stream_change.is_some() {
+                    told.await;
+                    if self.inner.borrow().generation != generation {
+                        return;
+                    }
+                } else {
+                    spawn_local(told);
+                }
             }
         }
         let ends_player = item.media_type == Some(MediaType::Video) || stream_change.is_some();
@@ -350,8 +355,17 @@ impl Manager {
         let mut asked = FailedPlay { playlist_item_id: qi.playlist_item_id.clone(), at_ticks: start_ticks, audio: audio_index, subtitle: subtitle_index };
         let asked_source = media_source_id.clone();
         let mut neg = self.negotiate(&api, &item, start_ticks, audio_index, subtitle_index, media_source_id.clone(), live_stream_id).await;
+        let intros = match intros {
+            Some(asked) => asked.await.unwrap_or_default(),
+            None => Vec::new(),
+        };
         if self.inner.borrow().generation != generation {
             return; // superseded
+        }
+        if !intros.is_empty() {
+            self.put_intros(intros);
+            Box::pin(self.start_current(0, None, None, true)).await;
+            return;
         }
         // Now the tracks are known. The choice was made without them, or for another version than
         // the server gave (an added file belongs to one): once more, for this one.

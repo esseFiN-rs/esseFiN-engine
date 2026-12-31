@@ -39,7 +39,13 @@ impl Film {
 
     /// The same with two sound tracks (an AVI file).
     pub fn with_sound(secs: usize) -> Self {
-        let (film, head) = avi(secs * FPS);
+        let (film, head) = avi(secs * FPS, None);
+        Self::serve(film, head)
+    }
+
+    /// With sound, and like most films: a player can only begin at every so many seconds.
+    pub fn with_key_pictures(secs: usize, every: usize) -> Self {
+        let (film, head) = avi(secs * FPS, Some(every * FPS));
         Self::serve(film, head)
     }
 
@@ -102,8 +108,15 @@ fn picture(n: usize) -> impl Iterator<Item = u8> {
     std::iter::repeat_n((n % 200) as u8 + 16, 32 * 32).chain(std::iter::repeat_n(128, PICTURE - 32 * 32))
 }
 
-/// So many pictures with two tracks of silence, and how long the part before them is.
-fn avi(pictures: usize) -> (Vec<u8>, usize) {
+/// The same grey as [`picture`], as so many equal points in each row (Microsoft RLE).
+fn packed(n: usize) -> Vec<u8> {
+    let row = [32, (n % 200) as u8 + 16, 0, 0];
+    [row.repeat(32), vec![0, 1]].concat()
+}
+
+/// So many pictures with two tracks of silence, and how long the part before them is. `key`: a
+/// player can only begin at every so many of them. (Without compression it always can.)
+fn avi(pictures: usize, key: Option<usize>) -> (Vec<u8>, usize) {
     fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
         [name.as_slice(), &(data.len() as u32).to_le_bytes(), data].concat()
     }
@@ -115,9 +128,13 @@ fn avi(pictures: usize) -> (Vec<u8>, usize) {
     let (count, sound) = (pictures as u32, SAMPLES * 2 / FPS);
     // (Kind, format, flags, priority, first, scale, rate, start, length, size, quality, sample.)
     let of = |kind: &[u8; 4], format: &[u8; 4], rest: [u32; 11]| chunk(b"strh", &[kind.as_slice(), format, &words(&rest)].concat());
+    let (kind, bits, colours) = match key {
+        None => (b"I420", 12, Vec::new()),
+        Some(_) => (&[1, 0, 0, 0], 8, (0..256u32).map(|n| n * 0x01_01_01).collect()),
+    };
     let video = [
-        of(b"vids", b"I420", [0, 0, 0, 1, FPS as u32, 0, count, PICTURE as u32, 0, 0, 0]),
-        chunk(b"strf", &[words(&[40, 32, 32, 1 | 12 << 16]), b"I420".to_vec(), words(&[PICTURE as u32, 0, 0, 0, 0])].concat()),
+        of(b"vids", kind, [0, 0, 0, 1, FPS as u32, 0, count, PICTURE as u32, 0, 0, 0]),
+        chunk(b"strf", &[words(&[40, 32, 32, 1 | bits << 16]), kind.to_vec(), words(&[PICTURE as u32, 0, 0, 0, 0]), words(&colours)].concat()),
     ];
     let audio = [
         of(b"auds", &[0; 4], [0, 0, 0, 2, SAMPLES as u32 * 2, 0, count * (sound / 2) as u32, sound as u32, 0, 2, 0]),
@@ -128,9 +145,10 @@ fn avi(pictures: usize) -> (Vec<u8>, usize) {
     let (mut film, mut index) = (b"movi".to_vec(), Vec::new());
     let silence = vec![0; sound];
     for n in 0..pictures {
-        let picture: Vec<u8> = picture(n).collect();
+        let picture: Vec<u8> = if key.is_some() { packed(n) } else { picture(n).collect() };
         for (name, data) in [(b"00dc", &picture), (b"01wb", &silence), (b"02wb", &silence)] {
-            index.extend([name.as_slice(), &words(&[0x10, film.len() as u32, data.len() as u32])].concat());
+            let flags = if name == b"00dc" && key.is_some_and(|k| n % k != 0) { 0 } else { 0x10 };
+            index.extend([name.as_slice(), &words(&[flags, film.len() as u32, data.len() as u32])].concat());
             film.extend(chunk(name, data));
         }
     }
