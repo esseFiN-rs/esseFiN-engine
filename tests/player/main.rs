@@ -199,6 +199,18 @@ fn a_film_that_breaks_off_can_be_tried_again() {
     });
 }
 
+/// For the page of an item: with addresses, and also while something else plays (PLAY-049).
+#[test]
+fn it_tells_what_there_is_to_choose_from() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 60);
+        let sources = s.player.sources(film.clone()).await.expect("the versions");
+        assert_eq!(sources.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), [film.id]);
+        assert!(!s.now().open, "nothing was started");
+        assert!(s.player.sources(BaseItemDto::default()).await.is_none());
+    });
+}
+
 #[test]
 fn the_menu_has_every_row_and_does_what_it_says() {
     tell(async |s| {

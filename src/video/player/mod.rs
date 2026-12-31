@@ -35,7 +35,7 @@ use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use jellyfin_api::models::{BaseItemDto, SessionInfoDto};
+use jellyfin_api::models::{BaseItemDto, MediaSourceInfo, SessionInfoDto};
 use mpv::{Mpv, Node};
 use tokio::sync::{broadcast, mpsc as channel, oneshot, watch};
 
@@ -242,6 +242,16 @@ impl Player {
     /// ([`Wants::Browser`]).
     pub fn play_trailers(&self, item: BaseItemDto) {
         self.plays(move |d| d.play_trailers(&item));
+    }
+
+    /// The versions of an item as they would be played, with the addresses of their subtitles, for
+    /// [`Details::set_sources`](crate::jellyfin::details::Details::set_sources). None: no answer.
+    pub async fn sources(&self, item: BaseItemDto) -> Option<Vec<MediaSourceInfo>> {
+        let ask = move |d: &Rc<Desk>, answer: oneshot::Sender<_>| {
+            let playback = d.ctx.playback.clone();
+            tokio::task::spawn_local(async move { drop(answer.send(playback.playback_media_sources(&item).await)) });
+        };
+        self.asks(ask).await.flatten()
     }
 
     /// Puts items into the queue: `next` after what plays, else at the end.
