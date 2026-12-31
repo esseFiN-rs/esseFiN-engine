@@ -141,7 +141,7 @@ fn sudachi_reads_a_film() {
         tokens.iter().flat_map(|t| &t.ruby).map(|r| (a.text[r.range.clone()].to_owned(), r.text.clone())).collect()
     };
     let of = |pairs: &[(&str, &str)]| -> Vec<(String, String)> { pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() };
-    assert_eq!(read("（有栖(ありす) 始(はじめ)）\nホント クズ兄貴だな"), of(&[("有栖", "ありす"), ("始", "はじめ"), ("兄貴", "あにき")]));
+    assert_eq!(read("（早川(はやかわ) 守(まもる)）\nうん うちの兄貴だよ"), of(&[("早川", "はやかわ"), ("守", "まもる"), ("兄貴", "あにき")]));
     assert_eq!(read("私は明日、何を食べる？"), of(&[("私", "わたし"), ("明日", "あした"), ("何", "なに"), ("食", "た")]));
     assert_eq!(read("三本と一人"), of(&[("三", "さん"), ("本", "ぼん"), ("一人", "ひとり")]));
 }

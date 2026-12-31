@@ -346,22 +346,22 @@ mod tests {
     #[test]
     fn readings_in_brackets_go_over_their_kanji() {
         let mut t = Track::new(Format::Plain);
-        let lines = t.lines(&event(r"（有栖(ありす) 始(はじめ)）\Nホント クズ兄貴だな"), true, Some(&Brother));
+        let lines = t.lines(&event(r"（早川(はやかわ) 守(まもる)）\Nうん うちの兄貴だよ"), true, Some(&Brother));
         assert_eq!(lines.len(), 1);
-        assert_eq!(lines[0].text, "（有栖 始）\nホント クズ兄貴だな");
-        assert_eq!(rubies(&lines[0]), [("有栖", "ありす"), ("始", "はじめ"), ("兄貴", "あにき")]);
+        assert_eq!(lines[0].text, "（早川 守）\nうん うちの兄貴だよ");
+        assert_eq!(rubies(&lines[0]), [("早川", "はやかわ"), ("守", "まもる"), ("兄貴", "あにき")]);
         // An old mpv has the text alone.
-        let old = t.lines("（有栖(ありす) 始(はじめ)）\nホント クズ兄貴だな", false, Some(&Brother));
+        let old = t.lines("（早川(はやかわ) 守(まもる)）\nうん うちの兄貴だよ", false, Some(&Brother));
         assert_eq!((&old[0].text, rubies(&old[0])), (&lines[0].text, rubies(&lines[0])));
     }
 
     #[test]
     fn without_a_dictionary_only_written_readings_show() {
         let mut t = Track::new(Format::Plain);
-        let now = event("始(はじめ)の兄貴");
-        assert_eq!(rubies(&t.lines(&now, true, None)[0]), [("始", "はじめ")]);
+        let now = event("守(まもる)の兄貴");
+        assert_eq!(rubies(&t.lines(&now, true, None)[0]), [("守", "まもる")]);
         // It is there now.
-        assert_eq!(rubies(&t.lines(&now, true, Some(&Brother))[0]), [("始", "はじめ"), ("兄貴", "あにき")]);
+        assert_eq!(rubies(&t.lines(&now, true, Some(&Brother))[0]), [("守", "まもる"), ("兄貴", "あにき")]);
     }
 
     #[test]
@@ -442,8 +442,8 @@ mod tests {
     #[test]
     fn the_file_knows_the_readings_mpv_leaves_out() {
         let mut t = Track::new(Format::Vtt);
-        t.set_file("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<ruby>有栖<rt>ありす</rt></ruby>だ\n");
-        assert_eq!(rubies(&t.lines(&event("有栖だ"), true, None)[0]), [("有栖", "ありす")]);
+        t.set_file("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<ruby>早川<rt>はやかわ</rt></ruby>だ\n");
+        assert_eq!(rubies(&t.lines(&event("早川だ"), true, None)[0]), [("早川", "はやかわ")]);
         assert_eq!(t.is_japanese(), Some(true));
         let mut t = Track::new(Format::Plain);
         assert_eq!(t.is_japanese(), None);

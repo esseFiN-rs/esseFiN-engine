@@ -11,7 +11,7 @@ use tokio::time::sleep;
 
 use crate::stage::{Stage, tell};
 
-const LINE: &str = "（有栖(ありす) 始(はじめ)）\nホント クズ兄貴だな";
+const LINE: &str = "（早川(はやかわ) 守(まもる)）\nうん うちの兄貴だよ";
 
 fn srt(text: &str) -> String {
     format!("1\n00:00:00,000 --> 00:00:59,000\n{text}\n")
@@ -22,7 +22,7 @@ const SCRIPT: &str = "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY
     Style: Default,Arial,30,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,20,1\n\
     Style: Signs,Arial,30,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,8,10,10,20,1\n\n[Events]\n\
     Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
-    Dialogue: 0,0:00:00.00,0:00:59.00,Default,,0,0,0,,始(はじめ)だな\n\
+    Dialogue: 0,0:00:00.00,0:00:59.00,Default,,0,0,0,,守(まもる)だな\n\
     Dialogue: 0,0:00:00.00,0:00:59.00,Signs,,0,0,0,,看板\n";
 
 impl Stage {
@@ -84,8 +84,8 @@ fn a_japanese_line_is_drawn_by_the_program() {
         {
             let lines = s.player.lines();
             let l = lines.borrow();
-            assert_eq!(l.lines[0].text, "（有栖 始）\nホント クズ兄貴だな");
-            assert_eq!(readings(&l), [("有栖", "ありす"), ("始", "はじめ")]);
+            assert_eq!(l.lines[0].text, "（早川 守）\nうん うちの兄貴だよ");
+            assert_eq!(readings(&l), [("早川", "はやかわ"), ("守", "まもる")]);
             assert_eq!((l.readings, l.size, l.pos), (Readings::All, 0.5, 100.0));
         }
         // mpv does not draw it a second time.
@@ -115,7 +115,7 @@ fn the_dictionary_reads_what_has_no_reading() {
         s.shows("the line", |l| !l.lines.is_empty()).await;
         // It arrives while the line is up.
         all.use_one(Some(Dictionary::Ipadic));
-        s.shows("all readings", |l| readings(l) == [("有栖", "ありす"), ("始", "はじめ"), ("兄貴", "あにき")]).await;
+        s.shows("all readings", |l| readings(l) == [("早川", "はやかわ"), ("守", "まもる"), ("兄貴", "あにき")]).await;
         all.use_one(None);
         s.shows("those of the file", |l| readings(l).len() == 2).await;
     });
@@ -269,7 +269,7 @@ fn the_signs_of_a_script_stay_with_mpv() {
     tell(async |s| {
         s.draws_lines(true);
         s.with_file("Film.ja.ass", SCRIPT).await;
-        s.shows("what is said", |l| l.lines.len() == 1 && l.lines[0].text == "始だな").await;
+        s.shows("what is said", |l| l.lines.len() == 1 && l.lines[0].text == "守だな").await;
         s.becomes("sub-visibility", "yes").await;
         assert!(s.asks("sub-ass-style-overrides").await.contains("Default.PrimaryColour"), "{}", s.asks("sub-ass-style-overrides").await);
         s.draws_lines(false);
