@@ -119,11 +119,14 @@ fn one_picture(view: LibraryTab) -> bool {
     matches!(view, LibraryTab::Episodes | LibraryTab::Artists | LibraryTab::AlbumArtists | LibraryTab::Albums)
 }
 
-/// The groups "image" and "card" are about the cards of the grid.
+/// The groups "image" and "card" are about the cards of the grid, and only there for it.
 pub fn library_look(view: LibraryTab, s: &ViewSettings) -> Menu {
     let grid = s.view_mode == ViewMode::Grid;
     let mut groups =
         vec![group("mode", None, Kind::One, vec![choice("mode:grid", Title::Key("GridView"), grid), choice("mode:list", Title::Key("ListView"), !grid)])];
+    if !grid {
+        return Menu { groups };
+    }
     let mut card = vec![choice("show:title", Title::Key("ShowTitle"), s.show_title)];
     if !one_picture(view) {
         let images = IMAGE_TYPES.iter().map(|(t, name)| choice(format!("image:{name}"), Title::Key(name), s.image_type == *t));
@@ -292,6 +295,9 @@ mod tests {
         assert!(pick_library_look(&mut s, "image:Thumb") && pick_library_look(&mut s, "mode:list") && pick_library_look(&mut s, "show:year"));
         assert_eq!((&s.image_type, s.view_mode, s.show_year), (&ImageType::Thumb, ViewMode::List, Some(false)));
         assert!(!pick_library_look(&mut s, "mode:list"), "nothing is different");
+        // The rest is about cards.
+        assert_eq!(on(&library_look(LibraryTab::Movies, &s)), ["mode:list"]);
+        assert_eq!(library_look(LibraryTab::Movies, &s).groups.len(), 1);
         assert!(!pick_library_look(&mut s, "image:None"));
     }
 
