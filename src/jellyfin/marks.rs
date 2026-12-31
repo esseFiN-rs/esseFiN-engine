@@ -17,7 +17,7 @@ use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, LocationType, UpdateU
 use jellyfin_api::{Client, Error, Result};
 use media_rules::play::{earlier_episodes, saved_position};
 use serde_json::{Value, json};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
@@ -98,13 +98,13 @@ struct Changes {
     /// What the server has, as far as it has answered, and the change that made it so.
     known: UserItemDataDto,
     known_by: u64,
-    /// One request at a time, or an older one could win.
-    turn: Arc<tokio::sync::Mutex<()>>,
+    /// Hears when the last press has its answer. One request at a time, or an older one could win.
+    last: Option<oneshot::Receiver<()>>,
 }
 
 impl Changes {
     fn new(before: UserItemDataDto) -> Changes {
-        Changes { asked: 0, waiting: 0, shown: before.clone(), known: before, known_by: 0, turn: Default::default() }
+        Changes { asked: 0, waiting: 0, shown: before.clone(), known: before, known_by: 0, last: None }
     }
 
     fn ask(&mut self, shown: UserItemDataDto) -> u64 {
@@ -130,7 +130,10 @@ struct Press {
     id: String,
     new: UserItemDataDto,
     change: u64,
-    turn: Arc<tokio::sync::Mutex<()>>,
+    /// It takes its place in the line when it is made: which task begins first is not certain.
+    before: Option<oneshot::Receiver<()>>,
+    /// Dropped when the next one may go.
+    done: oneshot::Sender<()>,
     /// It is one on everything inside.
     many: bool,
 }
@@ -412,8 +415,9 @@ impl Marks {
                 let (id, new) = (item.id.clone()?, after_mark(item, mark, on));
                 let before = || Changes::new(part_of(&item.user_data.clone().unwrap_or_default(), mark));
                 let of = changes.entry((id.clone(), mark)).or_insert_with(before);
-                let (change, turn) = (of.ask(new.clone()), of.turn.clone());
-                Some(Press { id, new, change, turn, many: mark == Mark::Played && takes_long(item) })
+                let (done, answered) = oneshot::channel();
+                let (change, before) = (of.ask(new.clone()), of.last.replace(answered));
+                Some(Press { id, new, change, before, done, many: mark == Mark::Played && takes_long(item) })
             };
             items.iter().filter_map(press).collect()
         };
@@ -437,11 +441,14 @@ impl Marks {
 
     /// Sends one change. What to show in its place if it was refused, and why it was.
     async fn carry_out(&self, press: Press, mark: Mark, on: bool) -> (Option<(String, UserItemDataDto)>, Option<Error>) {
-        let Press { id, new, change, turn, many } = press;
-        let my_turn = turn.lock().await;
+        let Press { id, new, change, before, done, many } = press;
+        if let Some(before) = before {
+            // (An error says that it was dropped, and that is the sign.)
+            let _ = before.await;
+        }
         let work = self.send(&id, mark, on);
         let r = if many { jellyfin_api::with_patience(MANY, work).await } else { work.await };
-        drop(my_turn);
+        drop(done);
         let mut changes = self.0.changes.lock();
         let key = (id, mark);
         let Some(of) = changes.get_mut(&key) else { return (None, r.err()) };
