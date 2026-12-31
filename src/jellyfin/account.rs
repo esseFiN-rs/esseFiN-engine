@@ -70,6 +70,8 @@ struct Work {
 #[derive(Clone)]
 struct Change {
     key: &'static str,
+    /// The server answers other things once it knows this.
+    arranges: bool,
     make: Arc<dyn Fn(&mut UserConfiguration) + Send + Sync>,
 }
 
@@ -77,6 +79,15 @@ fn changed(user: UserDto, changes: &[Change]) -> UserDto {
     let mut configuration = user.configuration.unwrap_or_default();
     changes.iter().for_each(|c| (c.make)(&mut configuration));
     UserDto { configuration: Some(configuration), ..user }
+}
+
+/// What the pages have to do when this setting is another one.
+fn follows(name: &str) -> Option<News> {
+    match name {
+        "hideSpoilers" | "enableBackdrops" | "detailsBanner" => Some(News::Look),
+        "libraryPageSize" | "maxDaysForNextUp" | "enableRewatchingInNextUp" | "useEpisodeImagesInNextUpAndResume" => Some(News::Arranged),
+        _ => name.starts_with("homesection").then_some(News::Arranged),
+    }
 }
 
 /// None: the server does not answer in time, or refuses.
@@ -121,6 +132,13 @@ impl Account {
                 Self(account).save_after(SHORT_REST, false);
             }
         });
+        let teller = account.0.news.clone();
+        settings.on_change(move |name| {
+            if let Some(news) = follows(name) {
+                // (An error only says that nobody listens.)
+                let _ = teller.send(news);
+            }
+        });
         runtime::handle().spawn(listen(Arc::downgrade(&account.0), account.0.news.subscribe()));
         account
     }
@@ -140,10 +158,19 @@ impl Account {
 
     /// `key` names what is changed: a later change with the same one takes the place of this.
     pub fn change(&self, key: &'static str, make: impl Fn(&mut UserConfiguration) + Send + Sync + 'static) {
-        let change = Change { key, make: Arc::new(make) };
+        self.changes(Change { key, arranges: false, make: Arc::new(make) });
+    }
+
+    /// The same for what decides which things stand on the pages: they are told when the server
+    /// has it.
+    pub fn arrange(&self, key: &'static str, make: impl Fn(&mut UserConfiguration) + Send + Sync + 'static) {
+        self.changes(Change { key, arranges: true, make: Arc::new(make) });
+    }
+
+    fn changes(&self, change: Change) {
         {
             let mut work = self.0.work.lock();
-            work.changes.retain(|c| c.key != key);
+            work.changes.retain(|c| c.key != change.key);
             work.changes.push(change.clone());
             self.0.user.send_modify(|user| *user = Arc::new(changed((**user).clone(), &[change])));
         }
@@ -262,6 +289,9 @@ impl Account {
         let mut work = self.0.work.lock();
         work.changes.retain(|c| !changes.iter().any(|saved| Arc::ptr_eq(&c.make, &saved.make)));
         self.0.user.send_replace(Arc::new(changed(user, &work.changes)));
+        if changes.iter().any(|c| c.arranges) {
+            let _ = self.0.news.send(News::Arranged);
+        }
         true
     }
 

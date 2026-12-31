@@ -455,7 +455,7 @@ async fn listen(search: Weak<Inner>, mut news: broadcast::Receiver<News>) {
                 }
             }
             Ok(News::Look) => search.0.state.send_modify(|_| ()),
-            Ok(News::Marked) => {}
+            Ok(News::Marked | News::Arranged) => {}
             // Some ticks may be from before; the next search has them.
             Err(broadcast::error::RecvError::Lagged(_)) => {}
             Err(broadcast::error::RecvError::Closed) => return,

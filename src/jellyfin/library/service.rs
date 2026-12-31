@@ -130,6 +130,8 @@ impl Drop for Inner {
 
 /// How often something that did not come is asked for again by itself.
 const TRIES: u32 = 4;
+/// Several changes of the settings are one.
+const TOGETHER: Duration = Duration::from_millis(150);
 /// How long each of [`Library::backdrops`] stays.
 pub const BACKDROP_TIME: Duration = Duration::from_secs(10);
 
@@ -1191,6 +1193,11 @@ async fn listen(library: Weak<Inner>, mut news: broadcast::Receiver<News>, mut w
                         if w.follows_marks(None) {
                             inner.load(&mut w, false, 0);
                         }
+                    }
+                    Ok(News::Arranged) => {
+                        let mut w = inner.work.lock();
+                        w.kept.values_mut().for_each(|k| k.old = true);
+                        inner.load_in(&mut w, TOGETHER, 0);
                     }
                     Ok(News::Look) => inner.state.send_modify(|s| s.revision += 1),
                     Err(broadcast::error::RecvError::Lagged(_)) => inner.load_in(&mut inner.work.lock(), inner.timing.settle, 0),

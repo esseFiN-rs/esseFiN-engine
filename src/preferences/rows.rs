@@ -6,6 +6,7 @@ use jellyfin_api::models::{MediaSegmentType, SubtitlePlaybackMode, UserConfigura
 use serde_json::{Map, Value};
 
 use super::desktop::{self, Desktop};
+use super::home::{self, Libraries};
 use super::{Ask, Choice, Kind, Row, Tab, same};
 use crate::jellyfin::session::Session;
 use crate::settings::app::{AppSettings, PlayerControls};
@@ -38,9 +39,10 @@ pub struct Group {
 /// What the rows are made of.
 pub struct Have {
     player: Player,
-    session: Arc<Session>,
-    texts: &'static Texts,
+    pub(super) session: Arc<Session>,
+    pub(super) texts: &'static Texts,
     languages: Vec<(String, String)>,
+    pub(super) libraries: Option<Arc<Libraries>>,
     desktop: Desktop,
     /// What the user's `mpv.conf` sets.
     file: Opts,
@@ -81,9 +83,9 @@ const FONTS: [(&str, &str); 7] = [
 ];
 const SHADOWS: [(&str, &str); 5] = [("none", "None"), ("raised", "Raised"), ("depressed", "Depressed"), ("uniform", "Uniform"), ("", "DropShadow")];
 
-type Options = Vec<(String, String)>;
+pub(super) type Options = Vec<(String, String)>;
 
-fn item(id: &str, label: String, kind: Kind, set: impl Fn(&Value) + 'static) -> Item {
+pub(super) fn item(id: &str, label: String, kind: Kind, set: impl Fn(&Value) + 'static) -> Item {
     Item { row: Row { id: id.to_owned(), label, help: String::new(), kind }, set: Box::new(set) }
 }
 
@@ -99,7 +101,7 @@ pub fn switch(id: &str, label: String, now: bool, set: impl Fn(bool) + 'static) 
 }
 
 /// What is kept as a text.
-fn pick(id: &str, label: String, options: Options, now: &str, set: impl Fn(&str) + 'static) -> Item {
+pub(super) fn pick(id: &str, label: String, options: Options, now: &str, set: impl Fn(&str) + 'static) -> Item {
     let options = options.into_iter().map(|(value, label)| Choice { value: Value::from(value), label }).collect();
     choose(id, label, options, &Value::from(now), move |v| set(v.as_str().unwrap_or_default()))
 }
@@ -162,17 +164,17 @@ fn seconds(texts: &Texts, ms: i64) -> String {
 }
 
 impl Have {
-    pub fn new(player: &Player, languages: Vec<(String, String)>, file: Opts) -> Self {
+    pub fn new(player: &Player, languages: Vec<(String, String)>, libraries: Option<Arc<Libraries>>, file: Opts) -> Self {
         let kept = player.memories();
         let desktop = Desktop::new(kept.settings().clone(), kept.texts(), player.changes_display());
-        Self { player: player.clone(), session: kept.session().clone(), texts: kept.texts(), languages, desktop, file }
+        Self { player: player.clone(), session: kept.session().clone(), texts: kept.texts(), languages, libraries, desktop, file }
     }
 
-    fn tr(&self, key: &str) -> String {
+    pub(super) fn tr(&self, key: &str) -> String {
         self.texts.tr(key)
     }
 
-    fn user(&self) -> &UserSettings {
+    pub(super) fn user(&self) -> &UserSettings {
         &self.session.settings
     }
 
@@ -191,7 +193,7 @@ impl Have {
     }
 
     /// The change of one value of this user, or of this device.
-    fn on_user<T>(&self, set: impl Fn(&UserSettings, T) + 'static) -> impl Fn(T) + 'static {
+    pub(super) fn on_user<T>(&self, set: impl Fn(&UserSettings, T) + 'static) -> impl Fn(T) + 'static {
         let user = self.user().clone();
         move |v| set(&user, v)
     }
@@ -202,12 +204,12 @@ impl Have {
     }
 
     /// The change of one value of the account.
-    fn on_account<T: Clone + Send + Sync + 'static>(&self, key: &'static str, set: fn(&mut UserConfiguration, T)) -> impl Fn(T) + 'static {
+    pub(super) fn on_account<T: Clone + Send + Sync + 'static>(&self, key: &'static str, set: fn(&mut UserConfiguration, T)) -> impl Fn(T) + 'static {
         let account = self.session.account.clone();
         move |v: T| account.change(key, move |c| set(c, v.clone()))
     }
 
-    fn group(&self, tab: Tab, title: &str, items: Vec<Item>) -> Group {
+    pub(super) fn group(&self, tab: Tab, title: &str, items: Vec<Item>) -> Group {
         Group { tab, title: self.tr(title), note: String::new(), items }
     }
 
@@ -254,7 +256,9 @@ impl Have {
 }
 
 pub fn all(h: &Have) -> Vec<Group> {
-    let mut all = playback(h);
+    let mut all = home::home(h);
+    all.extend(home::library(h));
+    all.extend(playback(h));
     all.extend(quality(h));
     all.push(h.group(Tab::Video, "Video", h.desktop.rest("video")));
     all.extend(audio(h));

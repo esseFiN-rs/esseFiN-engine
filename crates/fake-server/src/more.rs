@@ -119,9 +119,11 @@ impl State {
         lock(&extra.items).iter().chain(lock(&extra.views).iter()).find(|i| i["Id"] == id.as_str()).cloned()
     }
 
-    /// The libraries after "Movies" and "Shows".
-    pub(crate) fn extra_views(&self) -> Vec<Value> {
-        lock(&self.area::<Extra>().views).clone()
+    /// All libraries, in the order of the server.
+    pub(crate) fn views(&self) -> Vec<Value> {
+        let mut views = vec![crate::library(10, "Movies", "movies"), crate::library(11, "Shows", "tvshows")];
+        views.extend(lock(&self.area::<Extra>().views).iter().cloned());
+        views
     }
 
     /// What is in a playlist or a collection; None for another item.

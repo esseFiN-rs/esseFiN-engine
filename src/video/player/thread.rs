@@ -186,7 +186,7 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
                     d.refresh_playing();
                     continue;
                 }
-                Ok(News::Back | News::Marked) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Ok(News::Back | News::Marked | News::Arranged) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(broadcast::error::RecvError::Closed) => return,
             };
             if message["MessageType"] != "UserDataChanged" {

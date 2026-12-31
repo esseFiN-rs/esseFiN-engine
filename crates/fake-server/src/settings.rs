@@ -46,6 +46,15 @@ impl State {
             .unwrap_or_else(|| json!({ "Id": "usersettings", "CustomPrefs": {}, "Client": "emby" }))
     }
 
+    /// The libraries as the user wants them: in their order, and without those that are left out.
+    pub(crate) fn arranged(&self, mut views: Vec<Value>, hidden: bool) -> Vec<Value> {
+        let c = self.configuration(USER_ID);
+        let at = |list: &str, v: &Value| c[list].as_array().and_then(|l| l.iter().position(|id| *id == v["Id"]));
+        views.retain(|v| hidden || at("MyMediaExcludes", v).is_none());
+        views.sort_by_key(|v| at("OrderedViews", v).unwrap_or(usize::MAX));
+        views
+    }
+
     /// The configuration as stored for `user`.
     pub fn configuration(&self, user: &str) -> Value {
         self.user(user)["Configuration"].take()

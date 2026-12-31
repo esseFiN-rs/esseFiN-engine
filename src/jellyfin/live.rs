@@ -27,6 +27,9 @@ pub enum News {
     /// Episodes are hidden or shown in another way than before (`spoilers.rs`): the same items,
     /// drawn anew.
     Look,
+    /// The user wants other things on the pages than before, or in another order (`account.rs`),
+    /// and the server knows: they are asked for again at once.
+    Arranged,
 }
 
 impl Live {

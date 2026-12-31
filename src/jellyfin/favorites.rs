@@ -318,7 +318,7 @@ async fn listen(page: Weak<Inner>, mut news: broadcast::Receiver<News>) {
             Ok(News::Message(m)) => page.hear(&m),
             Ok(News::Back) => page.load_in(if missing() { Duration::ZERO } else { page.0.timing.settle }, 0),
             // It is about what was watched.
-            Ok(News::Marked) => {}
+            Ok(News::Marked | News::Arranged) => {}
             Ok(News::Look) => page.0.state.send_modify(|_| ()),
             Err(broadcast::error::RecvError::Lagged(_)) => page.load_in(page.0.timing.settle, 0),
             Err(broadcast::error::RecvError::Closed) => return,

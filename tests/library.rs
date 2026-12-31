@@ -310,6 +310,22 @@ fn another_look_needs_no_other_items() {
 // ------------------------------------------------------------------ pages
 
 #[test]
+fn an_open_library_follows_the_size_of_its_pages() {
+    run(async {
+        let (_fake, session) = many(250).await;
+        let l = films(&session);
+        let mut watch = l.watch();
+        assert_eq!(loaded(&mut watch).await.items.len(), 250);
+        session.settings.set_library_page_size(20);
+        let s = until(&mut watch, "pages", |s| s.paging.is_some()).await;
+        assert_eq!((s.items.len(), s.total), (20, Some(250)));
+        session.settings.set_library_page_size(0);
+        let s = until(&mut watch, "one list", |s| s.paging.is_none()).await;
+        assert_eq!(s.items.len(), 250);
+    });
+}
+
+#[test]
 fn pages_for_those_who_want_them() {
     run(async {
         let (_fake, session) = many(250).await;

@@ -8,6 +8,7 @@
 
 mod desktop;
 mod find;
+mod home;
 pub mod japanese;
 mod rows;
 
@@ -21,6 +22,7 @@ use tokio::time::timeout;
 
 pub use self::desktop::LATER;
 pub use self::find::{Found, find};
+use self::home::Libraries;
 use self::rows::{Group, Have};
 use crate::runtime;
 use crate::settings::Shared;
@@ -39,6 +41,8 @@ const LIMIT: Duration = Duration::from_secs(15);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tab {
     Appearance,
+    Home,
+    Library,
     Playback,
     Quality,
     Video,
@@ -53,6 +57,8 @@ impl Tab {
     pub fn title_key(self) -> &'static str {
         match self {
             Tab::Appearance => "HeaderAppearance",
+            Tab::Home => "Home",
+            Tab::Library => "HeaderLibraries",
             Tab::Playback => "TitlePlayback",
             Tab::Quality => "Quality",
             Tab::Video => "Video",
@@ -95,6 +101,8 @@ pub enum Kind {
     Choice { options: Vec<Choice>, now: Option<usize> },
     Slider { now: f64, min: f64, max: f64, step: f64 },
     Text(String),
+    /// Things that stand in this order. [`Preferences::set`] takes their values in another one.
+    Order(Vec<Choice>),
     /// A folder of this computer. Empty: none was chosen.
     Folder(String),
     /// `#rrggbb`.
@@ -144,6 +152,11 @@ impl Kind {
                 let n = value.as_f64()?.clamp(*min, *max);
                 Some(Value::from(((n - min) / step).round() * step + min))
             }
+            Kind::Order(all) => {
+                let given = value.as_array()?;
+                let same = given.len() == all.len() && all.iter().all(|o| given.contains(&o.value));
+                same.then(|| value.clone())
+            }
             Kind::Text(_) | Kind::Folder(_) => value.as_str().map(|s| Value::from(s.trim())),
             Kind::Color(_) => value.as_str().filter(|s| parse_css_color(s).is_some()).map(Value::from),
             Kind::Look(_) => None,
@@ -160,6 +173,8 @@ struct Inner {
     player: Player,
     /// What the server knows: three letters and the name.
     languages: Shared<Vec<(String, String)>>,
+    /// None: it did not tell yet.
+    libraries: Shared<Option<Arc<Libraries>>>,
     /// What the user's `mpv.conf` sets, when somebody looked last.
     file: Shared<Opts>,
     pages: watch::Sender<Arc<Vec<Page>>>,
@@ -227,7 +242,7 @@ impl Preferences {
         let kept = player.memories();
         let session = kept.session().clone();
         let changed = Arc::new(Notify::new());
-        let inner = Inner { player, languages: Shared::default(), file: Shared::default(), pages: watch::Sender::default(), turn: Shared::default(), changed: changed.clone() };
+        let inner = Inner { player, languages: Shared::default(), libraries: Shared::default(), file: Shared::default(), pages: watch::Sender::default(), turn: Shared::default(), changed: changed.clone() };
         let me = Self(Arc::new(inner));
         me.read_file();
         me.refresh();
@@ -280,6 +295,19 @@ impl Preferences {
         kept.session().account.retry();
         self.read_file();
         self.refresh();
+        // (There may be another one since the last time.)
+        let (me, session) = (Arc::downgrade(&self.0), kept.session().clone());
+        runtime::handle().spawn(async move {
+            match timeout(LIMIT, Libraries::ask(&session)).await {
+                Ok(Ok(all)) => {
+                    let Some(me) = me.upgrade().map(Self) else { return };
+                    *me.0.libraries.lock() = Some(Arc::new(all));
+                    me.refresh();
+                }
+                Ok(Err(e)) => log::warn!("the libraries could not be read: {e}"),
+                Err(_) => log::warn!("the libraries could not be read: no answer"),
+            }
+        });
         if !self.0.languages.lock().is_empty() {
             return;
         }
@@ -315,7 +343,7 @@ impl Preferences {
 
     fn groups(&self) -> Vec<Group> {
         let languages = self.0.languages.lock().clone();
-        rows::all(&Have::new(&self.0.player, languages, self.0.file.lock().clone()))
+        rows::all(&Have::new(&self.0.player, languages, self.0.libraries.lock().clone(), self.0.file.lock().clone()))
     }
 
     fn read_file(&self) {

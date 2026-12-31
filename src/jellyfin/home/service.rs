@@ -58,6 +58,8 @@ impl Drop for Inner {
 
 /// Requests at the same time, with the spotlight's one more.
 const AT_ONCE: usize = 5;
+/// Several changes of the settings are one.
+const TOGETHER: Duration = Duration::from_millis(150);
 /// How often rows that did not come are asked for again by themselves.
 const TRIES: u32 = 4;
 
@@ -220,6 +222,7 @@ async fn listen(home: Weak<Inner>, mut news: broadcast::Receiver<News>) {
                 home.load_in(if missing { Duration::ZERO } else { home.0.timing.settle }, 0);
             }
             Ok(News::Marked) => home.load(0),
+            Ok(News::Arranged) => home.load_in(TOGETHER, 0),
             Ok(News::Look) => home.0.state.send_modify(|_| ()),
             Err(broadcast::error::RecvError::Lagged(_)) => home.load_in(home.0.timing.settle, 0),
             Err(broadcast::error::RecvError::Closed) => return,

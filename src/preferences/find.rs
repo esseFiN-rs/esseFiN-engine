@@ -11,6 +11,12 @@ const WORDS: &[(&str, &str)] = &[
     ("main.fullscreen", "fullscreen whole screen window start"),
     ("theme", "dark light colour color appearance"),
     ("colorStyle", "colour color palette"),
+    ("viewOrder", "arrange sort libraries move"),
+    ("hidePlayedInLatest", "watched recently added"),
+    ("libraryPageSize", "pagination pages endless scroll"),
+    ("enableBackdrops", "background pictures wallpaper"),
+    ("hideSpoilers", "titles unwatched"),
+    ("detailsBanner", "header picture"),
     ("playerControls", "minimal material buttons theme look"),
     ("skipBackLength", "rewind seek seconds arrow keys"),
     ("skipForwardLength", "seek seconds arrow keys"),
@@ -58,6 +64,7 @@ fn entry(n: usize, found: &Found) -> Entry {
     let mut words: Vec<&str> = WORDS.iter().filter(|(id, _)| *id == row.id).map(|(_, words)| *words).collect();
     match &row.kind {
         Kind::Choice { options, .. } if options.len() <= MOST => words.extend(options.iter().map(|o| o.label.as_str())),
+        Kind::Order(all) => words.extend(all.iter().map(|o| o.label.as_str())),
         Kind::Button(ask) => words.push(&ask.title),
         _ => {}
     }

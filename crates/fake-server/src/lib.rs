@@ -270,10 +270,12 @@ fn router(state: State) -> Router {
             let disclaimer = std::env::var("FAKE_LOGIN_DISCLAIMER").unwrap_or_else(|_| "This is a fake server for development.".into());
             Json(json!({ "LoginDisclaimer": disclaimer, "SplashscreenEnabled": false }))
         }))
-        .route("/UserViews", get(|Shared(s): Shared<State>| async move {
-            let mut views = vec![library(10, "Movies", "movies"), library(11, "Shows", "tvshows")];
-            views.extend(s.extra_views());
-            qr(views)
+        .route("/UserViews", get(|Shared(s): Shared<State>, Query(q): Query<HashMap<String, String>>| async move {
+            qr(s.arranged(s.views(), q.get("includeHidden").is_some_and(|v| v == "true")))
+        }))
+        .route("/UserViews/GroupingOptions", get(|Shared(s): Shared<State>| async move {
+            let groups = s.views().into_iter().filter(|v| matches!(v["CollectionType"].as_str(), Some("movies" | "tvshows")));
+            Json(groups.map(|v| json!({ "Name": v["Name"], "Id": v["Id"] })).collect::<Vec<_>>())
         }))
         .route("/UserItems/Resume", get(|Shared(s): Shared<State>, Query(q): Query<HashMap<String, String>>| async move {
             let media = q.get("mediaTypes").cloned().unwrap_or_else(|| "Video".into());

@@ -450,6 +450,7 @@ async fn listen(page: Weak<Inner>, mut news: broadcast::Receiver<News>) {
                     page.read_parts(Reach::Lists, Duration::ZERO);
                 }
             }
+            Ok(News::Arranged) => page.load_in(Duration::ZERO),
             Ok(News::Look) => {
                 let tasks = page.0.tasks.lock();
                 page.0.state.send_modify(|s| s.fill_known(&page.0.session));

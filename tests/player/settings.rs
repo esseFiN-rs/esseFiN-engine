@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use essefin_engine::jellyfin::account::Saving;
+use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
 use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find};
 use essefin_engine::settings::app::PlayerControls;
 use essefin_engine::settings::desktop::DesktopSettings;
@@ -36,6 +37,7 @@ impl Look {
             Kind::Choice { options, now } => now.map_or(Value::Null, |n| options[n].value.clone()),
             Kind::Slider { now, .. } => json!(now),
             Kind::Text(text) | Kind::Folder(text) | Kind::Color(text) => json!(text),
+            Kind::Order(all) => all.into_iter().map(|o| o.value).collect(),
             other => panic!("{other:?} shows nothing"),
         }
     }
@@ -288,5 +290,159 @@ fn settings_are_found_by_other_words() {
         let one = &find(&pages, "deinterlace")[0];
         assert_eq!((one.tab, one.place.as_str()), (Tab::Video, "Video"));
         assert_eq!(find(&pages, "cinema")[0].place, "Playback > Next episode");
+    });
+}
+
+fn id(n: u32) -> String {
+    format!("{n:032x}")
+}
+
+/// The home page beside the settings. It reads nothing anew by itself.
+async fn at_home(s: &Stage) -> (Home, watch::Receiver<HomeState>) {
+    let long = std::time::Duration::from_secs(60);
+    let home = Home::with(s.session.clone(), Timing { settle: long, again: long, ..Default::default() });
+    let mut watch = home.watch();
+    until(&mut watch, "the page", |h| !h.loading).await;
+    (home, watch)
+}
+
+async fn until(watch: &mut watch::Receiver<HomeState>, what: &str, fits: impl Fn(&HomeState) -> bool) {
+    let long = std::time::Duration::from_secs(5);
+    assert!(tokio::time::timeout(long, watch.wait_for(|h| fits(h))).await.is_ok(), "waited for {what}");
+}
+
+fn rows_of(h: &HomeState) -> Vec<&str> {
+    h.rows.iter().map(|r| r.id.as_str()).collect()
+}
+
+#[test]
+fn the_parts_of_the_home_page_can_be_chosen() {
+    tell(async |s| {
+        let look = Look::new(s);
+        let (_home, mut watch) = at_home(s).await;
+        assert!(rows_of(&watch.borrow()).contains(&"resume"));
+        assert_eq!(look.labels("homesection1")[..4], ["My media", "My media (small)", "Active recordings", "Continue watching"]);
+        // What stands there without a choice is kept as an empty text, as the web client does.
+        assert_eq!((look.shows("homesection0"), look.shows("homesection1"), look.shows("homesection9")), (json!(""), json!(""), json!("")));
+        look.set("homesection1", json!("none"));
+        assert_eq!((look.shows("homesection1"), s.session.settings.home_section(1).as_str()), (json!("none"), "none"));
+        until(&mut watch, "the row to go", |h| !rows_of(h).contains(&"resume")).await;
+        look.set("homesection8", json!("resume"));
+        until(&mut watch, "the row at its new place", |h| rows_of(h).last() == Some(&"resume")).await;
+        look.set("homesection8", json!(""));
+        assert_eq!(s.session.settings.home_section(8), "none");
+        look.set("hidePlayedInLatest", json!(true));
+        assert_eq!(s.session.configuration().hide_played_in_latest, Some(true));
+    });
+}
+
+#[test]
+fn libraries_stand_in_the_order_somebody_gave_them() {
+    tell(async |s| {
+        s.fake.more(1);
+        let look = Look::new(s);
+        assert!(look.row("viewOrder").is_none(), "nobody asked for them yet");
+        look.preferences.open();
+        look.until("the libraries", |l| l.row("viewOrder").is_some()).await;
+        let (_home, mut watch) = at_home(s).await;
+        let Value::Array(mut order) = look.shows("viewOrder") else { panic!("no order") };
+        assert!(order.len() > 3 && order[0] == json!(id(10)) && order[1] == json!(id(11)));
+        order.swap(0, 1);
+        look.set("viewOrder", json!(order));
+        assert_eq!(look.shows("viewOrder"), json!(order));
+        until(&mut watch, "the other order", |h| h.libraries.first().is_some_and(|l| l.id.as_deref() == Some(&id(11)))).await;
+        assert_eq!(s.fake.state().configuration(USER_ID)["OrderedViews"], json!(order));
+        // Not an order of these.
+        look.set("viewOrder", json!([id(10)]));
+        assert_eq!(look.shows("viewOrder"), json!(order));
+    });
+}
+
+#[test]
+fn a_library_can_be_left_out() {
+    tell(async |s| {
+        s.fake.more(1);
+        let look = Look::new(s);
+        look.preferences.open();
+        look.until("the libraries", |l| l.row("viewOrder").is_some()).await;
+        let (_home, mut watch) = at_home(s).await;
+        let (films, collections) = (id(10), id(14));
+        // What each one can be asked: films are always on the home page, collections have nothing new.
+        let there = |of: &str, id: &str| look.row(&format!("{of}:{id}")).is_some();
+        assert_eq!((there("mymedia", &films), there("latest", &films), there("landing", &films)), (false, true, true));
+        assert_eq!((there("mymedia", &collections), there("latest", &collections)), (true, false));
+
+        look.set(&format!("latest:{films}"), json!(false));
+        let row = format!("latest-{films}");
+        until(&mut watch, "the new films to go", |h| !rows_of(h).contains(&row.as_str())).await;
+        look.set(&format!("mymedia:{collections}"), json!(false));
+        until(&mut watch, "the library to go", |h| h.libraries.iter().all(|l| l.id.as_deref() != Some(&collections))).await;
+        assert!(there("mymedia", &collections), "it can be brought back");
+        look.set(&format!("mymedia:{collections}"), json!(true));
+        until(&mut watch, "the library to come back", |h| h.libraries.iter().any(|l| l.id.as_deref() == Some(&collections))).await;
+
+        assert_eq!(look.labels(&format!("landing:{films}"))[..2], ["Movies", "Suggestions"]);
+        look.set(&format!("landing:{films}"), json!("genres"));
+        assert_eq!(s.session.settings.landing(&films).as_deref(), Some("genres"));
+        look.set(&format!("landing:{films}"), json!(""));
+        assert_eq!(s.session.settings.landing(&films), None);
+
+        look.set(&format!("grouped:{films}"), json!(true));
+        assert_eq!(s.session.configuration().grouped_folders, Some(vec![films]));
+    });
+}
+
+#[test]
+fn how_libraries_are_shown() {
+    tell(async |s| {
+        let look = Look::new(s);
+        let user = &s.session.settings;
+        // Without a choice a library is one long list.
+        assert_eq!(look.shows("libraryPageSize"), json!("0"));
+        look.set("libraryPageSize", json!("50"));
+        assert_eq!((look.shows("libraryPageSize"), user.library_page_size()), (json!("50"), 50));
+        // One that another program saved.
+        user.set_library_page_size(37);
+        look.until("it", |l| l.shows("libraryPageSize") == json!("37")).await;
+        assert!(look.labels("libraryPageSize").contains(&"37".to_owned()));
+        look.set("libraryPageSize", json!("0"));
+        assert_eq!(user.library_page_size(), 0);
+
+        for id in ["enableBackdrops", "hideSpoilers", "displayMissingEpisodes", "enableRewatchingInNextUp", "useEpisodeImagesInNextUpAndResume"] {
+            assert_eq!(look.shows(id), json!(false), "{id}");
+            look.set(id, json!(true));
+            assert_eq!(look.shows(id), json!(true), "{id}");
+        }
+        assert!(user.enable_backdrops() && user.hide_spoilers() && user.enable_rewatching_in_next_up() && user.use_episode_images_in_next_up_and_resume());
+        assert_eq!(s.session.configuration().display_missing_episodes, Some(true));
+        look.set("detailsBanner", json!(false));
+        assert!(!user.details_banner());
+        assert_eq!(look.shows("maxDaysForNextUp"), json!("365"));
+        look.set("maxDaysForNextUp", json!("30"));
+        assert_eq!(user.max_days_for_next_up(), 30);
+        // "Up next" and "seasons" are on this page, too.
+        assert_eq!(find(&look.pages.borrow(), "spoilers")[0].tab, Tab::Library);
+    });
+}
+
+#[test]
+fn pages_follow_what_is_set_for_them() {
+    tell(async |s| {
+        let look = Look::new(s);
+        let mut news = s.session.live.listen();
+        let mut heard = async |what: &str| {
+            let long = std::time::Duration::from_secs(5);
+            tokio::time::timeout(long, async { while format!("{:?}", news.recv().await.unwrap()) != what {} }).await.unwrap_or_else(|_| panic!("waited for {what}"));
+        };
+        look.set("hideSpoilers", json!(true));
+        heard("Look").await;
+        look.set("enableBackdrops", json!(true));
+        heard("Look").await;
+        look.set("maxDaysForNextUp", json!("30"));
+        heard("Arranged").await;
+        // This one the server has to know first.
+        look.set("displayMissingEpisodes", json!(true));
+        heard("Arranged").await;
+        assert_eq!(s.fake.state().configuration(USER_ID)["DisplayMissingEpisodes"], json!(true));
     });
 }
