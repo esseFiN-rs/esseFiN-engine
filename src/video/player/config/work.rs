@@ -1,6 +1,6 @@
 //! The page's work with mpv, the settings and the disk.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -108,11 +108,27 @@ pub fn counts(d: &Rc<Desk>, answer: oneshot::Sender<ConfigCounts>) {
 struct Outcome {
     applied: Option<Applied>,
     error: Option<String>,
+    /// A file that was changed outside, and where that is now.
+    kept: Option<(PathBuf, PathBuf)>,
 }
 
 impl Outcome {
     fn note(&mut self, a: Applied) {
         self.applied = self.applied.max(Some(a));
+    }
+
+    /// `file` was written. True: it was.
+    fn wrote(&mut self, file: &Path, done: std::io::Result<Option<PathBuf>>) -> bool {
+        match done {
+            Ok(kept) => {
+                self.kept = kept.map(|kept| (file.to_owned(), kept)).or(self.kept.take());
+                true
+            }
+            Err(e) => {
+                self.error = Some(e.to_string());
+                false
+            }
+        }
     }
 
     fn or(&mut self, done: std::io::Result<Applied>) {
@@ -138,16 +154,23 @@ fn write(d: &Desk, p: &mut Page) -> bool {
     let blocked = p.blocked();
     let mut out = Outcome::default();
     if p.conf.changed() && !blocked.contains(&"mpv.conf") {
-        out.or(p.conf.write().map(|()| own.apply_conf(core, &d.setting(), &p.conf.doc)));
+        let done = p.conf.write();
+        if out.wrote(&p.conf.path, done) {
+            out.note(own.apply_conf(core, &d.setting(), &p.conf.doc));
+        }
     }
     if p.input.changed() && !blocked.contains(&"input.conf") {
-        out.or(p.input.write().map(|()| own.apply_input(core, &p.input.doc)));
+        let done = p.input.write();
+        if out.wrote(&p.input.path, done) {
+            out.note(own.apply_input(core, &p.input.doc));
+        }
     }
     for (name, file) in p.opts.iter_mut().filter(|(_, f)| f.changed()) {
-        out.or(file.write().map(|()| {
+        let done = file.write();
+        if out.wrote(&file.path, done) {
             let pairs: Vec<_> = file.doc.pairs().iter().map(|(_, k, v)| (k.trim().to_owned(), v.to_string())).collect();
-            own.apply_script_opts(core, name, &pairs)
-        }));
+            out.note(own.apply_script_opts(core, name, &pairs));
+        }
     }
     // A script that runs goes on until mpv starts again.
     for file in std::mem::take(&mut p.removed) {
@@ -166,8 +189,12 @@ fn write(d: &Desk, p: &mut Page) -> bool {
         }
         p.disabled_saved = p.disabled.clone();
     }
+    let name = |file: &Path| file.file_name().unwrap_or_default().to_string_lossy().into_owned();
     match (&out.error, out.applied) {
         (Some(e), _) => p.last = Some((p.tr_args("MpvConfStatusSaveFailed", &[e]), true)),
+        _ if out.kept.is_some() => {
+            p.last = out.kept.as_ref().map(|(file, kept)| (p.tr_args("MpvConfStatusKept", &[&name(file), &name(kept)]), true));
+        }
         (None, Some(a)) => p.last = Some((p.tr(a.key()), a != Applied::Now)),
         (None, None) => {}
     }

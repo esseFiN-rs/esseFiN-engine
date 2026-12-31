@@ -297,6 +297,36 @@ fn a_refused_token_leads_to_the_sign_in_page() {
     });
 }
 
+/// What somebody has on their server is theirs: only who is let in sees it.
+#[test]
+fn a_kept_home_page_goes_with_the_sign_in() {
+    run(async {
+        let folder = std::env::temp_dir().join(format!("essefin-pages-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = |server: &str| folder.join(format!("{server}-{USER_ID}.json"));
+        let keep = || ["off", SERVER_ID].map(|server| std::fs::write(file(server), "{}").unwrap());
+        let home = Home::new();
+        let fake = fake_server::start(0).await;
+        home.signed_in_to("127.0.0.1:9", "off");
+        home.signed_in_to(&fake.addr.to_string(), SERVER_ID);
+        let limits = || Options { home_pages: Some(folder.clone()), ..Options::default() };
+        // Taken away.
+        keep();
+        let (s, mut watch) = home.open_with(limits());
+        s.show_servers();
+        s.forget_server("off");
+        soon("the page to go", || !file("off").exists()).await;
+        assert!(file(SERVER_ID).exists(), "the other one's stays");
+        // Refused.
+        fake.revoke_tokens();
+        s.choose_server(SERVER_ID);
+        until_login(&mut watch).await;
+        soon("the page to go", || !file(SERVER_ID).exists()).await;
+        let _ = std::fs::remove_dir_all(&folder);
+    });
+}
+
 /// Asking for the password again would not help, and the token may be good.
 #[test]
 fn a_server_in_trouble_does_not_cost_the_sign_in() {

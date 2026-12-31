@@ -9,6 +9,8 @@ use jellyfin_api::Client;
 use subtitle_files::align::Heard;
 use subtitle_files::voice::{SAMPLES, voice};
 
+use crate::video::core::config::Opts;
+
 /// The last part of the device id: the server keeps these requests apart from the player's.
 const DEVICE: &str = "-timing";
 /// Longer than any film; more is no video of a server.
@@ -16,7 +18,8 @@ const MOST_SECS: u64 = 8 * 3600;
 
 #[derive(Clone)]
 pub enum Source {
-    Server { client: Client, item: String, source: Option<String> },
+    /// `tls`: how mpv reaches it.
+    Server { client: Client, item: String, source: Option<String>, tls: Opts },
     File(PathBuf),
 }
 
@@ -85,11 +88,11 @@ pub fn hear(src: &Source, from: f64, len: Option<f64>, dir: &Path, progress: &Pr
     let file = dir.join(format!("{}.pcm", uuid::Uuid::new_v4().simple()));
     let done = std::fs::create_dir_all(dir).map_err(|e| e.to_string()).and_then(|()| {
         match src {
-            Source::File(path) => decode(&path.to_string_lossy(), None, Some(from), len, &file, progress),
-            Source::Server { client, item, source } => {
+            Source::File(path) => decode(&path.to_string_lossy(), None, &[], Some(from), len, &file, progress),
+            Source::Server { client, item, source, tls } => {
                 let session = uuid::Uuid::new_v4().simple().to_string();
                 let url = address(client, item, source.as_deref(), &session, from);
-                let done = decode(&url, client.token(), None, len, &file, progress);
+                let done = decode(&url, client.token(), tls, None, len, &file, progress);
                 end_on_server(client, &session);
                 done
             }
@@ -114,7 +117,7 @@ pub fn hear(src: &Source, from: f64, len: Option<f64>, dir: &Path, progress: &Pr
 }
 
 /// mpv writes the samples of `what` into `file`.
-fn decode(what: &str, token: Option<String>, start: Option<f64>, len: Option<f64>, file: &Path, progress: &Progress) -> Result<(), String> {
+fn decode(what: &str, token: Option<String>, tls: &[(String, String)], start: Option<f64>, len: Option<f64>, file: &Path, progress: &Progress) -> Result<(), String> {
     let e = |e: mpv::Error| e.to_string();
     let m = mpv::Mpv::create().map_err(e)?;
     for (k, v) in [
@@ -139,6 +142,9 @@ fn decode(what: &str, token: Option<String>, start: Option<f64>, len: Option<f64
         ("ao-pcm-waveheader", "no"),
         ("network-timeout", "30"),
     ] {
+        m.set_option(k, v).map_err(e)?;
+    }
+    for (k, v) in tls {
         m.set_option(k, v).map_err(e)?;
     }
     m.set_option("ao-pcm-file", &file.to_string_lossy()).map_err(e)?;
@@ -259,7 +265,7 @@ mod tests {
         // The raw samples: `voice` works in steps of 20 ms.
         let first = |start: f64, len: Option<f64>| {
             let out = dir.join("out.pcm");
-            decode(&clip.to_string_lossy(), None, Some(start), len, &out, &Progress::default()).unwrap();
+            decode(&clip.to_string_lossy(), None, &[], Some(start), len, &out, &Progress::default()).unwrap();
             let data = std::fs::read(&out).unwrap();
             let loud = data.as_chunks::<2>().0.iter().position(|b| i16::from_le_bytes(*b).abs() > 5_000).unwrap();
             (start + loud as f64 / SAMPLES as f64, data.len() as f64 / 2.0 / SAMPLES as f64)
@@ -290,7 +296,7 @@ mod tests {
         let speech = fake.speech(item);
         let length = speech.last().unwrap().1 + 4.0;
         let dir = folder("server");
-        let src = Source::Server { client: client(fake.addr), item: item.clone(), source: None };
+        let src = Source::Server { client: client(fake.addr), item: item.clone(), source: None, tls: Vec::new() };
         let moved = |by: f64| speech.iter().filter(|l| l.0 + by > 0.0).map(|l| Span { start: l.0 + by, end: l.1 + by }).collect::<Vec<_>>();
         let heard: Vec<Heard> = pieces(length).into_iter().map(|from| hear(&src, from, Some(60.0), &dir, &Progress::default()).unwrap()).collect();
         assert_eq!(heard.len(), 8);

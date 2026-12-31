@@ -248,6 +248,8 @@ struct Inner {
     changing_stream: bool,
     progress_timer: Option<Task>,
     endpoint: Option<Endpoint>,
+    /// The `generation` at which the connection was measured last.
+    measured_for: Option<u64>,
     /// The loudness of what plays is changed by so many dB.
     gain_db: Option<f64>,
     play_options: PlayOptions,

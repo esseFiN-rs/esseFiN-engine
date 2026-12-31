@@ -6,7 +6,7 @@ use super::*;
 use crate::text::Texts;
 use crate::video::player::shortcuts::Shows;
 use crate::video::user_mpv::catalog::tests::fake;
-use crate::video::user_mpv::files::MpvDir;
+use crate::video::user_mpv::files::{self, MpvDir};
 
 const CONF: &str = "# mine\nosd-level=1\nvideo-sync=display-resample\nvolume=1200\nalang=jpn,eng\nvo=gpu\n\n[anime]\nprofile-desc=\"Anime\"\nprofile-cond=width >= 1920\nsub-scale=1.2\n";
 const INPUT: &str = "RIGHT seek 5 # forward\nF1 show-text \"hello\"\nc frobnicate\ng-a show-text seq\n";
@@ -475,4 +475,22 @@ fn the_main_file_stands_for_its_folder() {
     assert_eq!(from("full/main.lua"), Path::new("full/main.lua"), "a folder with everything in it");
     assert_eq!(from("mpv/main.lua"), Path::new("mpv/main.lua"), "nothing is copied into itself");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The page has a button that opens the folder: somebody may edit a file there meanwhile.
+#[test]
+fn an_edit_from_outside_is_kept_beside() {
+    let mut d = Desk::with_both("outside");
+    let file = d.page.conf.path.clone();
+    assert_eq!(d.page.conf.write().unwrap(), None, "nothing to keep");
+    std::fs::write(&file, "# theirs\n").unwrap();
+    let kept = d.page.conf.write().unwrap().expect("the other edit");
+    assert_eq!((kept.file_name().unwrap().to_str(), files::read(&kept)), (Some("mpv.conf.bak"), "# theirs\n".into()));
+    assert_eq!(files::read(&file), CONF);
+    // Gone is not changed, and what is no file is not written over.
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(d.page.conf.write().unwrap(), None);
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    assert!(d.page.conf.write().is_err());
 }

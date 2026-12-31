@@ -1,6 +1,7 @@
 {
   "Absolute": "Absolute",
   "AccessRestrictedTryAgainLater": "Access is currently restricted. Please try again later.",
+  "AccountServer": "Server: {0}",
   "ActivitiesLoadError": "Failed to load activities",
   "Actor": "Actor",
   "Add": "Add",
@@ -2407,6 +2408,7 @@
   "MpvConfStatusErrors": "Fix the errors to save",
   "MpvConfStatusErrorsIn": "Fix the errors in {0} to save it",
   "MpvConfStatusFileErrors": "{0} has lines mpv skips. See the problems in Text view",
+  "MpvConfStatusKept": "Saved. {0} had been changed elsewhere; that version is now {1}",
   "MpvConfStatusNextVideo": "Saved. Applies to the next video",
   "MpvConfStatusNow": "Saved. Applies now",
   "MpvConfStatusRestartApp": "Saved. Restart esseFiN to apply",
@@ -4021,6 +4023,7 @@
   "ValueOneSeries": "1 series",
   "ValueOneSong": "1 song",
   "ValueSeconds": "{0} seconds",
+  "ValueSecondsShort": "{0} s",
   "ValueSeriesCount": "{0} series",
   "ValueSongCount": "{0} songs",
   "ValueSpecialEpisodeName": "Special - {0}",

@@ -109,7 +109,7 @@ async fn nothing_plays(out: &Out, why: &str, mut work: mpsc::UnboundedReceiver<W
 }
 
 /// How mpv reaches the server.
-fn tls(settings: &DesktopSettings) -> anyhow::Result<Opts> {
+pub(super) fn tls(settings: &DesktopSettings) -> anyhow::Result<Opts> {
     let system_bundle = cfg!(not(any(windows, target_os = "macos")));
     let bundle = detect_cert_bundle_path();
     let bundle = bundle.as_deref().and_then(|p| p.to_str());

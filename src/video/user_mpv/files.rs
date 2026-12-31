@@ -96,8 +96,10 @@ pub fn read(path: &Path) -> String {
 }
 
 /// Write a file in its encoding, through a temporary file so a crash never leaves half a
-/// config.
+/// config. A link stays one: what it leads to is written.
 pub fn write_with(path: &Path, text: &str, enc: Encoding) -> io::Result<()> {
+    let real = std::fs::canonicalize(path);
+    let path = real.as_deref().unwrap_or(path);
     if let Some(p) = path.parent() {
         std::fs::create_dir_all(p)?;
     }
@@ -123,6 +125,14 @@ fn backup_path(path: &Path, contents: &[u8]) -> PathBuf {
         }
     }
     unreachable!()
+}
+
+/// Copies a file to a backup of its own (see [`backup_path`]), and says where that is.
+pub fn keep(path: &Path) -> io::Result<PathBuf> {
+    let bytes = std::fs::read(path)?;
+    let kept = backup_path(path, &bytes);
+    std::fs::write(&kept, bytes)?;
+    Ok(kept)
 }
 
 /// "Reset to defaults": back the file up (see [`backup_path`]) and empty it. Missing or
@@ -259,6 +269,8 @@ pub struct Runtime {
 const MANIFEST: &str = ".essefin-mirror.json";
 /// Files larger than this are not mirrored (a stray video or screenshot pile in the folder).
 const MAX_MIRRORED: u64 = 256 * 1024 * 1024;
+/// Folders in folders of the user folder.
+const MAX_DEPTH: usize = 8;
 
 type Stamp = (u64, u128);
 
@@ -269,7 +281,11 @@ fn stamp(meta: &std::fs::Metadata) -> Stamp {
 
 /// Files of the user folder the mirror carries as they are: everything except `mpv.conf` and
 /// `input.conf` (written separately), removed scripts and temporary files.
+/// Links are followed, but not for ever.
 fn mirrored_files(root: &Path, rel: &str, out: &mut Vec<(String, PathBuf, Stamp)>) {
+    if rel.split('/').count() > MAX_DEPTH {
+        return;
+    }
     let Ok(rd) = std::fs::read_dir(root.join(rel)) else { return };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -277,7 +293,7 @@ fn mirrored_files(root: &Path, rel: &str, out: &mut Vec<(String, PathBuf, Stamp)
         if matches!(r.as_str(), "mpv.conf" | "input.conf" | "scripts/.trash") || name.ends_with(".tmp-essefin") {
             continue;
         }
-        let Ok(meta) = e.metadata() else { continue };
+        let Ok(meta) = std::fs::metadata(e.path()) else { continue };
         if meta.is_dir() {
             mirrored_files(root, &r, out);
         } else if meta.len() <= MAX_MIRRORED {
@@ -500,5 +516,30 @@ mod tests {
         write_with(&p, "# \u{2713}\n", enc).unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), "# \u{2713}\n".as_bytes().to_vec());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Somebody keeps the settings of all programs in one folder and links to them.
+    #[cfg(unix)]
+    #[test]
+    fn links_stay_links_and_are_followed() {
+        let root = std::env::temp_dir().join(format!("essefin-mpv-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (dots, dir) = (root.join("dots"), MpvDir::new(&root.join("mpv")));
+        dir.ensure().unwrap();
+        std::fs::create_dir_all(dots.join("shaders")).unwrap();
+        std::fs::write(dots.join("mpv.conf"), "a=1\n").unwrap();
+        std::fs::write(dots.join("shaders/sharp.glsl"), "x").unwrap();
+        let _ = std::fs::remove_file(dir.conf());
+        let _ = std::fs::remove_dir(dir.root.join("shaders"));
+        std::os::unix::fs::symlink(dots.join("mpv.conf"), dir.conf()).unwrap();
+        std::os::unix::fs::symlink(dots.join("shaders"), dir.root.join("shaders")).unwrap();
+        std::os::unix::fs::symlink(&dir.root, dir.root.join("round")).unwrap();
+        write_with(&dir.conf(), "a=2\n", Encoding::Utf8).unwrap();
+        assert!(std::fs::symlink_metadata(dir.conf()).unwrap().is_symlink());
+        assert_eq!(read(&dots.join("mpv.conf")), "a=2\n");
+        let mut all = Vec::new();
+        mirrored_files(&dir.root, "", &mut all);
+        assert!(all.iter().any(|(name, ..)| name == "shaders/sharp.glsl"), "{all:?}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

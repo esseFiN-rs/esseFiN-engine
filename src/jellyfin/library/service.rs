@@ -366,6 +366,8 @@ impl Library {
             },
         };
         w.turn += 1;
+        // What is still being asked for is not read.
+        w.choices_read &= w.tasks.choices.as_ref().is_none_or(|task| task.is_finished());
         let Tasks { load, later, retry, choices, .. } = &mut w.tasks;
         [load, later, retry, choices].into_iter().filter_map(Option::take).for_each(|t| t.abort());
         w.drop_parts();

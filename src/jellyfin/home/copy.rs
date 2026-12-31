@@ -1,6 +1,7 @@
 //! What the home page had, on this computer: the next start shows it until the server has
 //! answered. Only what the server said is kept; the rows are made of it anew.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use jellyfin_api::models::BaseItemDto;
@@ -39,7 +40,6 @@ impl Copy {
 
 /// The file for one user of one server.
 pub(super) fn file(folder: &Path, server: &str, user: &str) -> PathBuf {
-    let plain = |id: &str| id.chars().filter(char::is_ascii_alphanumeric).collect::<String>();
     folder.join(format!("{}-{}.json", plain(server), plain(user)))
 }
 
@@ -55,7 +55,13 @@ pub(super) fn write(file: &Path, copy: &Copy) {
         if let Some(folder) = file.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        std::fs::write(&new, serde_json::to_vec(copy)?)?;
+        // Left by a run that was cut short, with whatever rights it had.
+        let _ = std::fs::remove_file(&new);
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(&new)?.write_all(&serde_json::to_vec(copy)?)?;
         std::fs::rename(&new, file)
     };
     if let Err(e) = written() {
@@ -65,4 +71,19 @@ pub(super) fn write(file: &Path, copy: &Copy) {
 
 pub(super) fn forget(file: &Path) {
     let _ = std::fs::remove_file(file);
+}
+
+/// Nobody is signed in to this server any more.
+pub(in crate::jellyfin) fn forget_server(folder: &Path, server: &str) {
+    let of_it = format!("{}-", plain(server));
+    for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        if file.file_name().to_string_lossy().starts_with(&of_it) {
+            forget(&file.path());
+        }
+    }
+}
+
+/// An id as part of a file name.
+fn plain(id: &str) -> String {
+    id.chars().filter(char::is_ascii_alphanumeric).collect()
 }

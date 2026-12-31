@@ -67,11 +67,19 @@ impl<D: Doc> File<D> {
         self.doc.text() != self.saved
     }
 
-    pub fn write(&mut self) -> std::io::Result<()> {
+    /// What somebody else wrote into the file meanwhile goes to the file that is returned.
+    pub fn write(&mut self) -> std::io::Result<Option<PathBuf>> {
+        let kept = match std::fs::read(&self.path).map(|bytes| files::decode(bytes).0) {
+            Ok(text) if text != self.saved => Some(files::keep(&self.path)?),
+            Ok(_) => None,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            // It is there and cannot be read: nobody knows what would be lost.
+            Err(e) => return Err(e),
+        };
         let text = self.doc.text();
         files::write_with(&self.path, &text, self.encoding)?;
         self.saved = text;
-        Ok(())
+        Ok(kept)
     }
 
     fn take(&mut self, text: &str) {

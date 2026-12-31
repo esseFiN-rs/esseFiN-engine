@@ -60,6 +60,16 @@ fn the_connection_is_measured_before_it_is_needed() {
     });
 }
 
+/// It would change nothing there: everything goes.
+#[test]
+fn nothing_is_measured_at_home() {
+    tell(async |s| {
+        s.until("the question where that is", |_| asked(s, "/System/Endpoint") == 1).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(asked(s, "/Playback/BitrateTest"), 0);
+    });
+}
+
 #[test]
 fn the_server_is_asked_for_everything_at_once() {
     tell(async |s| {

@@ -258,18 +258,23 @@ impl Account {
 
     async fn save_preferences(&self, client: &Client) -> bool {
         let (settings, user_id) = (&self.0.settings, &self.0.user_id);
-        if !settings.has_display_preferences() {
-            let Some(all) = preferences(client, user_id).await else { return false };
-            settings.apply_display_preferences(all);
+        let known = settings.has_display_preferences();
+        if known && !settings.has_pending_save() {
+            return true;
+        }
+        // The server replaces all of them with what it is sent.
+        let Some(all) = preferences(client, user_id).await else { return false };
+        settings.apply_display_preferences(all);
+        if !known {
             // The pages were made without them. (An error only says that nobody listens.)
             let _ = self.0.news.send(News::Back);
         }
         let pending = settings.pending();
-        let Some(all) = pending.take() else { return true };
+        let Some((all, unsaved)) = pending.take() else { return true };
         let params = UpdateDisplayPreferencesParams { user_id: Some(user_id.clone()) };
         let saved = asked("the display preferences could not be saved", client.update_display_preferences(DISPLAY_PREFERENCES_ID, CLIENT_ID, &params, &all)).await;
         if saved.is_none() {
-            pending.put_back();
+            pending.put_back(unsaved);
         }
         saved.is_some()
     }

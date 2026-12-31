@@ -18,9 +18,11 @@ use jellyfin_api::{Client, Error, Result};
 use media_rules::play::{earlier_episodes, saved_position};
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
+use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 use super::live::News;
+use super::queued::Queued;
 use crate::runtime;
 use crate::settings::Shared;
 
@@ -44,6 +46,10 @@ struct Inner {
     events: broadcast::Sender<MarkEvent>,
     changes: Shared<HashMap<(String, Mark), Changes>>,
     later: Shared<Later>,
+    /// What the end of the program waits for.
+    queued: Arc<Queued>,
+    /// What is on its way.
+    under_way: Shared<Vec<JoinHandle<()>>>,
 }
 
 /// What waits for a word of the user.
@@ -188,9 +194,34 @@ fn takes_long(item: &BaseItemDto) -> bool {
 }
 
 impl Marks {
-    pub(super) fn new(client: Client, user_id: String, news: broadcast::Sender<News>) -> Self {
+    pub(super) fn new(client: Client, user_id: String, news: broadcast::Sender<News>, queued: Arc<Queued>) -> Self {
         let events = broadcast::channel(16).0;
-        Self(Arc::new(Inner { client, user_id, news, events, changes: Shared::new(HashMap::new()), later: Shared::new(Later::default()) }))
+        let (changes, later, under_way) = (Shared::new(HashMap::new()), Shared::new(Later::default()), Shared::new(Vec::new()));
+        Self(Arc::new(Inner { client, user_id, news, events, changes, later, queued, under_way }))
+    }
+
+    /// Neither the end of the program nor a sign-out comes before the end of this.
+    fn go(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let piece = self.0.queued.piece();
+        let task = runtime::handle().spawn(async move {
+            work.await;
+            drop(piece);
+        });
+        let mut under_way = self.0.under_way.lock();
+        under_way.retain(|task| !task.is_finished());
+        under_way.push(task);
+    }
+
+    pub(super) fn is_busy(&self) -> bool {
+        self.0.under_way.lock().iter().any(|task| !task.is_finished())
+    }
+
+    /// The session ends: over when the server has every mark.
+    pub(super) async fn close(&self) {
+        // (One may have begun another.)
+        while let Some(task) = { self.0.under_way.lock().pop() } {
+            let _ = task.await;
+        }
     }
 
     pub fn events(&self) -> broadcast::Receiver<MarkEvent> {
@@ -204,7 +235,7 @@ impl Marks {
             return self.set(item, Mark::Played, on);
         }
         let (marks, item) = (self.clone(), item.clone());
-        runtime::handle().spawn(async move {
+        self.go(async move {
             match marks.begun(&item).await {
                 Some(n) => marks.ask("MarkAllEpisodesQuestion", n, Asked::Whole(Box::new(item))),
                 None => marks.set(&item, Mark::Played, true),
@@ -225,7 +256,7 @@ impl Marks {
     pub fn earlier_played(&self, episode: &BaseItemDto) {
         let Some(series) = episode.series_id.clone() else { return };
         let (marks, episode) = (self.clone(), episode.clone());
-        runtime::handle().spawn(async move {
+        self.go(async move {
             let params = GetEpisodesParams { user_id: Some(marks.0.user_id.clone()), enable_user_data: Some(true), ..Default::default() };
             let all = match marks.0.client.get_episodes(&series, &params).await {
                 Ok(r) => r.items.unwrap_or_default(),
@@ -259,7 +290,7 @@ impl Marks {
             Some((_, Asked::Whole(item))) => self.set(&item, Mark::Played, true),
             Some((_, Asked::Earlier(list))) => {
                 let marks = self.clone();
-                runtime::handle().spawn(async move { marks.mark_earlier(list).await });
+                self.go(async move { marks.mark_earlier(list).await });
             }
             None => {}
         }
@@ -278,7 +309,7 @@ impl Marks {
             Some((_, Undo::Position { item, to, from })) => self.position(*item, to, from, false),
             Some((_, Undo::Earlier(items))) => {
                 let marks = self.clone();
-                runtime::handle().spawn(async move {
+                self.go(async move {
                     let failed = marks.put_back(items.clone()).await;
                     let back: Vec<_> = items.into_iter().filter(|i| failed.iter().all(|f| f.id != i.id)).collect();
                     marks.changed(&back);
@@ -391,7 +422,7 @@ impl Marks {
         }
         self.tell(News::Message(Arc::new(message(&self.0.user_id, list.iter().map(|p| (p.id.as_str(), &p.new))))));
         let marks = self.clone();
-        runtime::handle().spawn(async move {
+        self.go(async move {
             let sent = futures_util::stream::iter(list).map(|press| marks.carry_out(press, mark, on)).buffer_unordered(AT_ONCE);
             let (back, errors): (Vec<_>, Vec<_>) = sent.unzip().await;
             let back: Vec<(String, UserItemDataDto)> = back.into_iter().flatten().collect();
@@ -514,7 +545,7 @@ impl Marks {
         };
         self.show(&id, &at(to));
         let (marks, old) = (self.clone(), at(from));
-        runtime::handle().spawn(async move {
+        self.go(async move {
             if let Err(e) = marks.update(&id, &UpdateUserItemDataDto { playback_position_ticks: Some(to), ..Default::default() }).await {
                 marks.show(&id, &old);
                 return marks.failed(&e);

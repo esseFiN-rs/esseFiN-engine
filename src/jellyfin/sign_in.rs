@@ -8,6 +8,7 @@
 //! tokens are read and written one after the other on a thread for them. Nothing waits for it but a
 //! start with a kept token, and that only for a while: then the sign-in page is shown.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 use tokio::time::{sleep, timeout};
 
+use super::home::copy;
 use super::account::Account;
 use super::connection::{self, AddError, ConnectionMode, ErrorKind, Origin, Outcome, ServerInfo, SignInError};
 use super::live::Live;
@@ -64,6 +66,8 @@ struct Now {
 
 /// How long the sign-in page waits for what is on it. Without the rest a password can be typed.
 const PAGE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Marks that are on their way at a sign-out.
+const MARKS_TIMEOUT: Duration = Duration::from_secs(30);
 const SEARCH: Duration = Duration::from_secs(1);
 
 /// What a window shows until somebody is signed in. Servers are without their tokens.
@@ -104,6 +108,8 @@ pub struct Options {
     pub keychain_limit: Duration,
     /// How long a server may take to let somebody in with a kept sign-in, the keychain included.
     pub connect_limit: Duration,
+    /// Where home pages are kept for the next start: they go away with the sign-in.
+    pub home_pages: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -113,6 +119,7 @@ impl Default for Options {
             look_for_servers: true,
             keychain_limit: Duration::from_secs(8),
             connect_limit: Duration::from_secs(20),
+            home_pages: None,
         }
     }
 }
@@ -306,7 +313,7 @@ impl SignIn {
             problem: None,
         };
         self.next_turn(now, page);
-        self.give_back(&session.client, Some(session.account.clone()));
+        self.give_back(&session.client, Some(&session));
         self.ask(now, |s, turn| async move { s.login(turn, server).await });
     }
 
@@ -575,7 +582,7 @@ impl SignIn {
                 }
             });
             let live = Live::new(client.clone());
-            let marks = Marks::new(client.clone(), client.user_id().unwrap_or_default(), live.teller());
+            let marks = Marks::new(client.clone(), client.user_id().unwrap_or_default(), live.teller(), self.0.queued.clone());
             let revealed = Revealed::new(live.teller());
             let account = Account::new(client.clone(), signed.user, settings.clone(), live.teller(), self.0.queued.clone());
             let session = Session { server, client: client.clone(), account, public_info, settings, live, marks, revealed };
@@ -585,17 +592,31 @@ impl SignIn {
     }
 
     /// Tells the server that this token is not used any more, and takes it from the client. What
-    /// the user of the account has just set is saved before.
-    fn give_back(&self, client: &Client, account: Option<Account>) {
+    /// the user of the account has just set or marked is saved before.
+    fn give_back(&self, client: &Client, session: Option<&Session>) {
+        fn no_token(client: &Client) {
+            client.set_token(None);
+            client.set_user_id(None);
+        }
         // A client of its own for the request: this one has no token from now on.
         let own = client.base_url().and_then(|u| connection::client_for(&self.0.device, u.as_str()).ok());
         let token = client.token();
-        client.set_token(None);
-        client.set_user_id(None);
+        // Marks on their way are the only ones that still need it.
+        let marks = session.map(|s| s.marks.clone()).filter(Marks::is_busy);
+        if marks.is_none() || token.is_none() || own.is_none() {
+            no_token(client);
+        }
         if let Some(own) = own.filter(|_| token.is_some()) {
             own.set_token(token);
             let piece = self.0.queued.piece();
+            let (client, account) = (client.clone(), session.map(|s| s.account.clone()));
             runtime::handle().spawn(async move {
+                if let Some(marks) = marks {
+                    if timeout(MARKS_TIMEOUT, marks.close()).await.is_err() {
+                        log::warn!("not every mark was sent before the sign-out");
+                    }
+                    no_token(&client);
+                }
                 if let Some(account) = account {
                     account.close(&own).await;
                 }
@@ -622,8 +643,14 @@ impl SignIn {
     }
 
     fn forget_token(&self, server_id: &str) {
-        let id = server_id.to_owned();
-        self.change_tokens(move |t| t.remove(&id));
+        let (id, pages) = (server_id.to_owned(), self.0.options.home_pages.clone());
+        self.change_tokens(move |t| {
+            // (First, because the keychain may take its time.)
+            if let Some(folder) = pages {
+                copy::forget_server(&folder, &id);
+            }
+            t.remove(&id);
+        });
     }
 
     /// None also when the keychain takes too long. What it says later is not used: the page would go
@@ -673,7 +700,7 @@ mod tests {
         let client = s.client(&server).unwrap();
         let settings = UserSettings::from_dto(s.0.app.clone(), "u", "den", Some(Default::default()));
         let live = Live::new(client.clone());
-        let (marks, revealed) = (Marks::new(client.clone(), "u".into(), live.teller()), Revealed::new(live.teller()));
+        let (marks, revealed) = (Marks::new(client.clone(), "u".into(), live.teller(), s.0.queued.clone()), Revealed::new(live.teller()));
         let user = UserDto { id: Some("u".into()), ..Default::default() };
         let account = Account::new(client.clone(), user, settings.clone(), live.teller(), s.0.queued.clone());
         SignInState::SignedIn(Arc::new(Session { server, client, account, public_info: None, settings, live, marks, revealed }))

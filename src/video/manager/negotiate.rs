@@ -46,15 +46,24 @@ impl Manager {
             return;
         }
         let (Some(api), Some(ctx)) = ((self.deps.api)(), self.ctx()) else { return };
-        let at_home = self.endpoint(&api).await.is_in_network;
-        if bitrate::is_old(&api) && ctx.app().enable_automatic_bitrate_detection(at_home, "Video") {
-            bg(async move { bitrate::detect(&api, at_home, false).await }).await;
+        // (At home it would change nothing.)
+        if self.endpoint(&api).await.is_in_network || !ctx.app().enable_automatic_bitrate_detection(false, "Video") {
+            return;
+        }
+        // Each time costs megabytes: not again before something was played with the last result.
+        let played = Some(self.inner.borrow().generation);
+        if bitrate::is_old(&api) && self.inner.borrow().measured_for != played {
+            self.inner.borrow_mut().measured_for = played;
+            bg(async move { bitrate::detect(&api, false, false).await }).await;
         }
     }
 
     /// The connection was gone: the server may be reached another way now.
     pub fn connection_changed(&self) {
-        self.inner.borrow_mut().endpoint = None;
+        {
+            let mut i = self.inner.borrow_mut();
+            (i.endpoint, i.measured_for) = (None, None);
+        }
         if let Some(api) = (self.deps.api)() {
             bitrate::make_old(&api);
         }

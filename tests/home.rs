@@ -424,6 +424,8 @@ fn a_copy_that_cannot_be_read_is_none() {
         soon("the copy", || copies(&folder) == 1).await;
         drop(home);
         let file = std::fs::read_dir(&folder).unwrap().next().unwrap().unwrap().path();
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&file).unwrap().permissions()) & 0o777, 0o600, "nobody else's business");
         std::fs::write(&file, "{\"libraries\": 3").unwrap();
         let home = Home::kept(session, QUIET, folder.clone());
         assert!(!loaded(&mut home.watch()).await.rows.is_empty());

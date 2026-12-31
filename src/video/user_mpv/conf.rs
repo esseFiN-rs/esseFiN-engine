@@ -408,7 +408,11 @@ impl ConfDoc {
     pub fn delete_profile(&mut self, name: &str) {
         while let Some((s, e)) = self.profile_range(name) {
             // Trailing blank lines of the block stay as the separator before the next profile.
+            // Comments right above that one are about it.
             let mut end = e;
+            while e < self.lines.len() && end > s + 1 && self.lines[end - 1].kind == Kind::Comment {
+                end -= 1;
+            }
             while end > s + 1 && self.lines[end - 1].kind == Kind::Blank {
                 end -= 1;
             }
@@ -601,5 +605,15 @@ mod tests {
         let mut d = ConfDoc::parse("a=1\nb=2\n");
         d.remove_line(0);
         assert_eq!(d.text(), "b=2\n");
+    }
+
+    #[test]
+    fn a_profile_does_not_take_the_words_about_the_next_with_it() {
+        let mut d = ConfDoc::parse("[a]\nx=1\n# end of a\n\n# for b\n# more\n[b]\ny=2\n");
+        d.delete_profile("a");
+        assert_eq!(d.text(), "\n# for b\n# more\n[b]\ny=2\n");
+        let mut d = ConfDoc::parse("[a]\nx=1\n# end\n");
+        d.delete_profile("a");
+        assert_eq!(d.text(), "");
     }
 }

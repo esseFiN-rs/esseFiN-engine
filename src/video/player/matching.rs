@@ -285,7 +285,7 @@ impl Desk {
         if !allowed || item.is_empty() {
             return Err(Why::NoAudio);
         }
-        Ok(Source::Server { client: self.ctx.session.client.clone(), item: item.to_owned(), source: n.source.id.clone() })
+        Ok(Source::Server { client: self.ctx.session.client.clone(), item: item.to_owned(), source: n.source.id.clone(), tls: super::thread::tls(&self.ctx.settings).unwrap_or_default() })
     }
 
     fn is_dry(&self) -> bool {

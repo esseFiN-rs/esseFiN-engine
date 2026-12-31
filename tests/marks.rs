@@ -202,3 +202,33 @@ fn many_refused_marks_are_said_once() {
         assert_eq!(told(&mut news, 1000), [(Some(false), None)]);
     });
 }
+
+/// Everything looks watched at once, so nobody waits for it before leaving.
+#[test]
+fn marks_on_their_way_are_sent_before_a_sign_out() {
+    run(async {
+        let fake = server().await;
+        let (sign_in, s) = signed_in_by(&fake).await;
+        fake.rule(Rule { method: "POST", ..slow("/UserPlayedItems/", 60) });
+        let films: Vec<BaseItemDto> = (1001..1021).map(|n| BaseItemDto { id: Some(id(n)), ..Default::default() }).collect();
+        s.marks.all_played(&films, true);
+        sign_in.sign_out();
+        soon("the end of the session", || !asked(&fake, "/Sessions/Logout").is_empty()).await;
+        let seen: Vec<String> = fake.seen().into_iter().map(|r| r.path).filter(|p| p.starts_with("/UserPlayedItems/") || p == "/Sessions/Logout").collect();
+        assert_eq!((seen.len(), seen.last().map(String::as_str)), (21, Some("/Sessions/Logout")), "{seen:?}");
+        assert!(s.client.token().is_none());
+    });
+}
+
+#[test]
+fn the_end_of_the_program_waits_for_marks() {
+    run(async {
+        let fake = server().await;
+        let (sign_in, s) = signed_in_by(&fake).await;
+        fake.rule(Rule { method: "POST", ..slow("/UserPlayedItems/", 60) });
+        let films: Vec<BaseItemDto> = (1001..1021).map(|n| BaseItemDto { id: Some(id(n)), ..Default::default() }).collect();
+        s.marks.all_played(&films, true);
+        assert!(tokio::task::spawn_blocking(move || sign_in.finish(Duration::from_secs(5))).await.unwrap());
+        assert_eq!(fake.seen().iter().filter(|r| r.path.starts_with("/UserPlayedItems/")).count(), 20);
+    });
+}

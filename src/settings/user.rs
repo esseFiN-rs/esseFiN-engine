@@ -9,7 +9,7 @@
 //! This module is pure: callers fetch `GET /DisplayPreferences/usersettings?userId=&client=emby`
 //! and pass the DTO to [`UserSettings::from_dto`] / [`UserSettings::apply_display_preferences`];
 //! for saving they listen to [`UserSettings::on_save_requested`], debounce 50 ms (PREF-002),
-//! then send [`UserSettings::take_pending_save`] (`jellyfin::account` does) with
+//! then send [`UserSettings::pending`] (`jellyfin::account` does) with
 //! `POST /DisplayPreferences/usersettings?userId=&client=emby`.
 //!
 //! `UserSettings` can be cloned and sent; clones share state, like the web
@@ -110,10 +110,12 @@ struct Inner {
     user_id: Option<String>,
     server_id: Option<String>,
     display_prefs: Option<DisplayPreferencesDto>,
-    /// Set for the server before its preferences were here.
-    early: HashMap<String, Option<String>>,
-    save_pending: bool,
+    /// Set here, and the server does not have it yet.
+    unsaved: Unsaved,
 }
+
+/// Names of preferences with what they are now; none: taken away.
+pub type Unsaved = HashMap<String, Option<String>>;
 
 type NameCb = Arc<dyn Fn(&str) + Send + Sync>;
 type SaveCb = Arc<dyn Fn() + Send + Sync>;
@@ -124,25 +126,24 @@ type SaveCb = Arc<dyn Fn() + Send + Sync>;
 pub struct PendingSave(Arc<Shared<Inner>>);
 
 impl PendingSave {
-    /// As [`UserSettings::take_pending_save`].
-    pub fn take(&self) -> Option<DisplayPreferencesDto> {
+    /// What to send, and what of it is new: that is given back if it could not be sent.
+    pub fn take(&self) -> Option<(DisplayPreferencesDto, Unsaved)> {
         let mut inner = self.0.lock();
-        if !inner.save_pending {
-            return None;
-        }
         // Those of the server come first: this would replace them all.
-        let all = inner.display_prefs.clone()?;
-        inner.save_pending = false;
-        Some(all)
+        let all = inner.display_prefs.clone().filter(|_| !inner.unsaved.is_empty())?;
+        Some((all, std::mem::take(&mut inner.unsaved)))
     }
 
-    /// It could not be done.
-    pub fn put_back(&self) {
-        self.0.lock().save_pending = true;
+    /// It could not be done. What was set meanwhile is newer.
+    pub fn put_back(&self, unsaved: Unsaved) {
+        let mut inner = self.0.lock();
+        for (name, value) in unsaved {
+            inner.unsaved.entry(name).or_insert(value);
+        }
     }
 
     pub fn is_waiting(&self) -> bool {
-        self.0.lock().save_pending
+        !self.0.lock().unsaved.is_empty()
     }
 }
 
@@ -161,7 +162,7 @@ impl fmt::Debug for UserSettings {
             .field("user_id", &inner.user_id)
             .field("server_id", &inner.server_id)
             .field("has_display_prefs", &inner.display_prefs.is_some())
-            .field("save_pending", &inner.save_pending)
+            .field("unsaved", &inner.unsaved.len())
             .finish_non_exhaustive()
     }
 }
@@ -227,30 +228,41 @@ impl UserSettings {
     /// DisplayPreferences and pass them to [`Self::apply_display_preferences`].
     pub fn set_user_info(&self, user_id: Option<&str>, server_id: Option<&str>) -> bool {
         let mut inner = self.inner.lock();
-        inner.save_pending = false;
         inner.user_id = user_id.filter(|s| !s.is_empty()).map(str::to_owned);
         inner.server_id = server_id.filter(|s| !s.is_empty()).map(str::to_owned);
         inner.display_prefs = None;
-        inner.early.clear();
+        inner.unsaved.clear();
         inner.user_id.is_some() && inner.server_id.is_some()
     }
 
-    /// Install fetched DisplayPreferences (`CustomPrefs` defaults to `{}`). Ignored when no
-    /// user/server is bound.
+    /// Install fetched DisplayPreferences (`CustomPrefs` defaults to `{}`), under what is not
+    /// saved yet. What another program has changed since the last ones is told as a change.
+    /// Ignored when no user/server is bound.
     pub fn apply_display_preferences(&self, mut dto: DisplayPreferencesDto) {
-        let mut inner = self.inner.lock();
-        if inner.user_id.is_none() || inner.server_id.is_none() {
-            log::warn!("DisplayPreferences received without a bound user; ignored");
-            return;
+        let mut others = Vec::new();
+        {
+            let mut inner = self.inner.lock();
+            if inner.user_id.is_none() || inner.server_id.is_none() {
+                log::warn!("DisplayPreferences received without a bound user; ignored");
+                return;
+            }
+            let custom = dto.custom_prefs.get_or_insert_with(HashMap::new);
+            for (name, value) in &inner.unsaved {
+                match value {
+                    Some(value) => custom.insert(name.clone(), value.clone()),
+                    None => custom.remove(name),
+                };
+            }
+            if let Some(before) = &inner.display_prefs {
+                let none = HashMap::new();
+                let before = before.custom_prefs.as_ref().unwrap_or(&none);
+                others.extend(custom.iter().filter(|(name, value)| before.get(*name) != Some(value)).map(|(name, _)| name.clone()));
+                others.extend(before.keys().filter(|name| !custom.contains_key(*name)).cloned());
+            }
+            inner.display_prefs = Some(dto);
         }
-        let custom = dto.custom_prefs.get_or_insert_with(HashMap::new);
-        for (name, value) in std::mem::take(&mut inner.early) {
-            match value {
-                Some(value) => custom.insert(name, value),
-                None => custom.remove(&name),
-            };
-        }
-        inner.display_prefs = Some(dto);
+        let cbs: Vec<NameCb> = self.change_cbs.lock().clone();
+        others.iter().for_each(|name| cbs.iter().for_each(|cb| cb(name)));
     }
 
     /// Bound user id.
@@ -275,12 +287,7 @@ impl UserSettings {
 
     /// True when a server save was requested and not yet taken.
     pub fn has_pending_save(&self) -> bool {
-        self.inner.lock().save_pending
-    }
-
-    /// Take the DTO to `POST` if a save is pending (clears the flag).
-    pub fn take_pending_save(&self) -> Option<DisplayPreferencesDto> {
-        self.pending().take()
+        self.pending().is_waiting()
     }
 
     /// The save to be done, for the one who does it: a listener that held the settings themselves
@@ -290,7 +297,7 @@ impl UserSettings {
     }
 
     /// Called whenever a server-synced value is written; the caller debounces (50 ms) and
-    /// then sends [`Self::take_pending_save`].
+    /// then sends [`Self::pending`].
     pub fn on_save_requested(&self, cb: impl Fn() + Send + Sync + 'static) {
         self.save_cbs.lock().push(Arc::new(cb));
     }
@@ -336,10 +343,8 @@ impl UserSettings {
                             custom.remove(name);
                         }
                     }
-                } else {
-                    inner.early.insert(name.to_owned(), value.map(str::to_owned));
                 }
-                inner.save_pending = true;
+                inner.unsaved.insert(name.to_owned(), value.map(str::to_owned));
                 request_save = true;
             }
         }
@@ -997,7 +1002,7 @@ mod tests {
         assert_eq!(us.skip_back_length(), 5000);
         us.set_skip_back_length(7000);
         assert_eq!(
-            us.take_pending_save(),
+            us.pending().take().map(|(all, _)| all),
             None,
             "nothing to save without prefs"
         );
@@ -1039,7 +1044,7 @@ mod tests {
             ["skipForwardLength", "enableThemeVideos"]
         );
 
-        let out = us.take_pending_save().expect("pending save");
+        let out = us.pending().take().map(|(all, _)| all).expect("pending save");
         let prefs = out.custom_prefs.as_ref().unwrap();
         assert_eq!(prefs["skipForwardLength"], "45000");
         assert_eq!(
@@ -1050,7 +1055,7 @@ mod tests {
         assert_eq!(out.sort_by.as_deref(), Some("SortName"));
         assert_eq!(out.primary_image_height, Some(250));
         assert_eq!(out.client.as_deref(), Some("emby"));
-        assert_eq!(us.take_pending_save(), None);
+        assert_eq!(us.pending().take().map(|(all, _)| all), None);
 
         // Query settings: sort on the server, filters locally.
         let mut q = Map::new();

@@ -32,6 +32,15 @@ pub async fn signed_in(fake: &Fake) -> Arc<Session> {
 
 /// With settings that are there already.
 pub async fn signed_in_with(fake: &Fake, storage: Storage) -> Arc<Session> {
+    sign_in_with(fake, storage).await.1
+}
+
+/// With what signs out again.
+pub async fn signed_in_by(fake: &Fake) -> (SignIn, Arc<Session>) {
+    sign_in_with(fake, Storage::in_memory()).await
+}
+
+async fn sign_in_with(fake: &Fake, storage: Storage) -> (SignIn, Arc<Session>) {
     let tokens = Arc::new(MemoryTokens::default());
     save_server(&storage, ServerInfo {
         id: SERVER_ID.into(),
@@ -48,7 +57,7 @@ pub async fn signed_in_with(fake: &Fake, storage: Storage) -> Arc<Session> {
     s.start();
     let state = tokio::time::timeout(Duration::from_secs(5), watch.wait_for(|s| matches!(s, SignInState::SignedIn(_)))).await.expect("signed in in time").unwrap().clone();
     let SignInState::SignedIn(session) = state else { unreachable!() };
-    session
+    (s, session)
 }
 
 /// The id the pretend server gives to item `n`.

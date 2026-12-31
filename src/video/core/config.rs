@@ -92,6 +92,7 @@ pub fn tls_options(ignore_ssl: bool, system_bundle: bool, autodetect: bool, bund
     } else {
         // Windows/macOS: never use a CA file baked into the mpv build.
         push(&mut o, "tls-ca-file", "");
+        push(&mut o, "tls-verify", "yes");
     }
     Ok(o)
 }
@@ -533,7 +534,8 @@ mod tests {
         assert_eq!(tls_options(false, true, true, None).unwrap_err(), "Failed to locate CA bundle.");
         let o = tls_options(false, true, false, None).unwrap();
         assert_eq!(o, vec![("tls-verify".to_string(), "yes".to_string())]);
-        assert_eq!(tls_options(false, false, true, None).unwrap(), vec![("tls-ca-file".to_string(), String::new())]);
+        let o = tls_options(false, false, true, None).unwrap();
+        assert_eq!((get(&o, "tls-ca-file"), get(&o, "tls-verify")), (Some(""), Some("yes")));
         let h = host_options(vec![], "UA/1", " gpu ", Some("C:/c"), Some("C:/c/fonts"));
         assert_eq!(get(&h, "sub-fonts-dir"), Some("C:/c/fonts"));
         assert_eq!(get(&h, "gpu-shader-cache-dir"), Some("C:/c/mpv-shaders"));

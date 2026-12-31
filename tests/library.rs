@@ -249,6 +249,25 @@ fn a_letter_and_filters_of_the_server() {
     });
 }
 
+/// Somebody opens the filters and goes to another tab before they are there.
+#[test]
+fn filters_that_did_not_come_in_time_are_asked_for_again() {
+    run(async {
+        let (fake, session) = many(5).await;
+        let l = films(&session);
+        then(&l).await;
+        fake.rule(slow("/Items/Filters", 300));
+        l.ask_filters();
+        sleep(Duration::from_millis(100)).await;
+        l.show_tab(1);
+        then(&l).await;
+        l.show_tab(0);
+        then(&l).await;
+        l.ask_filters();
+        until(&mut l.watch(), "the genres", |s| s.filters.groups.iter().any(|g| g.id == "genres")).await;
+    });
+}
+
 #[test]
 fn a_filter_that_leaves_nothing_says_so() {
     run(async {
