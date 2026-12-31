@@ -344,7 +344,7 @@ pub(super) fn save(d: &Rc<Desk>, now: Rc<Video>, index: i32) {
 async fn save_in(d: &Rc<Desk>, now: &Video, index: i32, chosen: Option<String>) {
     let source = now.source.id.as_deref();
     let Some(kind) = own::kept(&d.ctx, &now.item, source).iter().find(|k| k.index == index).map(|k| k.kind) else { return };
-    let Some(stream) = own::streams(&d.ctx, &now.item, source).into_iter().find(|s| s.index == Some(index)) else { return };
+    let Some(stream) = own::streams(&d.ctx.kept, &now.item, source).into_iter().find(|s| s.index == Some(index)) else { return };
     let Some(language) = stream.language.clone().filter(|l| !l.is_empty()).or(chosen) else {
         return ask_language(d, Some(index));
     };

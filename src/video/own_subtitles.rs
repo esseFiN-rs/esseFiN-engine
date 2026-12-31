@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 pub use subtitle_files::names::Kind;
 
+use super::memories::Memories;
 use super::world::World;
 
 pub const BASE: i32 = media_rules::tracks::OWN_BASE;
@@ -427,7 +428,7 @@ impl Store {
     }
 
     /// How many files there are, and their bytes. A corrected copy is no file of its own.
-    fn usage(&self) -> (usize, u64) {
+    pub fn usage(&self) -> (usize, u64) {
         let gone = self.file.read(|i| i.gone.clone());
         let files: Vec<_> = Self::files_in(&self.dir).into_iter().filter(|(n, _)| !gone.contains(n)).collect();
         let count = files.iter().filter(|(n, _)| numbered(n).is_some_and(|(_, fit)| !fit)).count();
@@ -564,24 +565,24 @@ pub fn is_fitted(s: &MediaStream) -> bool {
 
 // ------------------------------------------------------------------------- For what plays
 
-fn key(ctx: &World, item: &BaseItemDto) -> Option<Key> {
-    item_key(&ctx.who()?, item)
+fn key(kept: &Memories, item: &BaseItemDto) -> Option<Key> {
+    item_key(&kept.who()?, item)
 }
 
 /// Of the season, or of a film itself.
-fn season_or_film(ctx: &World, item: &BaseItemDto) -> Option<Key> {
-    let who = ctx.who()?;
+fn season_or_film(kept: &Memories, item: &BaseItemDto) -> Option<Key> {
+    let who = kept.who()?;
     season_key(&who, item).or_else(|| item_key(&who, item))
 }
 
 /// Stores a file for this version of the item and gives its stream index. A file that is there
 /// already keeps its index.
 pub async fn add(ctx: &Rc<World>, item: &BaseItemDto, source: Option<&str>, a: Added) -> Result<i32, AddError> {
-    let key = key(ctx, item).ok_or(AddError::NoItem)?;
+    let key = key(&ctx.kept, item).ok_or(AddError::NoItem)?;
     if a.kind.ext().is_empty() {
         return Err(AddError::Kind);
     }
-    let store = &ctx.own;
+    let store = ctx.kept.own();
     let source = source.map(plain).unwrap_or_default();
     // (A picture file can be a hundred megabytes: hashed and written beside the player's thread.)
     let blocking = |e: tokio::task::JoinError| AddError::Disk(io::Error::other(e));
@@ -626,37 +627,32 @@ pub fn remove(ctx: &Rc<World>, index: i32) {
         return;
     }
     release(ctx, |i| i == index);
-    let store = &ctx.own;
+    let store = ctx.kept.own();
     store.delete(store.remove(&[(index - BASE) as u32]));
 }
 
 /// The file was added to another version than this one: its times were never compared with it.
 pub(super) fn of_another_version(ctx: &World, item: &BaseItemDto, source: Option<&str>, index: i32) -> bool {
-    let (Some(key), Some(source)) = (key(ctx, item).filter(|_| is_own(index)), source.map(plain)) else { return false };
-    ctx.own.tracks(&key, None).iter().any(|f| f.index() == index && !f.source.is_empty() && f.source != source)
+    let (Some(key), Some(source)) = (key(&ctx.kept, item).filter(|_| is_own(index)), source.map(plain)) else { return false };
+    ctx.kept.own().tracks(&key, None).iter().any(|f| f.index() == index && !f.source.is_empty() && f.source != source)
 }
 
 /// Every added file goes.
 pub fn remove_all(ctx: &Rc<World>) {
     release(ctx, is_own);
-    ctx.own.clear();
-}
-
-/// How many files were added, and their bytes.
-pub fn usage(ctx: &World) -> (usize, u64) {
-    ctx.own.usage()
+    ctx.kept.own().clear();
 }
 
 /// The item's own tracks, as streams. Those of this version come first.
-pub fn streams(ctx: &World, item: &BaseItemDto, source_id: Option<&str>) -> Vec<MediaStream> {
-    let Some(key) = key(ctx, item) else { return Vec::new() };
-    let store = &ctx.own;
-    store.tracks(&key, source_id).iter().map(|e| stream(e, &key, source_id, &store.dir, &|k| ctx.texts.tr(k))).collect()
+pub fn streams(kept: &Memories, item: &BaseItemDto, source_id: Option<&str>) -> Vec<MediaStream> {
+    let Some(key) = key(kept, item) else { return Vec::new() };
+    let (store, texts) = (kept.own(), kept.texts());
+    store.tracks(&key, source_id).iter().map(|e| stream(e, &key, source_id, &store.dir, &|k| texts.tr(k))).collect()
 }
 
 /// Adds them to a source that was just negotiated.
 pub fn inject(ctx: &World, item: &BaseItemDto, source: &mut MediaSourceInfo) {
-    let own = streams(ctx, item, source.id.as_deref());
+    let own = streams(&ctx.kept, item, source.id.as_deref());
     put_into(source, own);
 }
 
@@ -670,70 +666,70 @@ fn put_into(source: &mut MediaSourceInfo, own: Vec<MediaStream>) {
 }
 
 /// What this item remembers, for `tracks::choose_subtitle`. Without a version: of any.
-pub fn choice(ctx: &World, item: &BaseItemDto, source_id: Option<&str>) -> OwnChoice {
-    key(ctx, item).map_or(OwnChoice::None, |k| ctx.own.choice(&k, source_id))
+pub fn choice(kept: &Memories, item: &BaseItemDto, source_id: Option<&str>) -> OwnChoice {
+    key(kept, item).map_or(OwnChoice::None, |k| kept.own().choice(&k, source_id))
 }
 
 /// The user's own choice in the player, any track or Off. Never for a switch the app makes.
 /// `source`: the version it is for.
-pub fn chosen(ctx: &World, item: &BaseItemDto, source: Option<&str>, index: i32) {
-    if let Some(k) = key(ctx, item) {
-        ctx.own.chosen(&k, season_or_film(ctx, item).as_ref(), source, index);
+pub fn chosen(kept: &Memories, item: &BaseItemDto, source: Option<&str>, index: i32) {
+    if let Some(k) = key(kept, item) {
+        kept.own().chosen(&k, season_or_film(kept, item).as_ref(), source, index);
     }
 }
 
 /// The same for the second line.
 pub fn second_chosen(ctx: &World, item: &BaseItemDto, index: i32) {
-    if let Some(k) = key(ctx, item) {
-        ctx.own.second_chosen(&k, index);
+    if let Some(k) = key(&ctx.kept, item) {
+        ctx.kept.own().second_chosen(&k, index);
     }
 }
 
 /// The added file that is the item's second line.
 pub fn second(ctx: &World, item: &BaseItemDto) -> Option<i32> {
-    ctx.own.second(&key(ctx, item)?)
+    ctx.kept.own().second(&key(&ctx.kept, item)?)
 }
 
 /// The item's added files, those of this version first.
 pub fn kept(ctx: &World, item: &BaseItemDto, source_id: Option<&str>) -> Vec<Kept> {
-    let Some(key) = key(ctx, item) else { return Vec::new() };
-    ctx.own.tracks(&key, source_id).into_iter().map(|e| Kept { index: e.index(), name: e.name, kind: e.kind, from: e.from }).collect()
+    let Some(key) = key(&ctx.kept, item) else { return Vec::new() };
+    ctx.kept.own().tracks(&key, source_id).into_iter().map(|e| Kept { index: e.index(), name: e.name, kind: e.kind, from: e.from }).collect()
 }
 
 /// The number of an added file of an item.
 fn at(ctx: &World, item: &BaseItemDto, index: i32) -> Option<(Key, u32)> {
-    key(ctx, item).filter(|_| is_own(index)).map(|k| (k, (index - BASE) as u32))
+    key(&ctx.kept, item).filter(|_| is_own(index)).map(|k| (k, (index - BASE) as u32))
 }
 
 /// The text of an added file with corrected times, if it has them.
 pub(super) fn fit(ctx: &World, item: &BaseItemDto, source: Option<&str>, index: i32) -> Option<String> {
     let (key, id) = at(ctx, item, index)?;
-    ctx.own.fit(&key, source.unwrap_or_default(), id)
+    ctx.kept.own().fit(&key, source.unwrap_or_default(), id)
 }
 
 /// Gives it corrected times, or takes them away. False: not written.
 pub(super) fn set_fit(ctx: &World, item: &BaseItemDto, source: Option<&str>, index: i32, text: Option<&str>) -> bool {
-    at(ctx, item, index).is_some_and(|(key, id)| ctx.own.set_fit(&key, source.unwrap_or_default(), id, text))
+    at(ctx, item, index).is_some_and(|(key, id)| ctx.kept.own().set_fit(&key, source.unwrap_or_default(), id, text))
 }
 
 /// What the item and its season remember, for [`restore`].
 pub(super) fn memory(ctx: &World, item: &BaseItemDto) -> Memory {
-    key(ctx, item).map(|k| ctx.own.memory(&k, season_or_film(ctx, item).as_ref())).unwrap_or_default()
+    key(&ctx.kept, item).map(|k| ctx.kept.own().memory(&k, season_or_film(&ctx.kept, item).as_ref())).unwrap_or_default()
 }
 
 pub(super) fn restore(ctx: &World, item: &BaseItemDto, m: Memory) {
-    if let Some(k) = key(ctx, item) {
-        ctx.own.restore(&k, season_or_film(ctx, item).as_ref(), m);
+    if let Some(k) = key(&ctx.kept, item) {
+        ctx.kept.own().restore(&k, season_or_film(&ctx.kept, item).as_ref(), m);
     }
 }
 
 /// The offset stored for a track (`ids::offset_key`).
 pub fn offset(ctx: &World, key: &str) -> Option<f64> {
-    ctx.own.offset(key)
+    ctx.kept.own().offset(key)
 }
 
 pub fn set_offset(ctx: &World, key: &str, secs: Option<f64>) {
-    ctx.own.set_offset(key, secs);
+    ctx.kept.own().set_offset(key, secs);
 }
 
 #[cfg(test)]

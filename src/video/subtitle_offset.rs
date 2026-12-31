@@ -296,7 +296,7 @@ pub(super) fn rewrite(ctx: &World, item: &BaseItemDto, source: &MediaSourceInfo,
 /// The player takes the file that the track has now.
 fn reload(ctx: &World, item: &BaseItemDto, index: i32) {
     let Some(n) = ctx.playback.now_playing().filter(|n| n.item.id == item.id) else { return };
-    let Some(new) = own::streams(ctx, item, n.source.id.as_deref()).into_iter().find(|s| s.index == Some(index)) else { return };
+    let Some(new) = own::streams(&ctx.kept, item, n.source.id.as_deref()).into_iter().find(|s| s.index == Some(index)) else { return };
     ctx.playback.swap_stream(new, ctx.second_line() == Some(index));
 }
 

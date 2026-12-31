@@ -7,6 +7,7 @@ pub mod experimental;
 pub mod language;
 mod listen;
 pub mod manager;
+pub mod memories;
 pub mod normalization;
 pub mod own_subtitles;
 pub mod play_settings;

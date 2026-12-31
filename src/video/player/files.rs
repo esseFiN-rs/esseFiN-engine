@@ -186,11 +186,11 @@ impl Desk {
     /// An added file becomes the subtitles of its item, at once if that still plays. `by_user`: the
     /// user chose it, so the show remembers it.
     pub fn turn_on(self: &Rc<Self>, item: &BaseItemDto, source: Option<&str>, index: i32, said: &str, by_user: bool) {
-        own::chosen(&self.ctx, item, source, index);
+        own::chosen(&self.ctx.kept, item, source, index);
         let Some(now) = self.now().filter(|n| n.item.id == item.id) else { return };
         let here = |s: &MediaStream| s.index == Some(index);
         if !now.source.media_streams.iter().flatten().any(here)
-            && let Some(s) = own::streams(&self.ctx, item, now.source.id.as_deref()).into_iter().find(here)
+            && let Some(s) = own::streams(&self.ctx.kept, item, now.source.id.as_deref()).into_iter().find(here)
         {
             self.ctx.playback.add_stream(s);
         }

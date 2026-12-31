@@ -409,7 +409,7 @@ impl State {
 /// The subtitle track that is on, or that the next start turns on.
 fn on(d: &Desk, now: &Video) -> Option<i32> {
     if now.page {
-        return match own::choice(&d.ctx, &now.item, now.source.id.as_deref()) {
+        return match own::choice(&d.ctx.kept, &now.item, now.source.id.as_deref()) {
             OwnChoice::On(index) => Some(index),
             _ => None,
         };
@@ -684,7 +684,7 @@ fn remove(d: &Rc<Desk>, now: &Video, index: i32) {
     own::remove(&d.ctx, index);
     if was_on {
         // (Else the next start would look for it.)
-        own::chosen(&d.ctx, &now.item, now.source.id.as_deref(), -1);
+        own::chosen(&d.ctx.kept, &now.item, now.source.id.as_deref(), -1);
     }
     with(d, |s| s.visit = s.visit.filter(|v| *v != index));
     d.refresh_tracks();
