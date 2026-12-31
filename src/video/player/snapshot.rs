@@ -78,7 +78,8 @@ pub struct Playing {
     /// The title block: the series or the film, and what belongs under it ("S1:E4", the name, the year).
     pub name: String,
     pub details: Vec<String>,
-    /// Its picture, as media controls of the system show it.
+    /// Its picture, as media controls of the system show it. Only with the session's client it can
+    /// be had ([`Pictures::file`](crate::jellyfin::pictures::Pictures::file)).
     pub picture: Option<String>,
     /// In seconds; 0: not known.
     pub length: f64,

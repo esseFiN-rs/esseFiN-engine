@@ -25,6 +25,7 @@ use self::rows::{Group, Have};
 use crate::runtime;
 use crate::settings::Shared;
 use crate::settings::app::AppSettings;
+use crate::settings::desktop::DesktopSettings;
 use crate::text::Texts;
 use crate::video::player::Player;
 use crate::video::core::config::Opts;
@@ -181,6 +182,16 @@ pub fn appearance(app: &AppSettings, texts: &Texts) -> Page {
 /// Sets a value of [`appearance`].
 pub fn set_appearance(app: &AppSettings, texts: &Texts, id: &str, value: &Value) {
     put(vec![rows::appearance(app, texts)], id, value);
+}
+
+/// The program's window: also for somebody who is not signed in.
+pub fn window(settings: &DesktopSettings, texts: &'static Texts) -> Card {
+    card_of(rows::window(settings, texts))
+}
+
+/// Sets a value of [`window`].
+pub fn set_window(settings: &DesktopSettings, texts: &'static Texts, id: &str, value: &Value) {
+    put(vec![rows::window(settings, texts)], id, value);
 }
 
 fn pages(groups: Vec<Group>, texts: &Texts) -> Vec<Page> {

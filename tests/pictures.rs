@@ -64,6 +64,24 @@ fn the_second_load_makes_no_request() {
 }
 
 #[test]
+fn a_picture_is_there_as_a_file_for_others() {
+    run(async {
+        let (fake, dir) = (fake_server::start(0).await, Dir::new("file"));
+        let pictures = Pictures::new(dir.0.clone());
+        let file = pictures.file(client(&fake), poster(&fake, TOKEN), 100).await.expect("a file");
+        assert_eq!(dir.files(), std::slice::from_ref(&file));
+        let shown = image::ImageReader::open(&file).unwrap().with_guessed_format().unwrap().decode().unwrap();
+        assert_eq!(shown.width(), 100);
+        // The same one, without asking again.
+        assert_eq!(pictures.file(client(&fake), poster(&fake, TOKEN), 100).await, Some(file));
+        assert_eq!(asked(&fake), 1);
+        // What the server does not have is no file.
+        fake.rule(Rule { path: "/Items/".into(), answer: Answer::Status(404), ..Default::default() });
+        assert_eq!(pictures.file(client(&fake), poster(&fake, TOKEN), 200).await, None);
+    });
+}
+
+#[test]
 fn ten_loads_at_once_make_one_request() {
     run(async {
         let (fake, dir) = (fake_server::start(0).await, Dir::new("ten"));

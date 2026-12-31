@@ -9,6 +9,7 @@ use super::desktop::{self, Desktop};
 use super::{Ask, Choice, Kind, Row, Tab, same};
 use crate::jellyfin::session::Session;
 use crate::settings::app::{AppSettings, PlayerControls};
+use crate::settings::desktop::DesktopSettings;
 use crate::settings::user::UserSettings;
 use crate::settings::{ColorStyle, ThemeChoice};
 use crate::text::Texts;
@@ -144,6 +145,12 @@ pub fn appearance(app: &AppSettings, texts: &Texts) -> Group {
         named(texts, ("colorStyle", "LabelColorStyle"), &styles, app.color_style(), move |v| b.set_color_style(v)),
     ];
     Group { tab: Tab::Appearance, title: texts.tr("HeaderAppearance"), note: String::new(), items }
+}
+
+pub fn window(settings: &DesktopSettings, texts: &'static Texts) -> Group {
+    // (Nobody asks this one about displays.)
+    let desktop = Desktop::new(settings.clone(), texts, false);
+    Group { tab: Tab::Appearance, title: texts.tr("StatsWindow"), note: String::new(), items: desktop.one("main", "fullscreen").into_iter().collect() }
 }
 
 /// "10 seconds", "1 second", "7.5 seconds".

@@ -15,6 +15,8 @@ use super::pictures::Picture;
 pub const CARD_IMAGE_QUALITY: i32 = 96;
 /// Default quality when a size is requested without one (X-002).
 pub const DEFAULT_SCALED_QUALITY: i32 = 90;
+/// How wide the system's media controls get a picture.
+pub const MEDIA_IMAGE_WIDTH: u32 = 512;
 /// Blurhash placeholders are decoded at this size and stretched (X-018).
 pub const BLURHASH_DECODE_SIZE: u32 = 20;
 /// Standard backdrop widths the window width snaps to (X-026, `utils/dom.ts`).
@@ -446,6 +448,30 @@ pub fn item_image_url(api: &Client, item: &BaseItemDto, kind: ImageType, max_w: 
     Some(api.get_item_image_url(&img.item_id, &img.image_type, &params))
 }
 
+/// What the system's media controls show of an item (DESK-215): the series, the album or the film
+/// it belongs to rather than its own small picture. The address holds no token.
+pub fn media_image_url(api: &Client, item: &BaseItemDto) -> Option<String> {
+    let primary = |id: Option<&String>, tag: Option<&String>| image_ref(id, ImageType::Primary, tag);
+    let own = || primary(item.id.as_ref(), own_tag(item, "Primary"));
+    let shown = match item.r#type {
+        Some(BaseItemKind::Audio) => primary(item.album_id.as_ref(), item.album_primary_image_tag.as_ref()).or_else(own),
+        Some(BaseItemKind::Episode) => {
+            let season = item.parent_primary_image_item_id.as_ref().or(item.season_id.as_ref());
+            primary(item.series_id.as_ref(), item.series_primary_image_tag.as_ref())
+                .or_else(|| primary(season, item.parent_primary_image_tag.as_ref()))
+                .or_else(own)
+        }
+        Some(BaseItemKind::Movie) => {
+            own().or_else(|| image_ref(item.id.as_ref(), ImageType::Backdrop, first_tag(item.backdrop_image_tags.as_ref())))
+        }
+        _ if item.media_type == Some(MediaType::Audio) => primary(item.album_id.as_ref(), item.album_primary_image_tag.as_ref()).or_else(own),
+        _ => own(),
+    }?;
+    let kind = if shown.image_type == ImageType::Backdrop { "Backdrop/0" } else { "Primary" };
+    let path = format!("/Items/{}/Images/{kind}", jellyfin_api::encode_path(&shown.item_id));
+    Some(api.url(&path, &[("tag", shown.tag), ("maxWidth", MEDIA_IMAGE_WIDTH.to_string())]))
+}
+
 /// `normalizeImageOptions`: default `quality=90` when any size is requested without a quality
 /// (X-002). Applies to URLs built like `apiClient.getScaledImageUrl`.
 pub fn normalize_quality(
@@ -721,6 +747,31 @@ mod tests {
             image_tags: tags(&[("Primary", "ep")]),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_system_shows_the_series_the_album_or_the_film() {
+        let path = |item: &BaseItemDto| Some(media_image_url(&api(), item)?.split("http://srv:8096").nth(1)?.to_owned());
+        let ep = episode();
+        assert_eq!(path(&ep).unwrap(), "/Items/s1/Images/Primary?tag=sp&maxWidth=512");
+        // Without one of the series that of the season, then its own.
+        let ep = BaseItemDto { series_primary_image_tag: None, season_id: Some("se".into()), parent_primary_image_tag: Some("pp".into()), ..ep };
+        assert_eq!(path(&ep).unwrap(), "/Items/se/Images/Primary?tag=pp&maxWidth=512");
+        assert_eq!(path(&BaseItemDto { parent_primary_image_tag: None, ..ep }).unwrap(), "/Items/e1/Images/Primary?tag=ep&maxWidth=512");
+        let song = BaseItemDto {
+            id: Some("a1".into()),
+            r#type: Some(BaseItemKind::Audio),
+            album_id: Some("al".into()),
+            album_primary_image_tag: Some("at".into()),
+            image_tags: tags(&[("Primary", "own")]),
+            ..Default::default()
+        };
+        assert_eq!(path(&song).unwrap(), "/Items/al/Images/Primary?tag=at&maxWidth=512");
+        // A film without a poster has a backdrop.
+        let film = BaseItemDto { backdrop_image_tags: Some(vec!["b0".into(), "b1".into()]), ..movie() };
+        assert_eq!(path(&film).unwrap(), "/Items/m1/Images/Backdrop/0?tag=b0&maxWidth=512");
+        assert_eq!(path(&BaseItemDto { image_tags: tags(&[("Primary", "p")]), ..film }).unwrap(), "/Items/m1/Images/Primary?tag=p&maxWidth=512");
+        assert_eq!(media_image_url(&api(), &movie()), None);
     }
 
     #[test]

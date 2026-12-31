@@ -3,8 +3,10 @@
 use std::sync::Arc;
 
 use essefin_engine::jellyfin::account::Saving;
-use essefin_engine::preferences::{Kind, LATER, Page, Preferences, Row, Tab, find};
+use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find};
 use essefin_engine::settings::app::PlayerControls;
+use essefin_engine::settings::desktop::DesktopSettings;
+use essefin_engine::text::Texts;
 use fake_server::USER_ID;
 use mpv::Node;
 use serde_json::{Value, json};
@@ -58,6 +60,10 @@ impl Look {
     fn set(&self, id: &str, value: Value) {
         self.preferences.set(id, &value);
     }
+}
+
+fn texts() -> &'static Texts {
+    Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))))
 }
 
 fn rows(pages: &[Page]) -> Vec<Row> {
@@ -152,7 +158,8 @@ fn a_row_is_there_when_it_can_do_something() {
 #[test]
 fn every_desktop_setting_is_on_a_page_or_known_to_come_later() {
     tell(async |s| {
-        let shown: Vec<String> = rows(&Look::new(s).pages.borrow()).into_iter().map(|r| r.id).collect();
+        let mut shown: Vec<String> = rows(&Look::new(s).pages.borrow()).into_iter().map(|r| r.id).collect();
+        shown.extend(preferences::window(&s.settings, texts()).rows.into_iter().map(|r| r.id));
         for section in s.settings.sections() {
             for value in section.values {
                 let id = format!("{}.{}", section.key, value.key);
@@ -165,6 +172,18 @@ fn every_desktop_setting_is_on_a_page_or_known_to_come_later() {
         once.dedup();
         assert_eq!(once.len(), shown.len(), "each is there once");
     });
+}
+
+/// It is there for somebody who is not signed in as well.
+#[test]
+fn the_window_can_start_in_full_screen() {
+    let (settings, texts) = (DesktopSettings::in_memory(), texts());
+    let row = || preferences::window(&settings, texts).rows.remove(0);
+    assert_eq!((row().id.as_str(), row().label.as_str(), row().help.as_str()), ("main.fullscreen", "Full screen", "Start in full screen."));
+    assert_eq!(row().kind, Kind::Switch(false));
+    preferences::set_window(&settings, texts, "main.fullscreen", &json!(true));
+    assert!(settings.get_bool("main", "fullscreen"));
+    assert_eq!(row().kind, Kind::Switch(true));
 }
 
 #[test]

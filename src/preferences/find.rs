@@ -8,6 +8,7 @@ use super::{Kind, Page, Row, Tab};
 const WORDS: &[(&str, &str)] = &[
     ("dictionary:ipadic", "japanese kanji furigana words"),
     ("dictionary:sudachidict", "japanese kanji furigana words"),
+    ("main.fullscreen", "fullscreen whole screen window start"),
     ("theme", "dark light colour color appearance"),
     ("colorStyle", "colour color palette"),
     ("playerControls", "minimal material buttons theme look"),

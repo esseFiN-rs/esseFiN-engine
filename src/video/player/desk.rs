@@ -804,7 +804,6 @@ impl Desk {
 
     /// Names, picture and what belongs to the item itself.
     fn describe(&self, item: &BaseItemDto) -> Playing {
-        use jellyfin_api::models::ImageType;
         let special = |s: &str| self.tr_args("ValueSpecialEpisodeName", &[s]);
         let (name, details) = rules::title_parts_with(item, &special);
         Playing {
@@ -813,7 +812,7 @@ impl Desk {
             title: rules::title(item, &special),
             name,
             details,
-            picture: images::item_image_url(&self.ctx.session.client, item, ImageType::Primary, 500),
+            picture: images::media_image_url(&self.ctx.session.client, item),
             can_rate: items::can_rate(item),
             favorite: item.user_data.as_ref().and_then(|u| u.is_favorite).unwrap_or(false),
             ..Default::default()

@@ -70,8 +70,19 @@ impl Pictures {
         load.await
     }
 
+    /// As [`load`](Self::load), for another program: the file it is kept in.
+    pub async fn file(&self, client: Client, url: String, max_w: u32) -> Option<PathBuf> {
+        let path = self.path(&(cache_key(&url), max_w));
+        self.load(client, url, max_w).await?;
+        tokio::fs::try_exists(&path).await.is_ok_and(|there| there).then_some(path)
+    }
+
+    fn path(&self, key: &Key) -> PathBuf {
+        self.0.dir.join(file_name(key))
+    }
+
     fn begin(&self, client: Client, url: String, key: Key) -> Load {
-        let (path, inner): (_, Weak<Inner>) = (self.0.dir.join(file_name(&key)), Arc::downgrade(&self.0));
+        let (path, inner): (_, Weak<Inner>) = (self.path(&key), Arc::downgrade(&self.0));
         let task = runtime::handle().spawn(async move {
             let picture = fetch(client, &url, key.1, &path, &key.0).await.map(Arc::new);
             if let Some(inner) = inner.upgrade() {

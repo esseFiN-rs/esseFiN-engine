@@ -10,7 +10,17 @@ use crate::text::Texts;
 /// Sections, and single settings, that no page shows: nothing in the program acts on them yet, or
 /// they have a place of their own.
 pub const LATER: &[&str] = &[
-    "main",
+    "main.alwaysOnTop",
+    "main.useOpenGL",
+    "main.forceFSScreen",
+    "main.checkForUpdates",
+    "main.enableInputRepeat",
+    "main.autodetectCertBundle",
+    "main.enableWindowsMediaIntegration",
+    "main.enableWindowsTaskbarIntegration",
+    "main.enableWindowsTrayIcon",
+    "main.enableMPV",
+    "main.allowBrowserZoom",
     "japanese.enabled",
     "japanese.furigana",
     "japanese.furigana_size",
