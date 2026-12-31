@@ -1,0 +1,18 @@
+[package]
+name = "japanese"
+description = "Japanese subtitles without a window: how kanji are read, and where each line and its readings go"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# Opens the dictionaries symphh-engine fetched. Their format is tied to this very version.
+lindera = { version = "=7.4.2", default-features = false, features = ["analysis", "mmap"] }
+log.workspace = true
+mpv = { path = "../mpv" }
+serde.workspace = true
+unicode-segmentation = "1"
+
+[dev-dependencies]
+serde_json.workspace = true

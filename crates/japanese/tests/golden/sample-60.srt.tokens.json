@@ -1,0 +1,7316 @@
+[
+  {
+    "given": [],
+    "input": "おはようございます。",
+    "text": "おはようございます。",
+    "tokens": [
+      {
+        "base_form": "おはよう",
+        "pos": "感動詞",
+        "reading": "おはよう",
+        "ruby": [],
+        "surface": "おはよう",
+        "text_range": {
+          "end": 12,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "ござる",
+        "pos": "助動詞",
+        "reading": "ござい",
+        "ruby": [],
+        "surface": "ござい",
+        "text_range": {
+          "end": 21,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ます",
+        "ruby": [],
+        "surface": "ます",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "今日はいい天気ですね。",
+    "text": "今日はいい天気ですね。",
+    "tokens": [
+      {
+        "base_form": "今日",
+        "pos": "名詞,副詞可能",
+        "reading": "きょう",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "きょう"
+          }
+        ],
+        "surface": "今日",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "いい",
+        "pos": "形容詞,自立",
+        "reading": "いい",
+        "ruby": [],
+        "surface": "いい",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "天気",
+        "pos": "名詞,一般",
+        "reading": "てんき",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "てんき"
+          }
+        ],
+        "surface": "天気",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "です",
+        "pos": "助動詞",
+        "reading": "です",
+        "ruby": [],
+        "surface": "です",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "ね",
+        "pos": "助詞,終助詞",
+        "reading": "ね",
+        "ruby": [],
+        "surface": "ね",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "駅まで歩いて十分くらいです。",
+    "text": "駅まで歩いて十分くらいです。",
+    "tokens": [
+      {
+        "base_form": "駅",
+        "pos": "名詞,一般",
+        "reading": "えき",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "えき"
+          }
+        ],
+        "surface": "駅",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "まで",
+        "pos": "助詞,副助詞",
+        "reading": "まで",
+        "ruby": [],
+        "surface": "まで",
+        "text_range": {
+          "end": 9,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "歩く",
+        "pos": "動詞,自立",
+        "reading": "あるい",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "ある"
+          }
+        ],
+        "surface": "歩い",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "十分",
+        "pos": "名詞,形容動詞語幹",
+        "reading": "じゅうぶん",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 18
+            },
+            "source": "Tokenizer",
+            "text": "じゅうぶん"
+          }
+        ],
+        "surface": "十分",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "くらい",
+        "pos": "助詞,副助詞",
+        "reading": "くらい",
+        "ruby": [],
+        "surface": "くらい",
+        "text_range": {
+          "end": 33,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "です",
+        "pos": "助動詞",
+        "reading": "です",
+        "ruby": [],
+        "surface": "です",
+        "text_range": {
+          "end": 39,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "鉛筆を三本ください。",
+    "text": "鉛筆を三本ください。",
+    "tokens": [
+      {
+        "base_form": "鉛筆",
+        "pos": "名詞,一般",
+        "reading": "えんぴつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "えんぴつ"
+          }
+        ],
+        "surface": "鉛筆",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "三本",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "さんぼん",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "さん"
+          },
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "ぼん"
+          }
+        ],
+        "surface": "三本",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "くださる",
+        "pos": "動詞,自立",
+        "reading": "ください",
+        "ruby": [],
+        "surface": "ください",
+        "text_range": {
+          "end": 27,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "猫が六匹もいるの？",
+    "text": "猫が六匹もいるの？",
+    "tokens": [
+      {
+        "base_form": "猫",
+        "pos": "名詞,一般",
+        "reading": "ねこ",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ねこ"
+          }
+        ],
+        "surface": "猫",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "六匹",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "ろっぴき",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "ろっ"
+          },
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "ぴき"
+          }
+        ],
+        "surface": "六匹",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "も",
+        "pos": "助詞,係助詞",
+        "reading": "も",
+        "ruby": [],
+        "surface": "も",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "いる",
+        "pos": "動詞,自立",
+        "reading": "いる",
+        "ruby": [],
+        "surface": "いる",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,終助詞",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "？",
+        "pos": "記号,一般",
+        "reading": "？",
+        "ruby": [],
+        "surface": "？",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "一人で行くつもりだった。",
+    "text": "一人で行くつもりだった。",
+    "tokens": [
+      {
+        "base_form": "一人",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "ひとり",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ひとり"
+          }
+        ],
+        "surface": "一人",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "で",
+        "pos": "助詞,格助詞,一般",
+        "reading": "で",
+        "ruby": [],
+        "surface": "で",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "行く",
+        "pos": "動詞,自立",
+        "reading": "いく",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "い"
+          }
+        ],
+        "surface": "行く",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "つもり",
+        "pos": "名詞,非自立,一般",
+        "reading": "つもり",
+        "ruby": [],
+        "surface": "つもり",
+        "text_range": {
+          "end": 24,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "だ",
+        "pos": "助動詞",
+        "reading": "だっ",
+        "ruby": [],
+        "surface": "だっ",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "二人とも、こっちに来て！",
+    "text": "二人とも、こっちに来て！",
+    "tokens": [
+      {
+        "base_form": "二人",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "ふたり",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ふたり"
+          }
+        ],
+        "surface": "二人",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "とも",
+        "pos": "助詞,副助詞",
+        "reading": "とも",
+        "ruby": [],
+        "surface": "とも",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "こっち",
+        "pos": "名詞,代名詞,一般",
+        "reading": "こっち",
+        "ruby": [],
+        "surface": "こっち",
+        "text_range": {
+          "end": 24,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "来る",
+        "pos": "動詞,自立",
+        "reading": "き",
+        "ruby": [
+          {
+            "range": {
+              "end": 30,
+              "start": 27
+            },
+            "source": "Tokenizer",
+            "text": "き"
+          }
+        ],
+        "surface": "来",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "！",
+        "pos": "記号,一般",
+        "reading": "！",
+        "ruby": [],
+        "surface": "！",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "来月の二十日は空いてる？",
+    "text": "来月の二十日は空いてる？",
+    "tokens": [
+      {
+        "base_form": "来月",
+        "pos": "名詞,副詞可能",
+        "reading": "らいげつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "らいげつ"
+          }
+        ],
+        "surface": "来月",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "二十日",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "はつか",
+        "ruby": [
+          {
+            "range": {
+              "end": 18,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "はつか"
+          }
+        ],
+        "surface": "二十日",
+        "text_range": {
+          "end": 18,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "空く",
+        "pos": "動詞,自立",
+        "reading": "あい",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "あ"
+          }
+        ],
+        "surface": "空い",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "てる",
+        "pos": "動詞,非自立",
+        "reading": "てる",
+        "ruby": [],
+        "surface": "てる",
+        "text_range": {
+          "end": 33,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "？",
+        "pos": "記号,一般",
+        "reading": "？",
+        "ruby": [],
+        "surface": "？",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "八百円になります。",
+    "text": "八百円になります。",
+    "tokens": [
+      {
+        "base_form": "八百円",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "はっぴゃくえん",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "はっぴゃく"
+          },
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "えん"
+          }
+        ],
+        "surface": "八百円",
+        "text_range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "なる",
+        "pos": "動詞,自立",
+        "reading": "なり",
+        "ruby": [],
+        "surface": "なり",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ます",
+        "ruby": [],
+        "surface": "ます",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "コーヒーを一杯飲みたいな。",
+    "text": "コーヒーを一杯飲みたいな。",
+    "tokens": [
+      {
+        "base_form": "コーヒー",
+        "pos": "名詞,一般",
+        "reading": "こーひー",
+        "ruby": [],
+        "surface": "コーヒー",
+        "text_range": {
+          "end": 12,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "一杯",
+        "pos": "副詞,一般",
+        "reading": "いっぱい",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "いっぱい"
+          }
+        ],
+        "surface": "一杯",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "飲む",
+        "pos": "動詞,自立",
+        "reading": "のみ",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "の"
+          }
+        ],
+        "surface": "飲み",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "たい",
+        "pos": "助動詞",
+        "reading": "たい",
+        "ruby": [],
+        "surface": "たい",
+        "text_range": {
+          "end": 33,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "な",
+        "pos": "助詞,終助詞",
+        "reading": "な",
+        "ruby": [],
+        "surface": "な",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      }
+    ]
+  },
+  {
+    "given": [
+      {
+        "range": {
+          "end": 6,
+          "start": 0
+        },
+        "reading": "かんじ"
+      }
+    ],
+    "input": "漢字（かんじ）の勉強は難しい。",
+    "text": "漢字の勉強は難しい。",
+    "tokens": [
+      {
+        "base_form": "漢字",
+        "pos": "名詞,一般",
+        "reading": "かんじ",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Given",
+            "text": "かんじ"
+          }
+        ],
+        "surface": "漢字",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "勉強",
+        "pos": "名詞,サ変接続",
+        "reading": "べんきょう",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "べんきょう"
+          }
+        ],
+        "surface": "勉強",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "難しい",
+        "pos": "形容詞,自立",
+        "reading": "むずかしい",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 18
+            },
+            "source": "Tokenizer",
+            "text": "むずか"
+          }
+        ],
+        "surface": "難しい",
+        "text_range": {
+          "end": 27,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      }
+    ]
+  },
+  {
+    "given": [
+      {
+        "range": {
+          "end": 6,
+          "start": 0
+        },
+        "reading": "あした"
+      }
+    ],
+    "input": "｜明日《あした》また会おう。",
+    "text": "明日また会おう。",
+    "tokens": [
+      {
+        "base_form": "明日",
+        "pos": "名詞,副詞可能",
+        "reading": "あした",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Given",
+            "text": "あした"
+          }
+        ],
+        "surface": "明日",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "また",
+        "pos": "副詞,助詞類接続",
+        "reading": "また",
+        "ruby": [],
+        "surface": "また",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "会う",
+        "pos": "動詞,自立",
+        "reading": "あお",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "あ"
+          }
+        ],
+        "surface": "会お",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "う",
+        "pos": "助動詞",
+        "reading": "う",
+        "ruby": [],
+        "surface": "う",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      }
+    ]
+  },
+  {
+    "given": [
+      {
+        "range": {
+          "end": 6,
+          "start": 0
+        },
+        "reading": "とうきょう"
+      }
+    ],
+    "input": "東京《とうきょう》に引っ越すことにした。",
+    "text": "東京に引っ越すことにした。",
+    "tokens": [
+      {
+        "base_form": "東京",
+        "pos": "名詞,固有名詞,地域,一般",
+        "reading": "とうきょう",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Given",
+            "text": "とうきょう"
+          }
+        ],
+        "surface": "東京",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "引っ越す",
+        "pos": "動詞,自立",
+        "reading": "ひっこす",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "ひ"
+          },
+          {
+            "range": {
+              "end": 18,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "こ"
+          }
+        ],
+        "surface": "引っ越す",
+        "text_range": {
+          "end": 21,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "こと",
+        "pos": "名詞,非自立,一般",
+        "reading": "こと",
+        "ruby": [],
+        "surface": "こと",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "する",
+        "pos": "動詞,自立",
+        "reading": "し",
+        "ruby": [],
+        "surface": "し",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "（太郎）待ってくれ！",
+    "text": "（太郎）待ってくれ！",
+    "tokens": [
+      {
+        "base_form": "（",
+        "pos": "記号,括弧開",
+        "reading": "（",
+        "ruby": [],
+        "surface": "（",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "太郎",
+        "pos": "名詞,固有名詞,人名,名",
+        "reading": "たろう",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 3
+            },
+            "source": "Tokenizer",
+            "text": "たろう"
+          }
+        ],
+        "surface": "太郎",
+        "text_range": {
+          "end": 9,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "）",
+        "pos": "記号,括弧閉",
+        "reading": "）",
+        "ruby": [],
+        "surface": "）",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "待つ",
+        "pos": "動詞,自立",
+        "reading": "まっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "ま"
+          }
+        ],
+        "surface": "待っ",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "くれる",
+        "pos": "動詞,非自立",
+        "reading": "くれ",
+        "ruby": [],
+        "surface": "くれ",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "！",
+        "pos": "記号,一般",
+        "reading": "！",
+        "ruby": [],
+        "surface": "！",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "取り扱いに注意してください。",
+    "text": "取り扱いに注意してください。",
+    "tokens": [
+      {
+        "base_form": "取り扱い",
+        "pos": "名詞,一般",
+        "reading": "とりあつかい",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "と"
+          },
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "あつか"
+          }
+        ],
+        "surface": "取り扱い",
+        "text_range": {
+          "end": 12,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "注意",
+        "pos": "名詞,サ変接続",
+        "reading": "ちゅうい",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "ちゅうい"
+          }
+        ],
+        "surface": "注意",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "する",
+        "pos": "動詞,自立",
+        "reading": "し",
+        "ruby": [],
+        "surface": "し",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "くださる",
+        "pos": "動詞,非自立",
+        "reading": "ください",
+        "ruby": [],
+        "surface": "ください",
+        "text_range": {
+          "end": 39,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "彼は振り返らずに去っていった。",
+    "text": "彼は振り返らずに去っていった。",
+    "tokens": [
+      {
+        "base_form": "彼",
+        "pos": "名詞,代名詞,一般",
+        "reading": "かれ",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "かれ"
+          }
+        ],
+        "surface": "彼",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "振り返る",
+        "pos": "動詞,自立",
+        "reading": "ふりかえら",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "ふ"
+          },
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "かえ"
+          }
+        ],
+        "surface": "振り返ら",
+        "text_range": {
+          "end": 18,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "ぬ",
+        "pos": "助動詞",
+        "reading": "ず",
+        "ruby": [],
+        "surface": "ず",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "去る",
+        "pos": "動詞,自立",
+        "reading": "さっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 27,
+              "start": 24
+            },
+            "source": "Tokenizer",
+            "text": "さ"
+          }
+        ],
+        "surface": "去っ",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "いく",
+        "pos": "動詞,非自立",
+        "reading": "いっ",
+        "ruby": [],
+        "surface": "いっ",
+        "text_range": {
+          "end": 39,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "顔が真っ赤だよ。",
+    "text": "顔が真っ赤だよ。",
+    "tokens": [
+      {
+        "base_form": "顔",
+        "pos": "名詞,一般",
+        "reading": "かお",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "かお"
+          }
+        ],
+        "surface": "顔",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "真っ赤",
+        "pos": "名詞,形容動詞語幹",
+        "reading": "まっか",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "ま"
+          },
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "か"
+          }
+        ],
+        "surface": "真っ赤",
+        "text_range": {
+          "end": 15,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "だ",
+        "pos": "助動詞",
+        "reading": "だ",
+        "ruby": [],
+        "surface": "だ",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "よ",
+        "pos": "助詞,終助詞",
+        "reading": "よ",
+        "ruby": [],
+        "surface": "よ",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "一ヶ月ぶりだね。",
+    "text": "一ヶ月ぶりだね。",
+    "tokens": [
+      {
+        "base_form": "一ヶ月",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "いっかげつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "いっ"
+          },
+          {
+            "range": {
+              "end": 9,
+              "start": 3
+            },
+            "source": "Tokenizer",
+            "text": "かげつ"
+          }
+        ],
+        "surface": "一ヶ月",
+        "text_range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "ぶり",
+        "pos": "名詞,接尾,一般",
+        "reading": "ぶり",
+        "ruby": [],
+        "surface": "ぶり",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "だ",
+        "pos": "助動詞",
+        "reading": "だ",
+        "ruby": [],
+        "surface": "だ",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "ね",
+        "pos": "助詞,終助詞",
+        "reading": "ね",
+        "ruby": [],
+        "surface": "ね",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "人々が集まってきた。",
+    "text": "人々が集まってきた。",
+    "tokens": [
+      {
+        "base_form": "人々",
+        "pos": "名詞,一般",
+        "reading": "ひとびと",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ひとびと"
+          }
+        ],
+        "surface": "人々",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "集まる",
+        "pos": "動詞,自立",
+        "reading": "あつまっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "あつ"
+          }
+        ],
+        "surface": "集まっ",
+        "text_range": {
+          "end": 18,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "くる",
+        "pos": "動詞,非自立",
+        "reading": "き",
+        "ruby": [],
+        "surface": "き",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "お茶でも飲みませんか？",
+    "text": "お茶でも飲みませんか？",
+    "tokens": [
+      {
+        "base_form": "お茶",
+        "pos": "名詞,一般",
+        "reading": "おちゃ",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 3
+            },
+            "source": "Tokenizer",
+            "text": "ちゃ"
+          }
+        ],
+        "surface": "お茶",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "で",
+        "pos": "助詞,格助詞,一般",
+        "reading": "で",
+        "ruby": [],
+        "surface": "で",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "も",
+        "pos": "助詞,係助詞",
+        "reading": "も",
+        "ruby": [],
+        "surface": "も",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "飲む",
+        "pos": "動詞,自立",
+        "reading": "のみ",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "の"
+          }
+        ],
+        "surface": "飲み",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ませ",
+        "ruby": [],
+        "surface": "ませ",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "ん",
+        "pos": "助動詞",
+        "reading": "ん",
+        "ruby": [],
+        "surface": "ん",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "か",
+        "pos": "助詞,副助詞／並立助詞／終助詞",
+        "reading": "か",
+        "ruby": [],
+        "surface": "か",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "？",
+        "pos": "記号,一般",
+        "reading": "？",
+        "ruby": [],
+        "surface": "？",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "昨日、新しいテレビを買いました。",
+    "text": "昨日、新しいテレビを買いました。",
+    "tokens": [
+      {
+        "base_form": "昨日",
+        "pos": "名詞,副詞可能",
+        "reading": "きのう",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "きのう"
+          }
+        ],
+        "surface": "昨日",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "新しい",
+        "pos": "形容詞,自立",
+        "reading": "あたらしい",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "あたら"
+          }
+        ],
+        "surface": "新しい",
+        "text_range": {
+          "end": 18,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "テレビ",
+        "pos": "名詞,一般",
+        "reading": "てれび",
+        "ruby": [],
+        "surface": "テレビ",
+        "text_range": {
+          "end": 27,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "買う",
+        "pos": "動詞,自立",
+        "reading": "かい",
+        "ruby": [
+          {
+            "range": {
+              "end": 33,
+              "start": 30
+            },
+            "source": "Tokenizer",
+            "text": "か"
+          }
+        ],
+        "surface": "買い",
+        "text_range": {
+          "end": 36,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "まし",
+        "ruby": [],
+        "surface": "まし",
+        "text_range": {
+          "end": 42,
+          "start": 36
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 48,
+          "start": 45
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "このラーメン、本当においしい！",
+    "text": "このラーメン、本当においしい！",
+    "tokens": [
+      {
+        "base_form": "この",
+        "pos": "連体詞",
+        "reading": "この",
+        "ruby": [],
+        "surface": "この",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "ラーメン",
+        "pos": "名詞,一般",
+        "reading": "らーめん",
+        "ruby": [],
+        "surface": "ラーメン",
+        "text_range": {
+          "end": 18,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "本当に",
+        "pos": "副詞,一般",
+        "reading": "ほんとうに",
+        "ruby": [
+          {
+            "range": {
+              "end": 27,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "ほんとう"
+          }
+        ],
+        "surface": "本当に",
+        "text_range": {
+          "end": 30,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "おいしい",
+        "pos": "形容詞,自立",
+        "reading": "おいしい",
+        "ruby": [],
+        "surface": "おいしい",
+        "text_range": {
+          "end": 42,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "！",
+        "pos": "記号,一般",
+        "reading": "！",
+        "ruby": [],
+        "surface": "！",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "先生、質問があります。",
+    "text": "先生、質問があります。",
+    "tokens": [
+      {
+        "base_form": "先生",
+        "pos": "名詞,一般",
+        "reading": "せんせい",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "せんせい"
+          }
+        ],
+        "surface": "先生",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "質問",
+        "pos": "名詞,サ変接続",
+        "reading": "しつもん",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "しつもん"
+          }
+        ],
+        "surface": "質問",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "ある",
+        "pos": "動詞,自立",
+        "reading": "あり",
+        "ruby": [],
+        "surface": "あり",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ます",
+        "ruby": [],
+        "surface": "ます",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "宿題はもう終わった？",
+    "text": "宿題はもう終わった？",
+    "tokens": [
+      {
+        "base_form": "宿題",
+        "pos": "名詞,サ変接続",
+        "reading": "しゅくだい",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "しゅくだい"
+          }
+        ],
+        "surface": "宿題",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "もう",
+        "pos": "副詞,一般",
+        "reading": "もう",
+        "ruby": [],
+        "surface": "もう",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "終わる",
+        "pos": "動詞,自立",
+        "reading": "おわっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 18,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "お"
+          }
+        ],
+        "surface": "終わっ",
+        "text_range": {
+          "end": 24,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "？",
+        "pos": "記号,一般",
+        "reading": "？",
+        "ruby": [],
+        "surface": "？",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "電車が遅れているみたいです。",
+    "text": "電車が遅れているみたいです。",
+    "tokens": [
+      {
+        "base_form": "電車",
+        "pos": "名詞,一般",
+        "reading": "でんしゃ",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "でんしゃ"
+          }
+        ],
+        "surface": "電車",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "遅れる",
+        "pos": "動詞,自立",
+        "reading": "おくれ",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "おく"
+          }
+        ],
+        "surface": "遅れ",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "いる",
+        "pos": "動詞,非自立",
+        "reading": "いる",
+        "ruby": [],
+        "surface": "いる",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "みたい",
+        "pos": "名詞,非自立,形容動詞語幹",
+        "reading": "みたい",
+        "ruby": [],
+        "surface": "みたい",
+        "text_range": {
+          "end": 33,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "です",
+        "pos": "助動詞",
+        "reading": "です",
+        "ruby": [],
+        "surface": "です",
+        "text_range": {
+          "end": 39,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "三階の会議室でお待ちください。",
+    "text": "三階の会議室でお待ちください。",
+    "tokens": [
+      {
+        "base_form": "三階",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "さんがい",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "さん"
+          },
+          {
+            "range": {
+              "end": 6,
+              "start": 3
+            },
+            "source": "Tokenizer",
+            "text": "がい"
+          }
+        ],
+        "surface": "三階",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "会議",
+        "pos": "名詞,サ変接続",
+        "reading": "かいぎ",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "かいぎ"
+          }
+        ],
+        "surface": "会議",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "室",
+        "pos": "名詞,接尾,一般",
+        "reading": "しつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 18,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "しつ"
+          }
+        ],
+        "surface": "室",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "で",
+        "pos": "助詞,格助詞,一般",
+        "reading": "で",
+        "ruby": [],
+        "surface": "で",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "お待ち",
+        "pos": "名詞,サ変接続",
+        "reading": "おまち",
+        "ruby": [
+          {
+            "range": {
+              "end": 27,
+              "start": 24
+            },
+            "source": "Tokenizer",
+            "text": "ま"
+          }
+        ],
+        "surface": "お待ち",
+        "text_range": {
+          "end": 30,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "くださる",
+        "pos": "動詞,非自立",
+        "reading": "ください",
+        "ruby": [],
+        "surface": "ください",
+        "text_range": {
+          "end": 42,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "冷蔵庫に卵が二個しかない。",
+    "text": "冷蔵庫に卵が二個しかない。",
+    "tokens": [
+      {
+        "base_form": "冷蔵庫",
+        "pos": "名詞,一般",
+        "reading": "れいぞうこ",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "れいぞうこ"
+          }
+        ],
+        "surface": "冷蔵庫",
+        "text_range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "卵",
+        "pos": "名詞,一般",
+        "reading": "たまご",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "たまご"
+          }
+        ],
+        "surface": "卵",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "二個",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "にこ",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 18
+            },
+            "source": "Tokenizer",
+            "text": "に"
+          },
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "こ"
+          }
+        ],
+        "surface": "二個",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "しか",
+        "pos": "助詞,係助詞",
+        "reading": "しか",
+        "ruby": [],
+        "surface": "しか",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "ない",
+        "pos": "形容詞,自立",
+        "reading": "ない",
+        "ruby": [],
+        "surface": "ない",
+        "text_range": {
+          "end": 36,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "毎朝七時に起きています。",
+    "text": "毎朝七時に起きています。",
+    "tokens": [
+      {
+        "base_form": "毎朝",
+        "pos": "名詞,副詞可能",
+        "reading": "まいあさ",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "まいあさ"
+          }
+        ],
+        "surface": "毎朝",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "七時",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "しちじ",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "しち"
+          },
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "じ"
+          }
+        ],
+        "surface": "七時",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "起きる",
+        "pos": "動詞,自立",
+        "reading": "おき",
+        "ruby": [
+          {
+            "range": {
+              "end": 18,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "お"
+          }
+        ],
+        "surface": "起き",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "いる",
+        "pos": "動詞,非自立",
+        "reading": "い",
+        "ruby": [],
+        "surface": "い",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ます",
+        "ruby": [],
+        "surface": "ます",
+        "text_range": {
+          "end": 33,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "図書館で本を五冊借りた。",
+    "text": "図書館で本を五冊借りた。",
+    "tokens": [
+      {
+        "base_form": "図書館",
+        "pos": "名詞,一般",
+        "reading": "としょかん",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "としょかん"
+          }
+        ],
+        "surface": "図書館",
+        "text_range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "で",
+        "pos": "助詞,格助詞,一般",
+        "reading": "で",
+        "ruby": [],
+        "surface": "で",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "本",
+        "pos": "名詞,一般",
+        "reading": "ほん",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "ほん"
+          }
+        ],
+        "surface": "本",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "五冊",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "ごさつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 18
+            },
+            "source": "Tokenizer",
+            "text": "ご"
+          },
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "さつ"
+          }
+        ],
+        "surface": "五冊",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "借りる",
+        "pos": "動詞,自立",
+        "reading": "かり",
+        "ruby": [
+          {
+            "range": {
+              "end": 27,
+              "start": 24
+            },
+            "source": "Tokenizer",
+            "text": "か"
+          }
+        ],
+        "surface": "借り",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "試合は三対二で勝ちました。",
+    "text": "試合は三対二で勝ちました。",
+    "tokens": [
+      {
+        "base_form": "試合",
+        "pos": "名詞,サ変接続",
+        "reading": "しあい",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "しあい"
+          }
+        ],
+        "surface": "試合",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "三",
+        "pos": "名詞,数",
+        "reading": "さん",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "さん"
+          }
+        ],
+        "surface": "三",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "対",
+        "pos": "名詞,接続詞的",
+        "reading": "たい",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "たい"
+          }
+        ],
+        "surface": "対",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "二",
+        "pos": "名詞,数",
+        "reading": "に",
+        "ruby": [
+          {
+            "range": {
+              "end": 18,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "に"
+          }
+        ],
+        "surface": "二",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "で",
+        "pos": "助詞,格助詞,一般",
+        "reading": "で",
+        "ruby": [],
+        "surface": "で",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "勝つ",
+        "pos": "動詞,自立",
+        "reading": "かち",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "か"
+          }
+        ],
+        "surface": "勝ち",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "まし",
+        "ruby": [],
+        "surface": "まし",
+        "text_range": {
+          "end": 33,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "雨が降りそうだから、\n傘を持っていこう。",
+    "text": "雨が降りそうだから、\n傘を持っていこう。",
+    "tokens": [
+      {
+        "base_form": "雨",
+        "pos": "名詞,一般",
+        "reading": "あめ",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "あめ"
+          }
+        ],
+        "surface": "雨",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "降りる",
+        "pos": "動詞,自立",
+        "reading": "おり",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "お"
+          }
+        ],
+        "surface": "降り",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "そう",
+        "pos": "名詞,接尾,助動詞語幹",
+        "reading": "そう",
+        "ruby": [],
+        "surface": "そう",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "だ",
+        "pos": "助動詞",
+        "reading": "だ",
+        "ruby": [],
+        "surface": "だ",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "から",
+        "pos": "助詞,接続助詞",
+        "reading": "から",
+        "ruby": [],
+        "surface": "から",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "傘",
+        "pos": "名詞,一般",
+        "reading": "かさ",
+        "ruby": [
+          {
+            "range": {
+              "end": 34,
+              "start": 31
+            },
+            "source": "Tokenizer",
+            "text": "かさ"
+          }
+        ],
+        "surface": "傘",
+        "text_range": {
+          "end": 34,
+          "start": 31
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 37,
+          "start": 34
+        }
+      },
+      {
+        "base_form": "持つ",
+        "pos": "動詞,自立",
+        "reading": "もっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 40,
+              "start": 37
+            },
+            "source": "Tokenizer",
+            "text": "も"
+          }
+        ],
+        "surface": "持っ",
+        "text_range": {
+          "end": 43,
+          "start": 37
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 46,
+          "start": 43
+        }
+      },
+      {
+        "base_form": "いく",
+        "pos": "動詞,非自立",
+        "reading": "いこ",
+        "ruby": [],
+        "surface": "いこ",
+        "text_range": {
+          "end": 52,
+          "start": 46
+        }
+      },
+      {
+        "base_form": "う",
+        "pos": "助動詞",
+        "reading": "う",
+        "ruby": [],
+        "surface": "う",
+        "text_range": {
+          "end": 55,
+          "start": 52
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 58,
+          "start": 55
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "誰かいませんか？",
+    "text": "誰かいませんか？",
+    "tokens": [
+      {
+        "base_form": "誰",
+        "pos": "名詞,代名詞,一般",
+        "reading": "だれ",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "だれ"
+          }
+        ],
+        "surface": "誰",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "か",
+        "pos": "助詞,副助詞／並立助詞／終助詞",
+        "reading": "か",
+        "ruby": [],
+        "surface": "か",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "いる",
+        "pos": "動詞,非自立",
+        "reading": "い",
+        "ruby": [],
+        "surface": "い",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ませ",
+        "ruby": [],
+        "surface": "ませ",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "ん",
+        "pos": "助動詞",
+        "reading": "ん",
+        "ruby": [],
+        "surface": "ん",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "か",
+        "pos": "助詞,副助詞／並立助詞／終助詞",
+        "reading": "か",
+        "ruby": [],
+        "surface": "か",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "？",
+        "pos": "記号,一般",
+        "reading": "？",
+        "ruby": [],
+        "surface": "？",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "夢を諦めるなんて、君らしくないよ。",
+    "text": "夢を諦めるなんて、君らしくないよ。",
+    "tokens": [
+      {
+        "base_form": "夢",
+        "pos": "名詞,一般",
+        "reading": "ゆめ",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ゆめ"
+          }
+        ],
+        "surface": "夢",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "諦める",
+        "pos": "動詞,自立",
+        "reading": "あきらめる",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "あきら"
+          }
+        ],
+        "surface": "諦める",
+        "text_range": {
+          "end": 15,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "なんて",
+        "pos": "助詞,副助詞",
+        "reading": "なんて",
+        "ruby": [],
+        "surface": "なんて",
+        "text_range": {
+          "end": 24,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "君",
+        "pos": "名詞,代名詞,一般",
+        "reading": "きみ",
+        "ruby": [
+          {
+            "range": {
+              "end": 30,
+              "start": 27
+            },
+            "source": "Tokenizer",
+            "text": "きみ"
+          }
+        ],
+        "surface": "君",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "らしい",
+        "pos": "助動詞",
+        "reading": "らしく",
+        "ruby": [],
+        "surface": "らしく",
+        "text_range": {
+          "end": 39,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "ない",
+        "pos": "助動詞",
+        "reading": "ない",
+        "ruby": [],
+        "surface": "ない",
+        "text_range": {
+          "end": 45,
+          "start": 39
+        }
+      },
+      {
+        "base_form": "よ",
+        "pos": "助詞,終助詞",
+        "reading": "よ",
+        "ruby": [],
+        "surface": "よ",
+        "text_range": {
+          "end": 48,
+          "start": 45
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 51,
+          "start": 48
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "世界中を旅して、いろんな国の人たちと話して、たくさんの景色を見てみたいんだ。",
+    "text": "世界中を旅して、いろんな国の人たちと話して、たくさんの景色を見てみたいんだ。",
+    "tokens": [
+      {
+        "base_form": "世界中",
+        "pos": "名詞,一般",
+        "reading": "せかいじゅう",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "せかいじゅう"
+          }
+        ],
+        "surface": "世界中",
+        "text_range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "旅",
+        "pos": "名詞,サ変接続",
+        "reading": "たび",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "たび"
+          }
+        ],
+        "surface": "旅",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "する",
+        "pos": "動詞,自立",
+        "reading": "し",
+        "ruby": [],
+        "surface": "し",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "いろんな",
+        "pos": "連体詞",
+        "reading": "いろんな",
+        "ruby": [],
+        "surface": "いろんな",
+        "text_range": {
+          "end": 36,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "国",
+        "pos": "名詞,一般",
+        "reading": "くに",
+        "ruby": [
+          {
+            "range": {
+              "end": 39,
+              "start": 36
+            },
+            "source": "Tokenizer",
+            "text": "くに"
+          }
+        ],
+        "surface": "国",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      },
+      {
+        "base_form": "人",
+        "pos": "名詞,一般",
+        "reading": "ひと",
+        "ruby": [
+          {
+            "range": {
+              "end": 45,
+              "start": 42
+            },
+            "source": "Tokenizer",
+            "text": "ひと"
+          }
+        ],
+        "surface": "人",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      },
+      {
+        "base_form": "たち",
+        "pos": "名詞,接尾,一般",
+        "reading": "たち",
+        "ruby": [],
+        "surface": "たち",
+        "text_range": {
+          "end": 51,
+          "start": 45
+        }
+      },
+      {
+        "base_form": "と",
+        "pos": "助詞,格助詞,引用",
+        "reading": "と",
+        "ruby": [],
+        "surface": "と",
+        "text_range": {
+          "end": 54,
+          "start": 51
+        }
+      },
+      {
+        "base_form": "話す",
+        "pos": "動詞,自立",
+        "reading": "はなし",
+        "ruby": [
+          {
+            "range": {
+              "end": 57,
+              "start": 54
+            },
+            "source": "Tokenizer",
+            "text": "はな"
+          }
+        ],
+        "surface": "話し",
+        "text_range": {
+          "end": 60,
+          "start": 54
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 63,
+          "start": 60
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 66,
+          "start": 63
+        }
+      },
+      {
+        "base_form": "たくさん",
+        "pos": "名詞,副詞可能",
+        "reading": "たくさん",
+        "ruby": [],
+        "surface": "たくさん",
+        "text_range": {
+          "end": 78,
+          "start": 66
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 81,
+          "start": 78
+        }
+      },
+      {
+        "base_form": "景色",
+        "pos": "名詞,一般",
+        "reading": "けしき",
+        "ruby": [
+          {
+            "range": {
+              "end": 87,
+              "start": 81
+            },
+            "source": "Tokenizer",
+            "text": "けしき"
+          }
+        ],
+        "surface": "景色",
+        "text_range": {
+          "end": 87,
+          "start": 81
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 90,
+          "start": 87
+        }
+      },
+      {
+        "base_form": "見る",
+        "pos": "動詞,自立",
+        "reading": "み",
+        "ruby": [
+          {
+            "range": {
+              "end": 93,
+              "start": 90
+            },
+            "source": "Tokenizer",
+            "text": "み"
+          }
+        ],
+        "surface": "見",
+        "text_range": {
+          "end": 93,
+          "start": 90
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 96,
+          "start": 93
+        }
+      },
+      {
+        "base_form": "みる",
+        "pos": "動詞,非自立",
+        "reading": "み",
+        "ruby": [],
+        "surface": "み",
+        "text_range": {
+          "end": 99,
+          "start": 96
+        }
+      },
+      {
+        "base_form": "たい",
+        "pos": "助動詞",
+        "reading": "たい",
+        "ruby": [],
+        "surface": "たい",
+        "text_range": {
+          "end": 105,
+          "start": 99
+        }
+      },
+      {
+        "base_form": "ん",
+        "pos": "名詞,非自立,一般",
+        "reading": "ん",
+        "ruby": [],
+        "surface": "ん",
+        "text_range": {
+          "end": 108,
+          "start": 105
+        }
+      },
+      {
+        "base_form": "だ",
+        "pos": "助動詞",
+        "reading": "だ",
+        "ruby": [],
+        "surface": "だ",
+        "text_range": {
+          "end": 111,
+          "start": 108
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 114,
+          "start": 111
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "この道をまっすぐ行って、\n二つ目の角を右です。",
+    "text": "この道をまっすぐ行って、\n二つ目の角を右です。",
+    "tokens": [
+      {
+        "base_form": "この",
+        "pos": "連体詞",
+        "reading": "この",
+        "ruby": [],
+        "surface": "この",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "道",
+        "pos": "名詞,一般",
+        "reading": "みち",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "みち"
+          }
+        ],
+        "surface": "道",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "まっすぐ",
+        "pos": "副詞,助詞類接続",
+        "reading": "まっすぐ",
+        "ruby": [],
+        "surface": "まっすぐ",
+        "text_range": {
+          "end": 24,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "行く",
+        "pos": "動詞,自立",
+        "reading": "いっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 27,
+              "start": 24
+            },
+            "source": "Tokenizer",
+            "text": "い"
+          }
+        ],
+        "surface": "行っ",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "二つ",
+        "pos": "名詞,一般",
+        "reading": "ふたつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 40,
+              "start": 37
+            },
+            "source": "Tokenizer",
+            "text": "ふた"
+          }
+        ],
+        "surface": "二つ",
+        "text_range": {
+          "end": 43,
+          "start": 37
+        }
+      },
+      {
+        "base_form": "目",
+        "pos": "名詞,接尾,一般",
+        "reading": "め",
+        "ruby": [
+          {
+            "range": {
+              "end": 46,
+              "start": 43
+            },
+            "source": "Tokenizer",
+            "text": "め"
+          }
+        ],
+        "surface": "目",
+        "text_range": {
+          "end": 46,
+          "start": 43
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 49,
+          "start": 46
+        }
+      },
+      {
+        "base_form": "角",
+        "pos": "名詞,一般",
+        "reading": "かく",
+        "ruby": [
+          {
+            "range": {
+              "end": 52,
+              "start": 49
+            },
+            "source": "Tokenizer",
+            "text": "かく"
+          }
+        ],
+        "surface": "角",
+        "text_range": {
+          "end": 52,
+          "start": 49
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 55,
+          "start": 52
+        }
+      },
+      {
+        "base_form": "右",
+        "pos": "名詞,一般",
+        "reading": "みぎ",
+        "ruby": [
+          {
+            "range": {
+              "end": 58,
+              "start": 55
+            },
+            "source": "Tokenizer",
+            "text": "みぎ"
+          }
+        ],
+        "surface": "右",
+        "text_range": {
+          "end": 58,
+          "start": 55
+        }
+      },
+      {
+        "base_form": "です",
+        "pos": "助動詞",
+        "reading": "です",
+        "ruby": [],
+        "surface": "です",
+        "text_range": {
+          "end": 64,
+          "start": 58
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 67,
+          "start": 64
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "彼女の笑顔が忘れられない。",
+    "text": "彼女の笑顔が忘れられない。",
+    "tokens": [
+      {
+        "base_form": "彼女",
+        "pos": "名詞,代名詞,一般",
+        "reading": "かのじょ",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "かのじょ"
+          }
+        ],
+        "surface": "彼女",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "笑顔",
+        "pos": "名詞,一般",
+        "reading": "えがお",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "えがお"
+          }
+        ],
+        "surface": "笑顔",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "忘れる",
+        "pos": "動詞,自立",
+        "reading": "わすれ",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 18
+            },
+            "source": "Tokenizer",
+            "text": "わす"
+          }
+        ],
+        "surface": "忘れ",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "られる",
+        "pos": "動詞,接尾",
+        "reading": "られ",
+        "ruby": [],
+        "surface": "られ",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "ない",
+        "pos": "助動詞",
+        "reading": "ない",
+        "ruby": [],
+        "surface": "ない",
+        "text_range": {
+          "end": 36,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "大丈夫、心配しないで。",
+    "text": "大丈夫、心配しないで。",
+    "tokens": [
+      {
+        "base_form": "大丈夫",
+        "pos": "名詞,形容動詞語幹",
+        "reading": "だいじょうぶ",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "だいじょうぶ"
+          }
+        ],
+        "surface": "大丈夫",
+        "text_range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "心配",
+        "pos": "名詞,サ変接続",
+        "reading": "しんぱい",
+        "ruby": [
+          {
+            "range": {
+              "end": 18,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "しんぱい"
+          }
+        ],
+        "surface": "心配",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "する",
+        "pos": "動詞,自立",
+        "reading": "し",
+        "ruby": [],
+        "surface": "し",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "ない",
+        "pos": "助動詞",
+        "reading": "ない",
+        "ruby": [],
+        "surface": "ない",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "で",
+        "pos": "助詞,接続助詞",
+        "reading": "で",
+        "ruby": [],
+        "surface": "で",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "魔法なんて存在しないと思っていた。",
+    "text": "魔法なんて存在しないと思っていた。",
+    "tokens": [
+      {
+        "base_form": "魔法",
+        "pos": "名詞,一般",
+        "reading": "まほう",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "まほう"
+          }
+        ],
+        "surface": "魔法",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "なんて",
+        "pos": "助詞,副助詞",
+        "reading": "なんて",
+        "ruby": [],
+        "surface": "なんて",
+        "text_range": {
+          "end": 15,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "存在",
+        "pos": "名詞,サ変接続",
+        "reading": "そんざい",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "そんざい"
+          }
+        ],
+        "surface": "存在",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "する",
+        "pos": "動詞,自立",
+        "reading": "し",
+        "ruby": [],
+        "surface": "し",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "ない",
+        "pos": "助動詞",
+        "reading": "ない",
+        "ruby": [],
+        "surface": "ない",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "と",
+        "pos": "助詞,格助詞,引用",
+        "reading": "と",
+        "ruby": [],
+        "surface": "と",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "思う",
+        "pos": "動詞,自立",
+        "reading": "おもっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 36,
+              "start": 33
+            },
+            "source": "Tokenizer",
+            "text": "おも"
+          }
+        ],
+        "surface": "思っ",
+        "text_range": {
+          "end": 39,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      },
+      {
+        "base_form": "いる",
+        "pos": "動詞,非自立",
+        "reading": "い",
+        "ruby": [],
+        "surface": "い",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 48,
+          "start": 45
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 51,
+          "start": 48
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "春になったら、桜を見に行こう。",
+    "text": "春になったら、桜を見に行こう。",
+    "tokens": [
+      {
+        "base_form": "春",
+        "pos": "名詞,一般",
+        "reading": "はる",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "はる"
+          }
+        ],
+        "surface": "春",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "なる",
+        "pos": "動詞,自立",
+        "reading": "なっ",
+        "ruby": [],
+        "surface": "なっ",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "たら",
+        "ruby": [],
+        "surface": "たら",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "桜",
+        "pos": "名詞,一般",
+        "reading": "さくら",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "さくら"
+          }
+        ],
+        "surface": "桜",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "見る",
+        "pos": "動詞,自立",
+        "reading": "み",
+        "ruby": [
+          {
+            "range": {
+              "end": 30,
+              "start": 27
+            },
+            "source": "Tokenizer",
+            "text": "み"
+          }
+        ],
+        "surface": "見",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "行く",
+        "pos": "動詞,自立",
+        "reading": "いこ",
+        "ruby": [
+          {
+            "range": {
+              "end": 36,
+              "start": 33
+            },
+            "source": "Tokenizer",
+            "text": "い"
+          }
+        ],
+        "surface": "行こ",
+        "text_range": {
+          "end": 39,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "う",
+        "pos": "助動詞",
+        "reading": "う",
+        "ruby": [],
+        "surface": "う",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "何回言えばわかるの？",
+    "text": "何回言えばわかるの？",
+    "tokens": [
+      {
+        "base_form": "何回",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "なんかい",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "なん"
+          },
+          {
+            "range": {
+              "end": 6,
+              "start": 3
+            },
+            "source": "Tokenizer",
+            "text": "かい"
+          }
+        ],
+        "surface": "何回",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "言う",
+        "pos": "動詞,自立",
+        "reading": "いえ",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "い"
+          }
+        ],
+        "surface": "言え",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "ば",
+        "pos": "助詞,接続助詞",
+        "reading": "ば",
+        "ruby": [],
+        "surface": "ば",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "わかる",
+        "pos": "動詞,自立",
+        "reading": "わかる",
+        "ruby": [],
+        "surface": "わかる",
+        "text_range": {
+          "end": 24,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,終助詞",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "？",
+        "pos": "記号,一般",
+        "reading": "？",
+        "ruby": [],
+        "surface": "？",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "失礼します。",
+    "text": "失礼します。",
+    "tokens": [
+      {
+        "base_form": "失礼",
+        "pos": "名詞,サ変接続",
+        "reading": "しつれい",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "しつれい"
+          }
+        ],
+        "surface": "失礼",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "する",
+        "pos": "動詞,自立",
+        "reading": "し",
+        "ruby": [],
+        "surface": "し",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ます",
+        "ruby": [],
+        "surface": "ます",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "本日は晴天なり。",
+    "text": "本日は晴天なり。",
+    "tokens": [
+      {
+        "base_form": "本日",
+        "pos": "名詞,副詞可能",
+        "reading": "ほんじつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ほんじつ"
+          }
+        ],
+        "surface": "本日",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "晴天",
+        "pos": "名詞,一般",
+        "reading": "せいてん",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "せいてん"
+          }
+        ],
+        "surface": "晴天",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "なり",
+        "pos": "助動詞",
+        "reading": "なり",
+        "ruby": [],
+        "surface": "なり",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "静かにしてください、図書室ですよ。",
+    "text": "静かにしてください、図書室ですよ。",
+    "tokens": [
+      {
+        "base_form": "静か",
+        "pos": "名詞,形容動詞語幹",
+        "reading": "しずか",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "しず"
+          }
+        ],
+        "surface": "静か",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "する",
+        "pos": "動詞,自立",
+        "reading": "し",
+        "ruby": [],
+        "surface": "し",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "くださる",
+        "pos": "動詞,非自立",
+        "reading": "ください",
+        "ruby": [],
+        "surface": "ください",
+        "text_range": {
+          "end": 27,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "図書",
+        "pos": "名詞,一般",
+        "reading": "としょ",
+        "ruby": [
+          {
+            "range": {
+              "end": 36,
+              "start": 30
+            },
+            "source": "Tokenizer",
+            "text": "としょ"
+          }
+        ],
+        "surface": "図書",
+        "text_range": {
+          "end": 36,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "室",
+        "pos": "名詞,接尾,一般",
+        "reading": "しつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 39,
+              "start": 36
+            },
+            "source": "Tokenizer",
+            "text": "しつ"
+          }
+        ],
+        "surface": "室",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      },
+      {
+        "base_form": "です",
+        "pos": "助動詞",
+        "reading": "です",
+        "ruby": [],
+        "surface": "です",
+        "text_range": {
+          "end": 45,
+          "start": 39
+        }
+      },
+      {
+        "base_form": "よ",
+        "pos": "助詞,終助詞",
+        "reading": "よ",
+        "ruby": [],
+        "surface": "よ",
+        "text_range": {
+          "end": 48,
+          "start": 45
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 51,
+          "start": 48
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "子供の頃、ここでよく遊んだ。",
+    "text": "子供の頃、ここでよく遊んだ。",
+    "tokens": [
+      {
+        "base_form": "子供",
+        "pos": "名詞,一般",
+        "reading": "こども",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "こども"
+          }
+        ],
+        "surface": "子供",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "頃",
+        "pos": "名詞,非自立,副詞可能",
+        "reading": "ころ",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "ころ"
+          }
+        ],
+        "surface": "頃",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "ここ",
+        "pos": "名詞,代名詞,一般",
+        "reading": "ここ",
+        "ruby": [],
+        "surface": "ここ",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "で",
+        "pos": "助詞,格助詞,一般",
+        "reading": "で",
+        "ruby": [],
+        "surface": "で",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "よく",
+        "pos": "副詞,一般",
+        "reading": "よく",
+        "ruby": [],
+        "surface": "よく",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "遊ぶ",
+        "pos": "動詞,自立",
+        "reading": "あそん",
+        "ruby": [
+          {
+            "range": {
+              "end": 33,
+              "start": 30
+            },
+            "source": "Tokenizer",
+            "text": "あそ"
+          }
+        ],
+        "surface": "遊ん",
+        "text_range": {
+          "end": 36,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "だ",
+        "pos": "助動詞",
+        "reading": "だ",
+        "ruby": [],
+        "surface": "だ",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "約束の時間まで、\nあと五分しかない！",
+    "text": "約束の時間まで、\nあと五分しかない！",
+    "tokens": [
+      {
+        "base_form": "約束",
+        "pos": "名詞,サ変接続",
+        "reading": "やくそく",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "やくそく"
+          }
+        ],
+        "surface": "約束",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "時間",
+        "pos": "名詞,副詞可能",
+        "reading": "じかん",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "じかん"
+          }
+        ],
+        "surface": "時間",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "まで",
+        "pos": "助詞,副助詞",
+        "reading": "まで",
+        "ruby": [],
+        "surface": "まで",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "あと",
+        "pos": "名詞,一般",
+        "reading": "あと",
+        "ruby": [],
+        "surface": "あと",
+        "text_range": {
+          "end": 31,
+          "start": 25
+        }
+      },
+      {
+        "base_form": "五分",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "ごふん",
+        "ruby": [
+          {
+            "range": {
+              "end": 34,
+              "start": 31
+            },
+            "source": "Tokenizer",
+            "text": "ご"
+          },
+          {
+            "range": {
+              "end": 37,
+              "start": 34
+            },
+            "source": "Tokenizer",
+            "text": "ふん"
+          }
+        ],
+        "surface": "五分",
+        "text_range": {
+          "end": 37,
+          "start": 31
+        }
+      },
+      {
+        "base_form": "しか",
+        "pos": "助詞,係助詞",
+        "reading": "しか",
+        "ruby": [],
+        "surface": "しか",
+        "text_range": {
+          "end": 43,
+          "start": 37
+        }
+      },
+      {
+        "base_form": "ない",
+        "pos": "形容詞,自立",
+        "reading": "ない",
+        "ruby": [],
+        "surface": "ない",
+        "text_range": {
+          "end": 49,
+          "start": 43
+        }
+      },
+      {
+        "base_form": "！",
+        "pos": "記号,一般",
+        "reading": "！",
+        "ruby": [],
+        "surface": "！",
+        "text_range": {
+          "end": 52,
+          "start": 49
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "ドイツ語とフランス語を話せます。",
+    "text": "ドイツ語とフランス語を話せます。",
+    "tokens": [
+      {
+        "base_form": "ドイツ",
+        "pos": "名詞,固有名詞,地域,国",
+        "reading": "どいつ",
+        "ruby": [],
+        "surface": "ドイツ",
+        "text_range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "語",
+        "pos": "名詞,接尾,一般",
+        "reading": "ご",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "ご"
+          }
+        ],
+        "surface": "語",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "と",
+        "pos": "助詞,並立助詞",
+        "reading": "と",
+        "ruby": [],
+        "surface": "と",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "フランス語",
+        "pos": "名詞,一般",
+        "reading": "ふらんすご",
+        "ruby": [
+          {
+            "range": {
+              "end": 30,
+              "start": 27
+            },
+            "source": "Tokenizer",
+            "text": "ご"
+          }
+        ],
+        "surface": "フランス語",
+        "text_range": {
+          "end": 30,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "話せる",
+        "pos": "動詞,自立",
+        "reading": "はなせ",
+        "ruby": [
+          {
+            "range": {
+              "end": 36,
+              "start": 33
+            },
+            "source": "Tokenizer",
+            "text": "はな"
+          }
+        ],
+        "surface": "話せ",
+        "text_range": {
+          "end": 39,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ます",
+        "ruby": [],
+        "surface": "ます",
+        "text_range": {
+          "end": 45,
+          "start": 39
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 48,
+          "start": 45
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "星がきれいに見える夜だ。",
+    "text": "星がきれいに見える夜だ。",
+    "tokens": [
+      {
+        "base_form": "星",
+        "pos": "名詞,一般",
+        "reading": "ほし",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ほし"
+          }
+        ],
+        "surface": "星",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "きれい",
+        "pos": "名詞,形容動詞語幹",
+        "reading": "きれい",
+        "ruby": [],
+        "surface": "きれい",
+        "text_range": {
+          "end": 15,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,副詞化",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "見える",
+        "pos": "動詞,自立",
+        "reading": "みえる",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 18
+            },
+            "source": "Tokenizer",
+            "text": "み"
+          }
+        ],
+        "surface": "見える",
+        "text_range": {
+          "end": 27,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "夜",
+        "pos": "名詞,副詞可能",
+        "reading": "よる",
+        "ruby": [
+          {
+            "range": {
+              "end": 30,
+              "start": 27
+            },
+            "source": "Tokenizer",
+            "text": "よる"
+          }
+        ],
+        "surface": "夜",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "だ",
+        "pos": "助動詞",
+        "reading": "だ",
+        "ruby": [],
+        "surface": "だ",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "友達に手紙を書きました。",
+    "text": "友達に手紙を書きました。",
+    "tokens": [
+      {
+        "base_form": "友達",
+        "pos": "名詞,一般",
+        "reading": "ともだち",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ともだち"
+          }
+        ],
+        "surface": "友達",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "手紙",
+        "pos": "名詞,一般",
+        "reading": "てがみ",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "てがみ"
+          }
+        ],
+        "surface": "手紙",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "書く",
+        "pos": "動詞,自立",
+        "reading": "かき",
+        "ruby": [
+          {
+            "range": {
+              "end": 21,
+              "start": 18
+            },
+            "source": "Tokenizer",
+            "text": "か"
+          }
+        ],
+        "surface": "書き",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "まし",
+        "ruby": [],
+        "surface": "まし",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "新幹線で大阪へ向かう。",
+    "text": "新幹線で大阪へ向かう。",
+    "tokens": [
+      {
+        "base_form": "新幹線",
+        "pos": "名詞,一般",
+        "reading": "しんかんせん",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "しんかんせん"
+          }
+        ],
+        "surface": "新幹線",
+        "text_range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "で",
+        "pos": "助詞,格助詞,一般",
+        "reading": "で",
+        "ruby": [],
+        "surface": "で",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "大阪",
+        "pos": "名詞,固有名詞,地域,一般",
+        "reading": "おおさか",
+        "ruby": [
+          {
+            "range": {
+              "end": 18,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "おおさか"
+          }
+        ],
+        "surface": "大阪",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "へ",
+        "pos": "助詞,格助詞,一般",
+        "reading": "へ",
+        "ruby": [],
+        "surface": "へ",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "向かう",
+        "pos": "動詞,自立",
+        "reading": "むかう",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "む"
+          }
+        ],
+        "surface": "向かう",
+        "text_range": {
+          "end": 30,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "自分の気持ちに正直になれよ。",
+    "text": "自分の気持ちに正直になれよ。",
+    "tokens": [
+      {
+        "base_form": "自分",
+        "pos": "名詞,一般",
+        "reading": "じぶん",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "じぶん"
+          }
+        ],
+        "surface": "自分",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "気持ち",
+        "pos": "名詞,一般",
+        "reading": "きもち",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "きも"
+          }
+        ],
+        "surface": "気持ち",
+        "text_range": {
+          "end": 18,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "正直",
+        "pos": "名詞,形容動詞語幹",
+        "reading": "しょうじき",
+        "ruby": [
+          {
+            "range": {
+              "end": 27,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "しょうじき"
+          }
+        ],
+        "surface": "正直",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "なる",
+        "pos": "動詞,自立",
+        "reading": "なれ",
+        "ruby": [],
+        "surface": "なれ",
+        "text_range": {
+          "end": 36,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "よ",
+        "pos": "助詞,終助詞",
+        "reading": "よ",
+        "ruby": [],
+        "surface": "よ",
+        "text_range": {
+          "end": 39,
+          "start": 36
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "窓を開けてもいいですか？",
+    "text": "窓を開けてもいいですか？",
+    "tokens": [
+      {
+        "base_form": "窓",
+        "pos": "名詞,一般",
+        "reading": "まど",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "まど"
+          }
+        ],
+        "surface": "窓",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "開ける",
+        "pos": "動詞,自立",
+        "reading": "あけ",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "あ"
+          }
+        ],
+        "surface": "開け",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "も",
+        "pos": "助詞,係助詞",
+        "reading": "も",
+        "ruby": [],
+        "surface": "も",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "いい",
+        "pos": "形容詞,非自立",
+        "reading": "いい",
+        "ruby": [],
+        "surface": "いい",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "です",
+        "pos": "助動詞",
+        "reading": "です",
+        "ruby": [],
+        "surface": "です",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "か",
+        "pos": "助詞,副助詞／並立助詞／終助詞",
+        "reading": "か",
+        "ruby": [],
+        "surface": "か",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "？",
+        "pos": "記号,一般",
+        "reading": "？",
+        "ruby": [],
+        "surface": "？",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "料理を作るのが好きです。",
+    "text": "料理を作るのが好きです。",
+    "tokens": [
+      {
+        "base_form": "料理",
+        "pos": "名詞,サ変接続",
+        "reading": "りょうり",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "りょうり"
+          }
+        ],
+        "surface": "料理",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "作る",
+        "pos": "動詞,自立",
+        "reading": "つくる",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "つく"
+          }
+        ],
+        "surface": "作る",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "名詞,非自立,一般",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "好き",
+        "pos": "名詞,形容動詞語幹",
+        "reading": "すき",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "す"
+          }
+        ],
+        "surface": "好き",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "です",
+        "pos": "助動詞",
+        "reading": "です",
+        "ruby": [],
+        "surface": "です",
+        "text_range": {
+          "end": 33,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "犬を二匹飼っています。",
+    "text": "犬を二匹飼っています。",
+    "tokens": [
+      {
+        "base_form": "犬",
+        "pos": "名詞,一般",
+        "reading": "いぬ",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "いぬ"
+          }
+        ],
+        "surface": "犬",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "二匹",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "にひき",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "に"
+          },
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "ひき"
+          }
+        ],
+        "surface": "二匹",
+        "text_range": {
+          "end": 12,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "飼う",
+        "pos": "動詞,自立",
+        "reading": "かっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 12
+            },
+            "source": "Tokenizer",
+            "text": "か"
+          }
+        ],
+        "surface": "飼っ",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "いる",
+        "pos": "動詞,非自立",
+        "reading": "い",
+        "ruby": [],
+        "surface": "い",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "ます",
+        "pos": "助動詞",
+        "reading": "ます",
+        "ruby": [],
+        "surface": "ます",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "部屋を片付けなさい！",
+    "text": "部屋を片付けなさい！",
+    "tokens": [
+      {
+        "base_form": "部屋",
+        "pos": "名詞,一般",
+        "reading": "へや",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "へや"
+          }
+        ],
+        "surface": "部屋",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "を",
+        "pos": "助詞,格助詞,一般",
+        "reading": "を",
+        "ruby": [],
+        "surface": "を",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "片付ける",
+        "pos": "動詞,自立",
+        "reading": "かたづけ",
+        "ruby": [
+          {
+            "range": {
+              "end": 15,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "かたづ"
+          }
+        ],
+        "surface": "片付け",
+        "text_range": {
+          "end": 18,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "なさる",
+        "pos": "動詞,非自立",
+        "reading": "なさい",
+        "ruby": [],
+        "surface": "なさい",
+        "text_range": {
+          "end": 27,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "！",
+        "pos": "記号,一般",
+        "reading": "！",
+        "ruby": [],
+        "surface": "！",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "もう少しだけ、ここにいさせて。",
+    "text": "もう少しだけ、ここにいさせて。",
+    "tokens": [
+      {
+        "base_form": "もう少し",
+        "pos": "副詞,助詞類接続",
+        "reading": "もうすこし",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "すこ"
+          }
+        ],
+        "surface": "もう少し",
+        "text_range": {
+          "end": 12,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "だけ",
+        "pos": "助詞,副助詞",
+        "reading": "だけ",
+        "ruby": [],
+        "surface": "だけ",
+        "text_range": {
+          "end": 18,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "、",
+        "pos": "記号,読点",
+        "reading": "、",
+        "ruby": [],
+        "surface": "、",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "ここ",
+        "pos": "名詞,代名詞,一般",
+        "reading": "ここ",
+        "ruby": [],
+        "surface": "ここ",
+        "text_range": {
+          "end": 27,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 30,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "いる",
+        "pos": "動詞,自立",
+        "reading": "い",
+        "ruby": [],
+        "surface": "い",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "させる",
+        "pos": "動詞,接尾",
+        "reading": "させ",
+        "ruby": [],
+        "surface": "させ",
+        "text_range": {
+          "end": 39,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 42,
+          "start": 39
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "海の向こうには何があるんだろう。",
+    "text": "海の向こうには何があるんだろう。",
+    "tokens": [
+      {
+        "base_form": "海",
+        "pos": "名詞,一般",
+        "reading": "うみ",
+        "ruby": [
+          {
+            "range": {
+              "end": 3,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "うみ"
+          }
+        ],
+        "surface": "海",
+        "text_range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 6,
+          "start": 3
+        }
+      },
+      {
+        "base_form": "向こう",
+        "pos": "名詞,一般",
+        "reading": "むこう",
+        "ruby": [
+          {
+            "range": {
+              "end": 9,
+              "start": 6
+            },
+            "source": "Tokenizer",
+            "text": "む"
+          }
+        ],
+        "surface": "向こう",
+        "text_range": {
+          "end": 15,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 21,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "何",
+        "pos": "名詞,代名詞,一般",
+        "reading": "なに",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "なに"
+          }
+        ],
+        "surface": "何",
+        "text_range": {
+          "end": 24,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "が",
+        "pos": "助詞,格助詞,一般",
+        "reading": "が",
+        "ruby": [],
+        "surface": "が",
+        "text_range": {
+          "end": 27,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "ある",
+        "pos": "動詞,自立",
+        "reading": "ある",
+        "ruby": [],
+        "surface": "ある",
+        "text_range": {
+          "end": 33,
+          "start": 27
+        }
+      },
+      {
+        "base_form": "ん",
+        "pos": "名詞,非自立,一般",
+        "reading": "ん",
+        "ruby": [],
+        "surface": "ん",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      },
+      {
+        "base_form": "だ",
+        "pos": "助動詞",
+        "reading": "だろ",
+        "ruby": [],
+        "surface": "だろ",
+        "text_range": {
+          "end": 42,
+          "start": 36
+        }
+      },
+      {
+        "base_form": "う",
+        "pos": "助動詞",
+        "reading": "う",
+        "ruby": [],
+        "surface": "う",
+        "text_range": {
+          "end": 45,
+          "start": 42
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 48,
+          "start": 45
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "今年の夏は特に暑かった。",
+    "text": "今年の夏は特に暑かった。",
+    "tokens": [
+      {
+        "base_form": "今年",
+        "pos": "名詞,副詞可能",
+        "reading": "ことし",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ことし"
+          }
+        ],
+        "surface": "今年",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "夏",
+        "pos": "名詞,一般",
+        "reading": "なつ",
+        "ruby": [
+          {
+            "range": {
+              "end": 12,
+              "start": 9
+            },
+            "source": "Tokenizer",
+            "text": "なつ"
+          }
+        ],
+        "surface": "夏",
+        "text_range": {
+          "end": 12,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 15,
+          "start": 12
+        }
+      },
+      {
+        "base_form": "特に",
+        "pos": "副詞,一般",
+        "reading": "とくに",
+        "ruby": [
+          {
+            "range": {
+              "end": 18,
+              "start": 15
+            },
+            "source": "Tokenizer",
+            "text": "とく"
+          }
+        ],
+        "surface": "特に",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "暑い",
+        "pos": "形容詞,自立",
+        "reading": "あつかっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "あつ"
+          }
+        ],
+        "surface": "暑かっ",
+        "text_range": {
+          "end": 30,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "た",
+        "pos": "助動詞",
+        "reading": "た",
+        "ruby": [],
+        "surface": "た",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 36,
+          "start": 33
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "3本目の電車に乗ってください。",
+    "text": "3本目の電車に乗ってください。",
+    "tokens": [
+      {
+        "base_form": "3本",
+        "pos": "名詞,接尾,助数詞",
+        "reading": "ぼん",
+        "ruby": [
+          {
+            "range": {
+              "end": 4,
+              "start": 1
+            },
+            "source": "Tokenizer",
+            "text": "ぼん"
+          }
+        ],
+        "surface": "3本",
+        "text_range": {
+          "end": 4,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "目",
+        "pos": "名詞,接尾,一般",
+        "reading": "め",
+        "ruby": [
+          {
+            "range": {
+              "end": 7,
+              "start": 4
+            },
+            "source": "Tokenizer",
+            "text": "め"
+          }
+        ],
+        "surface": "目",
+        "text_range": {
+          "end": 7,
+          "start": 4
+        }
+      },
+      {
+        "base_form": "の",
+        "pos": "助詞,連体化",
+        "reading": "の",
+        "ruby": [],
+        "surface": "の",
+        "text_range": {
+          "end": 10,
+          "start": 7
+        }
+      },
+      {
+        "base_form": "電車",
+        "pos": "名詞,一般",
+        "reading": "でんしゃ",
+        "ruby": [
+          {
+            "range": {
+              "end": 16,
+              "start": 10
+            },
+            "source": "Tokenizer",
+            "text": "でんしゃ"
+          }
+        ],
+        "surface": "電車",
+        "text_range": {
+          "end": 16,
+          "start": 10
+        }
+      },
+      {
+        "base_form": "に",
+        "pos": "助詞,格助詞,一般",
+        "reading": "に",
+        "ruby": [],
+        "surface": "に",
+        "text_range": {
+          "end": 19,
+          "start": 16
+        }
+      },
+      {
+        "base_form": "乗る",
+        "pos": "動詞,自立",
+        "reading": "のっ",
+        "ruby": [
+          {
+            "range": {
+              "end": 22,
+              "start": 19
+            },
+            "source": "Tokenizer",
+            "text": "の"
+          }
+        ],
+        "surface": "乗っ",
+        "text_range": {
+          "end": 25,
+          "start": 19
+        }
+      },
+      {
+        "base_form": "て",
+        "pos": "助詞,接続助詞",
+        "reading": "て",
+        "ruby": [],
+        "surface": "て",
+        "text_range": {
+          "end": 28,
+          "start": 25
+        }
+      },
+      {
+        "base_form": "くださる",
+        "pos": "動詞,非自立",
+        "reading": "ください",
+        "ruby": [],
+        "surface": "ください",
+        "text_range": {
+          "end": 40,
+          "start": 28
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 43,
+          "start": 40
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "ありがとう。また明日。",
+    "text": "ありがとう。また明日。",
+    "tokens": [
+      {
+        "base_form": "ありがとう",
+        "pos": "感動詞",
+        "reading": "ありがとう",
+        "ruby": [],
+        "surface": "ありがとう",
+        "text_range": {
+          "end": 15,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 18,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "また",
+        "pos": "接続詞",
+        "reading": "また",
+        "ruby": [],
+        "surface": "また",
+        "text_range": {
+          "end": 24,
+          "start": 18
+        }
+      },
+      {
+        "base_form": "明日",
+        "pos": "名詞,副詞可能",
+        "reading": "あした",
+        "ruby": [
+          {
+            "range": {
+              "end": 30,
+              "start": 24
+            },
+            "source": "Tokenizer",
+            "text": "あした"
+          }
+        ],
+        "surface": "明日",
+        "text_range": {
+          "end": 30,
+          "start": 24
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      }
+    ]
+  },
+  {
+    "given": [],
+    "input": "物語はここから始まる。",
+    "text": "物語はここから始まる。",
+    "tokens": [
+      {
+        "base_form": "物語",
+        "pos": "名詞,一般",
+        "reading": "ものがたり",
+        "ruby": [
+          {
+            "range": {
+              "end": 6,
+              "start": 0
+            },
+            "source": "Tokenizer",
+            "text": "ものがたり"
+          }
+        ],
+        "surface": "物語",
+        "text_range": {
+          "end": 6,
+          "start": 0
+        }
+      },
+      {
+        "base_form": "は",
+        "pos": "助詞,係助詞",
+        "reading": "は",
+        "ruby": [],
+        "surface": "は",
+        "text_range": {
+          "end": 9,
+          "start": 6
+        }
+      },
+      {
+        "base_form": "ここ",
+        "pos": "名詞,代名詞,一般",
+        "reading": "ここ",
+        "ruby": [],
+        "surface": "ここ",
+        "text_range": {
+          "end": 15,
+          "start": 9
+        }
+      },
+      {
+        "base_form": "から",
+        "pos": "助詞,格助詞,一般",
+        "reading": "から",
+        "ruby": [],
+        "surface": "から",
+        "text_range": {
+          "end": 21,
+          "start": 15
+        }
+      },
+      {
+        "base_form": "始まる",
+        "pos": "動詞,自立",
+        "reading": "はじまる",
+        "ruby": [
+          {
+            "range": {
+              "end": 24,
+              "start": 21
+            },
+            "source": "Tokenizer",
+            "text": "はじ"
+          }
+        ],
+        "surface": "始まる",
+        "text_range": {
+          "end": 30,
+          "start": 21
+        }
+      },
+      {
+        "base_form": "。",
+        "pos": "記号,句点",
+        "reading": "。",
+        "ruby": [],
+        "surface": "。",
+        "text_range": {
+          "end": 33,
+          "start": 30
+        }
+      }
+    ]
+  }
+]
