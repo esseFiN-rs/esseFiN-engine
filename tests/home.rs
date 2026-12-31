@@ -277,6 +277,25 @@ fn what_is_watched_on_another_device_shows_here() {
     });
 }
 
+/// Nothing was begun yet: there is no row that could say what it waits for.
+#[test]
+fn the_first_thing_somebody_watches_brings_its_row() {
+    run(async {
+        let fake = fake_server::start(0).await;
+        for path in ["/UserItems/Resume", "/Shows/NextUp"] {
+            let nothing = Answer::Json(json!({ "Items": [], "TotalRecordCount": 0 }));
+            fake.rule(Rule { path: path.into(), answer: nothing, ..Default::default() });
+        }
+        let home = Home::with(signed_in(&fake).await, Timing { settle: Duration::from_millis(50), ..QUIET });
+        let mut watch = home.watch();
+        let s = loaded(&mut watch).await;
+        assert!(row(&s, "resume").is_none() && row(&s, "nextup").is_none(), "{:?}", ids(&s));
+        fake.clear();
+        home.apply(&watched("whatever"));
+        until(&mut watch, "the row", |s| row(s, "resume").is_some()).await;
+    });
+}
+
 #[test]
 fn new_things_in_a_library_bring_the_rows_up_to_date() {
     run(async {

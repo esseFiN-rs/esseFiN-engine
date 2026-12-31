@@ -128,7 +128,7 @@ impl Home {
         match message["MessageType"].as_str().unwrap_or_default() {
             "UserDataChanged" => {
                 self.mark(message);
-                if sections::user_data_affects(&self.0.state.borrow().rows) {
+                if sections::user_data_affects(&self.kinds()) {
                     self.load_in(self.0.timing.settle, 0);
                 }
             }
@@ -150,6 +150,10 @@ impl Home {
         if self.0.state.borrow().loading {
             tasks.meanwhile.push(message.clone());
         }
+    }
+
+    fn kinds(&self) -> Vec<SectionKind> {
+        sections::sections_from_settings(&self.0.session.settings.home_sections(false))
     }
 
     /// In place of whatever is planned.
@@ -176,7 +180,7 @@ impl Home {
             latest_excludes: s.configuration().latest_items_excludes.unwrap_or_default(),
             user_id: s.user_id(),
         };
-        let kinds = sections::sections_from_settings(&s.settings.home_sections(false));
+        let kinds = self.kinds();
         let mut tasks = self.0.tasks.lock();
         tasks.turn += 1;
         // The server may answer before it has taken a mark that is on its way to it.

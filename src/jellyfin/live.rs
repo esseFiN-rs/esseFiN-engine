@@ -22,7 +22,7 @@ pub enum News {
     /// The connection was lost and is there again: something may have been missed.
     Back,
     /// The user marked something that belongs in other rows from now on, and the server has it
-    /// (`marks.rs`): the rows are asked for again at once.
+    /// (`marks.rs`), or stopped watching something: the rows are asked for again at once.
     Marked,
     /// Episodes are hidden or shown in another way than before (`spoilers.rs`): the same items,
     /// drawn anew.

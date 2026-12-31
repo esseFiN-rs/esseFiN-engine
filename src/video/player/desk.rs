@@ -27,6 +27,7 @@ use super::finder::{self, FinderState};
 use super::{Keys, failed, rules, sleep, tracks};
 use crate::jellyfin::images;
 use crate::jellyfin::items;
+use crate::jellyfin::live::News;
 use crate::text::format;
 use crate::video::core::sound::device_choices;
 use crate::video::core::{CoreEvent, LoadGate, PlaybackState, Task, every, later};
@@ -542,6 +543,8 @@ impl Desk {
         self.reset_up_next();
         self.hide_skip();
         self.offers.segments.borrow_mut().stop();
+        // (The server knows where it stopped. Nobody may be listening.)
+        let _ = self.ctx.session.live.teller().send(News::Marked);
         let coming = self.ctx.playback.next_item().filter(|_| next);
         match coming {
             // The next video comes: its artwork covers the picture meanwhile (PLAY-105).

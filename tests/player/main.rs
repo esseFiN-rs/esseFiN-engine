@@ -17,6 +17,7 @@ mod stage;
 
 use std::time::{Duration, Instant};
 
+use essefin_engine::jellyfin::live::News;
 use essefin_engine::video::player::keys::PlayerKey;
 use essefin_engine::video::player::{Around, Asks, Frame, FrameTarget, Menu, PlayOptions, Player, PlayerEvent, PlayerState, Wants};
 use essefin_engine::video::queue::RepeatMode;
@@ -376,6 +377,23 @@ fn a_mark_from_elsewhere_shows() {
         s.until("no heart", |p| p.playing.as_ref().is_some_and(|p| !p.favorite)).await;
         let asked = format!("/UserFavoriteItems/{id}");
         s.until("the server knows", |_| s.fake.seen().iter().any(|r| r.method == "DELETE" && r.path == asked)).await;
+    });
+}
+
+/// The pages ask again at once: "Continue watching" is another one now.
+#[test]
+fn the_pages_hear_of_what_was_watched() {
+    tell(async |s| {
+        let mut news = s.session.live.listen();
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        s.player.stop();
+        let heard = async {
+            while !matches!(news.recv().await, Ok(News::Marked)) {}
+        };
+        tokio::time::timeout(Duration::from_secs(5), heard).await.expect("the news in time");
+        assert!(s.fake.seen().iter().any(|r| r.path == "/Sessions/Playing/Stopped"), "the server knows it by then");
     });
 }
 

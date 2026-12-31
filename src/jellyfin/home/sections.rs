@@ -45,16 +45,6 @@ impl SectionKind {
     }
 }
 
-/// What a row refreshes on (SHELL-074).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Monitor {
-    VideoPlayback,
-    AudioPlayback,
-    MarkPlayed,
-    MarkFavorite,
-    LibraryChanged,
-}
-
 /// Row presentation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowStyle {
@@ -90,7 +80,8 @@ pub struct Row {
     pub style: RowStyle,
     pub items: Vec<BaseItemDto>,
     pub card: CardOptions,
-    pub monitors: Vec<Monitor>,
+    /// New things in the library belong in it.
+    pub follows_library: bool,
     /// Parent folder for LibraryChanged filtering.
     pub parent_id: Option<String>,
     pub click: RowClick,
@@ -232,7 +223,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                 overlay_text: false,
                 ..Default::default()
             },
-            monitors: vec![],
+            follows_library: false,
             parent_id: None,
             click: RowClick::Link,
         }],
@@ -244,7 +235,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
             style: RowStyle::Buttons,
             items: views.to_vec(),
             card: CardOptions::default(),
-            monitors: vec![],
+            follows_library: false,
             parent_id: None,
             click: RowClick::Link,
         }],
@@ -270,10 +261,10 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                     ..Default::default()
                 })
                 .await?;
-            let (key, id, monitors) = match mt {
-                MediaType::Audio => ("HeaderContinueListening", "resumeaudio", vec![Monitor::AudioPlayback, Monitor::MarkPlayed]),
-                MediaType::Book => ("HeaderContinueReading", "resumebook", vec![Monitor::MarkPlayed]),
-                _ => ("HeaderContinueWatching", "resume", vec![Monitor::VideoPlayback, Monitor::MarkPlayed]),
+            let (key, id) = match mt {
+                MediaType::Audio => ("HeaderContinueListening", "resumeaudio"),
+                MediaType::Book => ("HeaderContinueReading", "resumebook"),
+                _ => ("HeaderContinueWatching", "resume"),
             };
             vec![Row {
                 id: id.into(),
@@ -295,7 +286,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                     context: Some("home".into()),
                     ..Default::default()
                 },
-                monitors,
+                follows_library: false,
                 parent_id: None,
                 click: RowClick::Link,
             }]
@@ -324,7 +315,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                     context: Some("home".into()),
                     ..Default::default()
                 },
-                monitors: vec![Monitor::VideoPlayback, Monitor::MarkPlayed],
+                follows_library: false,
                 parent_id: None,
                 click: RowClick::Link,
             }]
@@ -360,7 +351,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                     style: RowStyle::Cards,
                     items,
                     card: latest_card_options(ct),
-                    monitors: vec![Monitor::LibraryChanged],
+                    follows_library: true,
                     parent_id: Some(id),
                     click: RowClick::Link,
                 });
@@ -394,7 +385,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                     style: RowStyle::LiveTvButtons,
                     items: vec![],
                     card: CardOptions::default(),
-                    monitors: vec![],
+                    follows_library: false,
                     parent_id: None,
                     click: RowClick::Link,
                 },
@@ -420,7 +411,7 @@ async fn load_inner(api: &Client, kind: &SectionKind, views: &[BaseItemDto], s: 
                         center_text: true,
                         ..Default::default()
                     },
-                    monitors: vec![],
+                    follows_library: false,
                     parent_id: None,
                     click: RowClick::Link,
                 },
@@ -467,7 +458,7 @@ pub fn recordings_row(items: Vec<BaseItemDto>, active_only: bool) -> Row {
             overlay_more_button: active_only,
             ..Default::default()
         },
-        monitors: vec![],
+        follows_library: false,
         parent_id: None,
         click: if active_only { RowClick::None } else { RowClick::Link },
     }
@@ -477,7 +468,7 @@ pub fn recordings_row(items: Vec<BaseItemDto>, active_only: bool) -> Row {
 /// SHELL-074): only rows monitoring library changes, when items were added or removed and the
 /// row has no parent or its parent is one of the changed folders.
 pub fn library_change_affects(row: &Row, data: &serde_json::Value) -> bool {
-    if !row.monitors.contains(&Monitor::LibraryChanged) {
+    if !row.follows_library {
         return false;
     }
     let list = |k: &str| -> Vec<String> {
@@ -488,17 +479,6 @@ pub fn library_change_affects(row: &Row, data: &serde_json::Value) -> bool {
     }
     let Some(parent) = &row.parent_id else { return true };
     ["FoldersAddedTo", "FoldersRemovedFrom", "CollectionFolders"].iter().any(|k| list(k).iter().any(|f| f == parent))
-}
-
-/// Rows that refresh when local playback of `media_type` stops (`videoplayback` /
-/// `audioplayback` monitors, SHELL-074).
-pub fn playback_stop_affects(rows: &[Row], media_type: Option<&MediaType>) -> bool {
-    let want = match media_type {
-        Some(MediaType::Video) => Monitor::VideoPlayback,
-        Some(MediaType::Audio) => Monitor::AudioPlayback,
-        _ => return false,
-    };
-    rows.iter().any(|r| r.monitors.contains(&want))
 }
 
 /// Patch the user data of every card showing an item of a `UserDataChanged` message (in-place
@@ -551,9 +531,10 @@ pub fn apply_timer_event(rows: &mut [Row], event: TimerEvent, msg: &serde_json::
     changed
 }
 
-/// Rows refreshed (after 10 s) by `UserDataChanged`: `markplayed` / `markfavorite` monitors.
-pub fn user_data_affects(rows: &[Row]) -> bool {
-    rows.iter().any(|r| r.monitors.iter().any(|m| matches!(m, Monitor::MarkPlayed | Monitor::MarkFavorite)))
+/// Whether a home with these sections is read again (after 10 s) on `UserDataChanged`. The
+/// sections, not the rows: what was begun for the first time brings a row that is not there yet.
+pub fn user_data_affects(kinds: &[SectionKind]) -> bool {
+    kinds.iter().any(|k| matches!(k, SectionKind::Resume(_) | SectionKind::NextUp))
 }
 
 /// Latest-row card options per library type (SHELL-087).
@@ -810,7 +791,7 @@ mod tests {
         assert_eq!(k[8], SectionKind::None);
     }
 
-    fn row(id: &str, monitors: Vec<Monitor>, parent: Option<&str>, items: &[&str]) -> Row {
+    fn row(id: &str, follows_library: bool, parent: Option<&str>, items: &[&str]) -> Row {
         Row {
             id: id.into(),
             title_key: "X",
@@ -819,7 +800,7 @@ mod tests {
             style: RowStyle::Cards,
             items: items.iter().map(|i| BaseItemDto { id: Some((*i).into()), ..Default::default() }).collect(),
             card: CardOptions::default(),
-            monitors,
+            follows_library,
             parent_id: parent.map(Into::into),
             click: RowClick::Link,
         }
@@ -850,7 +831,7 @@ mod tests {
 
     #[test]
     fn first_rows_wait_for_the_ones_above() {
-        let r = |id: &str| Answer::Rows(vec![row(id, vec![], None, &["a"])]);
+        let r = |id: &str| Answer::Rows(vec![row(id, false, None, &["a"])]);
         let a = [r("resume"), Answer::Failed, Answer::Rows(vec![]), r("nextup"), Answer::Waiting, r("latest-m")];
         assert_eq!(ids(&arrived(&a, false)), ["resume", "nextup"]);
         assert_eq!(ids(&arrived(&a, true)), ["resume", "nextup", "latest-m"]);
@@ -859,10 +840,10 @@ mod tests {
 
     #[test]
     fn a_refresh_keeps_failed_rows_and_drops_empty_ones() {
-        let old: Vec<Row> = ["resume", "nextup", "latest-m", "latest-t"].iter().map(|i| row(i, vec![], None, &["old"])).collect();
+        let old: Vec<Row> = ["resume", "nextup", "latest-m", "latest-t"].iter().map(|i| row(i, false, None, &["old"])).collect();
         let views = [library("m", Some(CollectionType::Movies)), library("t", Some(CollectionType::Tvshows))];
         let p = parts(&[SectionKind::Resume("Video"), SectionKind::NextUp, SectionKind::LatestMedia], &views, &HomeSettings::default());
-        let a = [Answer::Rows(vec![]), Answer::Failed, Answer::Rows(vec![row("latest-m", vec![], None, &["new"])]), Answer::Failed];
+        let a = [Answer::Rows(vec![]), Answer::Failed, Answer::Rows(vec![row("latest-m", false, None, &["new"])]), Answer::Failed];
         let new = refreshed(&p, &a, &old);
         assert_eq!(ids(&new), ["nextup", "latest-m", "latest-t"]);
         assert_eq!(new[1].items[0].id.as_deref(), Some("new"));
@@ -893,23 +874,21 @@ mod tests {
     }
 
     #[test]
-    fn refresh_monitors() {
-        let latest = row("latest-m", vec![Monitor::LibraryChanged], Some("m"), &[]);
-        let resume = row("resume", vec![Monitor::VideoPlayback, Monitor::MarkPlayed], None, &["a", "b"]);
+    fn what_a_change_brings_up_to_date() {
+        let latest = row("latest-m", true, Some("m"), &[]);
+        let resume = row("resume", false, None, &["a", "b"]);
         let msg = serde_json::json!({ "ItemsAdded": ["x"], "FoldersAddedTo": ["m"] });
         assert!(library_change_affects(&latest, &msg));
         assert!(!library_change_affects(&latest, &serde_json::json!({ "ItemsAdded": ["x"], "FoldersAddedTo": ["o"] })));
         assert!(!library_change_affects(&latest, &serde_json::json!({ "ItemsUpdated": ["x"], "FoldersAddedTo": ["m"] })));
         assert!(!library_change_affects(&resume, &msg));
-        let rows = vec![latest, resume];
-        assert!(playback_stop_affects(&rows, Some(&MediaType::Video)));
-        assert!(!playback_stop_affects(&rows, Some(&MediaType::Audio)));
-        assert!(user_data_affects(&rows));
+        assert!(user_data_affects(&[SectionKind::LatestMedia, SectionKind::NextUp]));
+        assert!(!user_data_affects(&[SectionKind::LatestMedia, SectionKind::SmallLibraryTiles]));
     }
 
     #[test]
     fn user_data_patches_cards() {
-        let mut rows = vec![row("resume", vec![], None, &["a", "b"]), row("nextup", vec![], None, &["b"])];
+        let mut rows = vec![row("resume", false, None, &["a", "b"]), row("nextup", false, None, &["b"])];
         let msg = serde_json::json!({ "UserId": "u", "UserDataList": [{ "ItemId": "b", "Played": true, "IsFavorite": true, "Key": "k" }] });
         assert!(!apply_user_data(&mut rows, "other", &msg));
         assert!(apply_user_data(&mut rows, "u", &msg));
@@ -920,7 +899,7 @@ mod tests {
 
     #[test]
     fn timer_indicators() {
-        let mut rows = vec![row("livetv-onnow", vec![], None, &["p1", "p2"])];
+        let mut rows = vec![row("livetv-onnow", false, None, &["p1", "p2"])];
         let created = serde_json::json!({ "Data": { "Id": "t1", "ProgramId": "p1" } });
         assert!(apply_timer_event(&mut rows, TimerEvent::Created, &created));
         assert_eq!(rows[0].items[0].timer_id.as_deref(), Some("t1"));
