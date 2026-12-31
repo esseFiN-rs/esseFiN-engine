@@ -275,6 +275,7 @@ impl Details {
     /// Puts an entry of the playlist at another place, counted from 0. The page follows.
     pub async fn move_entry(&self, entry: &str, to: usize) -> Result<(), LoadProblem> {
         let Some(playlist) = self.item().and_then(|i| i.id.clone()) else { return Ok(()) };
+        self.0.state.send_if_modified(|s| s.put_entry(entry, to));
         let moved = self.0.session.client.move_item(&playlist, entry, &(to as i32)).await;
         self.load();
         moved.map_err(|e| {

@@ -207,6 +207,20 @@ impl DetailsState {
         true
     }
 
+    /// Puts an entry of the playlist at this place. False: it is there already, or gone.
+    pub(super) fn put_entry(&mut self, entry: &str, to: usize) -> bool {
+        let Some(n) = self.sections.iter().position(|s| matches!(s.look, Look::Playlist)) else { return false };
+        let items = &self.sections[n].row.items;
+        let Some(from) = items.iter().position(|i| i.playlist_item_id.as_deref() == Some(entry)) else { return false };
+        let to = to.min(items.len() - 1);
+        if from != to {
+            let items = Arc::make_mut(&mut Arc::make_mut(&mut self.sections)[n].row.items);
+            let moved = items.remove(from);
+            items.insert(to, moved);
+        }
+        from != to
+    }
+
     /// A playlist or a collection: what is in it can be changed from the menu of its items.
     pub(super) fn is_list(&self) -> bool {
         self.opened.as_ref().is_some_and(|i| matches!(i.r#type, Some(K::Playlist | K::BoxSet)))

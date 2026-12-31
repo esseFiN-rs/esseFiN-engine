@@ -259,8 +259,15 @@ fn a_playlist_can_be_put_in_order() {
         let s = loaded(&mut watch).await;
         assert_eq!(s.sections[0].within, Within::Playlist { id: id(6001), may_edit: true });
         fake.clear();
-        fake.rule(Rule { method: "POST", answer: Answer::Status(204), path: format!("/Playlists/{}/Items/entry0/Move/3", id(6001)), ..Default::default() });
-        page.move_entry("entry0", 3).await.unwrap();
+        fake.rule(Rule { method: "POST", answer: Answer::Status(204), path: format!("/Playlists/{}/Items/entry0/Move/3", id(6001)), delay: Duration::from_millis(200), ..Default::default() });
+        let before = names(&watch.borrow(), Part::List);
+        let moving = page.clone();
+        let moving = tokio::spawn(async move { moving.move_entry("entry0", 3).await });
+        // The entry stands there at once, before the server has said yes.
+        let s = until(&mut watch, "the new order", |s| names(s, Part::List)[3] == before[0]).await;
+        assert_eq!(names(&s, Part::List)[..3], before[1..4]);
+        assert!(!s.loading);
+        moving.await.unwrap().unwrap();
         loaded(&mut watch).await;
         assert_eq!(asked(&fake, &format!("/Playlists/{}/Items", id(6001))).len(), 1, "read again");
     });
