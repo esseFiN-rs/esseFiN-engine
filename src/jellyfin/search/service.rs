@@ -305,7 +305,7 @@ impl Search {
         self.0.state.send_modify(|s| {
             (s.loading, s.old, s.nothing, s.problem) = (true, !s.groups.is_empty(), false, None);
         });
-        let display = self.0.session.user.configuration.as_ref().and_then(|c| c.display_missing_episodes);
+        let display = self.0.session.configuration().display_missing_episodes;
         let queries = plan::queries(&scope, &text, &self.0.session.user_id(), display == Some(true));
         let task = runtime::handle().spawn(find(Arc::downgrade(&self.0), self.0.session.clone(), tasks.turn, text, queries));
         tasks.ask = Some(task.abort_handle());

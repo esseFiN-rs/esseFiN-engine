@@ -477,7 +477,7 @@ fn open_for(d: &Rc<Desk>, item: BaseItemDto, version: Option<&str>) {
 }
 
 fn open(d: &Desk, now: Rc<Video>) {
-    let may_search = items::can_edit_subtitles(&now.item, d.ctx.session.policy());
+    let may_search = items::can_edit_subtitles(&now.item, d.ctx.session.policy().as_ref());
     with(d, |s| *s = State { open: true, run: s.run + 1, may_search, now: Some(now), ..Default::default() });
 }
 

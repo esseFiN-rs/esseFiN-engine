@@ -160,8 +160,8 @@ async fn languages(d: &Rc<Desk>, run: u64) -> bool {
             let sound = with(d, |s| s.now.clone()).is_some_and(|n| japanese_sound(&n));
             let session = &d.ctx.session;
             let last = session.settings.get(LANGUAGE_KEY, true);
-            let wish = session.user.configuration.as_ref().and_then(|c| c.subtitle_language_preference.as_deref());
-            let language = first_language(last.as_deref(), wish, sound, &d.ctx.texts.language(), &cultures);
+            let wish = session.configuration().subtitle_language_preference;
+            let language = first_language(last.as_deref(), wish.as_deref(), sound, &d.ctx.texts.language(), &cultures);
             with(d, |s| s.search = Search { language, cultures });
             true
         }

@@ -98,7 +98,8 @@ pub async fn open_within(session: Arc<Session>, card: BaseItemDto, options: Opti
         None => BaseItemDto { id, ..card },
     };
     session.marks.overlay(std::slice::from_mut(&mut item));
-    let known = entries::Known { policy: session.policy(), hidden: session.is_hidden(&item), may_edit: may_edit != Some(false), now: Utc::now() };
+    let policy = session.policy();
+    let known = entries::Known { policy: policy.as_ref(), hidden: session.is_hidden(&item), may_edit: may_edit != Some(false), now: Utc::now() };
     let groups = entries::groups(&item, &options, env, &known);
     Menu { session, options, item, groups }
 }

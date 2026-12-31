@@ -227,7 +227,7 @@ fn allowed(kept: &Memories, mut s: Show) -> Show {
 }
 
 fn remembers(kept: &Memories) -> (bool, bool) {
-    let f = super::play_settings::switches(kept.session().user.configuration.as_ref());
+    let f = super::play_settings::switches(Some(&kept.session().configuration()));
     (f.remember_audio, f.remember_subtitles)
 }
 

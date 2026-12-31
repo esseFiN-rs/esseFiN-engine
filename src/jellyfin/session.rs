@@ -1,19 +1,18 @@
 //! This device's identity, the saved servers and the signed-in session (AUTH-030, AUTH-040,
 //! AUTH-087, AUTH-112…AUTH-115, AUTH-160…AUTH-162).
 
-use std::time::Duration;
+use std::sync::Arc;
 
-use jellyfin_api::generated::api::{GetDisplayPreferencesParams, UpdateDisplayPreferencesParams};
-use jellyfin_api::models::{DisplayPreferencesDto, PublicSystemInfo, UserDto, UserPolicy};
+use jellyfin_api::models::{DisplayPreferencesDto, PublicSystemInfo, UserConfiguration, UserDto, UserPolicy};
 use jellyfin_api::{Client, DeviceInfo};
 
+use super::account::{self, Account};
 use super::connection::{self, Credentials, ServerInfo};
 use super::live::Live;
 use super::marks::Marks;
 use super::spoilers::Revealed;
-use crate::runtime;
 use crate::settings::storage::Storage;
-use crate::settings::user::{CLIENT_ID, DISPLAY_PREFERENCES_ID, UserSettings};
+use crate::settings::user::UserSettings;
 
 /// Storage key of the stable device id (AUTH-161).
 pub const DEVICE_ID_KEY: &str = "_deviceId2";
@@ -85,7 +84,8 @@ pub fn replace_server(storage: &Storage, old_id: &str, new_id: &str) -> Option<S
 #[derive(Clone)]
 pub struct SignedIn {
     pub user: UserDto,
-    pub display_prefs: DisplayPreferencesDto,
+    /// None: the server did not give them.
+    pub display_prefs: Option<DisplayPreferencesDto>,
 }
 
 /// After signing in: the user, what they set, and what this program can do.
@@ -93,38 +93,19 @@ pub async fn complete_sign_in(client: &Client) -> jellyfin_api::Result<SignedIn>
     let user = client.get_current_user().await?;
     let user_id = user.id.clone().unwrap_or_default();
     client.set_user_id(Some(user_id.clone()));
-    let params = GetDisplayPreferencesParams { user_id: Some(user_id) };
-    let display_prefs = client.get_display_preferences(DISPLAY_PREFERENCES_ID, CLIENT_ID, &params).await.unwrap_or_else(|e| {
-        log::warn!("display preferences unavailable: {e}");
-        DisplayPreferencesDto { custom_prefs: Some(Default::default()), ..Default::default() }
-    });
+    let display_prefs = account::preferences(client, &user_id).await;
     if let Err(e) = connection::report_capabilities(client).await {
         log::warn!("capabilities report failed: {e}");
     }
     Ok(SignedIn { user, display_prefs })
 }
 
-/// What this user sets is sent to the server, changes that come together at once (PREF-002).
-pub fn send_changes(settings: &UserSettings, client: &Client) {
-    let (pending, client) = (settings.pending(), client.clone());
-    settings.on_save_requested(move || {
-        let (pending, client) = (pending.clone(), client.clone());
-        runtime::handle().spawn(async move {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            let Some(dto) = pending.take() else { return };
-            let params = UpdateDisplayPreferencesParams { user_id: client.user_id() };
-            if let Err(e) = client.update_display_preferences(DISPLAY_PREFERENCES_ID, CLIENT_ID, &params, &dto).await {
-                log::warn!("the display preferences could not be saved: {e}");
-            }
-        });
-    });
-}
-
 /// A user signed in to a server.
 pub struct Session {
     pub server: ServerInfo,
     pub client: Client,
-    pub user: UserDto,
+    /// Who it is, and what the server keeps for them.
+    pub account: Account,
     pub public_info: Option<PublicSystemInfo>,
     pub settings: UserSettings,
     /// What the server tells by itself, as long as the session lasts.
@@ -137,10 +118,17 @@ pub struct Session {
 
 impl Session {
     pub fn user_id(&self) -> String {
-        self.user.id.clone().unwrap_or_default()
+        self.user().id.clone().unwrap_or_default()
     }
-    pub fn policy(&self) -> Option<&UserPolicy> {
-        self.user.policy.as_ref()
+    pub fn user(&self) -> Arc<UserDto> {
+        self.account.user()
+    }
+    pub fn policy(&self) -> Option<UserPolicy> {
+        self.user().policy.clone()
+    }
+    /// What the user has set for the account.
+    pub fn configuration(&self) -> UserConfiguration {
+        self.user().configuration.clone().unwrap_or_default()
     }
     pub fn is_admin(&self) -> bool {
         self.policy().and_then(|p| p.is_administrator).unwrap_or(false)
@@ -153,6 +141,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     fn server(id: &str, token: Option<&str>) -> ServerInfo {
         ServerInfo { id: id.into(), name: "Den".into(), user_id: token.map(|_| "u".into()), access_token: token.map(str::to_owned), ..Default::default() }

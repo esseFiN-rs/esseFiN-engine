@@ -541,7 +541,7 @@ impl Load {
 
     /// False: a newer load has taken over.
     async fn read(&self, item: &BaseItemDto, asks: Vec<Ask>) -> bool {
-        let display = self.session.user.configuration.as_ref().and_then(|c| c.display_missing_episodes);
+        let display = self.session.configuration().display_missing_episodes;
         let asker = Asker { client: &self.session.client, user_id: self.session.user_id(), missing_episodes: display == Some(true) };
         let one = |ask: Ask| {
             let asker = &asker;

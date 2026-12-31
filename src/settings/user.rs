@@ -9,7 +9,7 @@
 //! This module is pure: callers fetch `GET /DisplayPreferences/usersettings?userId=&client=emby`
 //! and pass the DTO to [`UserSettings::from_dto`] / [`UserSettings::apply_display_preferences`];
 //! for saving they listen to [`UserSettings::on_save_requested`], debounce 50 ms (PREF-002),
-//! then send [`UserSettings::take_pending_save`] with
+//! then send [`UserSettings::take_pending_save`] (`jellyfin::account` does) with
 //! `POST /DisplayPreferences/usersettings?userId=&client=emby`.
 //!
 //! `UserSettings` can be cloned and sent; clones share state, like the web
@@ -110,6 +110,8 @@ struct Inner {
     user_id: Option<String>,
     server_id: Option<String>,
     display_prefs: Option<DisplayPreferencesDto>,
+    /// Set for the server before its preferences were here.
+    early: HashMap<String, Option<String>>,
     save_pending: bool,
 }
 
@@ -128,8 +130,19 @@ impl PendingSave {
         if !inner.save_pending {
             return None;
         }
+        // Those of the server come first: this would replace them all.
+        let all = inner.display_prefs.clone()?;
         inner.save_pending = false;
-        inner.display_prefs.clone()
+        Some(all)
+    }
+
+    /// It could not be done.
+    pub fn put_back(&self) {
+        self.0.lock().save_pending = true;
+    }
+
+    pub fn is_waiting(&self) -> bool {
+        self.0.lock().save_pending
     }
 }
 
@@ -188,16 +201,19 @@ impl UserSettings {
         }
     }
 
-    /// User settings bound to `user_id` on `server_id` with the server preferences `dto`.
+    /// User settings bound to `user_id` on `server_id` with the server preferences `dto`, if it
+    /// gave them.
     pub fn from_dto(
         app: AppSettings,
         user_id: &str,
         server_id: &str,
-        dto: DisplayPreferencesDto,
+        dto: Option<DisplayPreferencesDto>,
     ) -> Self {
         let this = Self::new(app);
         this.set_user_info(Some(user_id), Some(server_id));
-        this.apply_display_preferences(dto);
+        if let Some(dto) = dto {
+            this.apply_display_preferences(dto);
+        }
         this
     }
 
@@ -215,6 +231,7 @@ impl UserSettings {
         inner.user_id = user_id.filter(|s| !s.is_empty()).map(str::to_owned);
         inner.server_id = server_id.filter(|s| !s.is_empty()).map(str::to_owned);
         inner.display_prefs = None;
+        inner.early.clear();
         inner.user_id.is_some() && inner.server_id.is_some()
     }
 
@@ -226,7 +243,13 @@ impl UserSettings {
             log::warn!("DisplayPreferences received without a bound user; ignored");
             return;
         }
-        dto.custom_prefs.get_or_insert_with(HashMap::new);
+        let custom = dto.custom_prefs.get_or_insert_with(HashMap::new);
+        for (name, value) in std::mem::take(&mut inner.early) {
+            match value {
+                Some(value) => custom.insert(name, value),
+                None => custom.remove(&name),
+            };
+        }
         inner.display_prefs = Some(dto);
     }
 
@@ -302,8 +325,8 @@ impl UserSettings {
         {
             let mut guard = self.inner.lock();
             let inner = &mut *guard;
-            if enable_on_server
-                && let Some(prefs) = inner.display_prefs.as_mut() {
+            if enable_on_server && inner.server_id.is_some() {
+                if let Some(prefs) = inner.display_prefs.as_mut() {
                     let custom = prefs.custom_prefs.get_or_insert_with(HashMap::new);
                     match value {
                         Some(v) => {
@@ -313,9 +336,12 @@ impl UserSettings {
                             custom.remove(name);
                         }
                     }
-                    inner.save_pending = true;
-                    request_save = true;
+                } else {
+                    inner.early.insert(name.to_owned(), value.map(str::to_owned));
                 }
+                inner.save_pending = true;
+                request_save = true;
+            }
         }
         if request_save {
             let cbs: Vec<SaveCb> = self.save_cbs.lock().clone();
@@ -980,11 +1006,11 @@ mod tests {
             app,
             "u1",
             "s1",
-            dto(&[
+            Some(dto(&[
                 ("skipBackLength", "15000"),
                 ("homesection0", "folders"),
                 ("chromecastVersion", "stable"),
-            ]),
+            ])),
         );
         // Server-synced values come from CustomPrefs, local-only ones from storage.
         assert_eq!(us.skip_back_length(), 15000);
@@ -1057,7 +1083,7 @@ mod tests {
             AppSettings::default(),
             "u2",
             "s1",
-            DisplayPreferencesDto::default(),
+            Some(DisplayPreferencesDto::default()),
         );
         assert_eq!(us.to_dto().unwrap().custom_prefs, Some(HashMap::new()));
     }
@@ -1068,7 +1094,7 @@ mod tests {
             AppSettings::default(),
             "u",
             "s",
-            DisplayPreferencesDto::default(),
+            Some(DisplayPreferencesDto::default()),
         );
         // local-only (X-193)
         assert_eq!(us.allowed_audio_channels(), "-1");

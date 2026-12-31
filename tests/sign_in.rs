@@ -74,7 +74,7 @@ fn say(s: &State) -> String {
             format!("Login {{ {:?}, {} users, {quick_connect:?}, busy: {busy}, {problem:?} }}", server.name, users.len())
         }
         State::CannotConnect { kind, .. } => format!("CannotConnect {{ {kind:?} }}"),
-        State::SignedIn(s) => format!("SignedIn({:?})", s.user.name),
+        State::SignedIn(s) => format!("SignedIn({:?})", s.user().name),
     }
 }
 
@@ -201,7 +201,7 @@ fn the_right_password_signs_in_and_is_remembered() {
         let (_fake, s, mut watch) = at_the_door(&home).await;
         s.password("demo", "", true);
         let session = until_signed_in(&mut watch).await;
-        assert_eq!((session.user.name.as_deref(), session.user_id().as_str()), (Some("demo"), USER_ID));
+        assert_eq!((session.user().name.as_deref(), session.user_id().as_str()), (Some("demo"), USER_ID));
         assert_eq!((session.client.token().as_deref(), session.server.access_token.as_deref()), (Some(TOKEN), None));
         assert_eq!(session.server_version(), Some((10, 11, 0)));
         until_token(&home, Some(TOKEN)).await;
@@ -339,7 +339,7 @@ fn quick_connect_signs_in_when_approved() {
         s.quick_connect(true);
         let code = code(&mut watch).await;
         assert!(fake.approve_quick_connect(&code));
-        assert_eq!(until_signed_in(&mut watch).await.user.name.as_deref(), Some("demo"));
+        assert_eq!(until_signed_in(&mut watch).await.user().name.as_deref(), Some("demo"));
         until_token(&home, Some(TOKEN)).await;
     });
 }
@@ -845,6 +845,35 @@ fn without_a_server_it_starts_with_the_list() {
         let (s, mut watch) = Home::new().open();
         s.start();
         until(&mut watch, "the server list", |s| matches!(s, State::Servers { saved, busy: false, problem: None, .. } if saved.is_empty())).await;
+    });
+}
+
+/// Changes wait a moment, and nobody waits for that before leaving.
+#[test]
+fn what_was_just_set_is_saved_at_the_end() {
+    run(async {
+        let home = Home::new();
+        let (fake, s, mut watch) = at_the_door(&home).await;
+        for (n, leave) in [(5000, true), (15000, false)] {
+            s.password("demo", "", true);
+            let session = until_signed_in(&mut watch).await;
+            session.settings.set_skip_back_length(n);
+            session.account.change("next", move |c| c.enable_next_episode_auto_play = Some(!leave));
+            if leave {
+                s.sign_out();
+            }
+            let all = s.clone();
+            // Less than a change waits for others.
+            assert!(tokio::task::spawn_blocking(move || all.finish(Duration::from_millis(700))).await.unwrap(), "leave: {leave}");
+            assert_eq!(fake.state().preferences(USER_ID)["CustomPrefs"]["skipBackLength"], json!(n.to_string()), "leave: {leave}");
+            assert_eq!(fake.state().configuration(USER_ID)["EnableNextEpisodeAutoPlay"], json!(!leave), "leave: {leave}");
+            if leave {
+                let seen = fake.seen();
+                let at = |path: &str| seen.iter().position(|r| r.method == "POST" && r.path == path);
+                assert!(at("/Users/Configuration") < at("/Sessions/Logout"), "the token still counts");
+                until_login(&mut watch).await;
+            }
+        }
     });
 }
 

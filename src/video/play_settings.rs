@@ -33,7 +33,7 @@ pub fn read(ctx: &World) -> PlaySettings {
     let s = &ctx.settings;
     let b = |key: &str| s.get_bool("video", key);
     let (user, app) = (&ctx.session.settings, ctx.app());
-    let switches = switches(ctx.session.user.configuration.as_ref());
+    let switches = switches(Some(&ctx.session.configuration()));
     let max = if app.enable_automatic_bitrate_detection(true, "Video") { None } else { Some(app.max_streaming_bitrate(true, "Video") as i32) };
     let (skip_back_ms, skip_forward_ms) = skip_lengths(Some(user));
     PlaySettings {

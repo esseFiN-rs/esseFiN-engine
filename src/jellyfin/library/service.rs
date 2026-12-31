@@ -274,7 +274,7 @@ impl Library {
             title: place.title(),
             tabs: Arc::new(names.collect()),
             tab,
-            actions: Arc::new(multiselect::bulk_actions(session.policy())),
+            actions: Arc::new(multiselect::bulk_actions(session.policy().as_ref())),
             ..Default::default()
         };
         let work = Work {

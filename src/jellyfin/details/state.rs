@@ -88,7 +88,7 @@ impl DetailsState {
     }
 
     pub fn buttons(&self, session: &Session, c: &Ctx) -> Option<Buttons> {
-        let policy = session.policy().cloned().unwrap_or_default();
+        let policy = session.policy().unwrap_or_default();
         let mut b = play::buttons(self.item.as_ref()?, self.timer.as_deref(), self.play_target().as_ref(), &policy, session.is_admin(), c);
         let inside: Vec<&Section> = self.sections.iter().filter(|s| s.part == Part::Collection && s.look != Look::Failed).collect();
         if !inside.is_empty() && !inside.iter().any(|s| rules::any_playable(&s.row.items, c.now)) {

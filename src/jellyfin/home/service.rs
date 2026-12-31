@@ -171,7 +171,7 @@ impl Home {
             max_days_for_next_up: s.settings.max_days_for_next_up(),
             enable_rewatching: s.settings.enable_rewatching_in_next_up(),
             live_tv_access: s.policy().and_then(|p| p.enable_live_tv_access).unwrap_or(false),
-            latest_excludes: s.user.configuration.as_ref().and_then(|c| c.latest_items_excludes.clone()).unwrap_or_default(),
+            latest_excludes: s.configuration().latest_items_excludes.unwrap_or_default(),
             user_id: s.user_id(),
         };
         let kinds = sections::sections_from_settings(&s.settings.home_sections(false));

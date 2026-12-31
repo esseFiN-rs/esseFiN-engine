@@ -8,7 +8,7 @@
 //! tokens are read and written one after the other on a thread for them. Nothing waits for it but a
 //! start with a kept token, and that only for a while: then the sign-in page is shown.
 
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use jellyfin_api::models::{AuthenticationResult, PublicSystemInfo, QuickConnectDto, UserDto};
@@ -17,9 +17,11 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::AbortHandle;
 use tokio::time::{sleep, timeout};
 
+use super::account::Account;
 use super::connection::{self, AddError, ConnectionMode, ErrorKind, Origin, Outcome, ServerInfo, SignInError};
 use super::live::Live;
 use super::marks::Marks;
+use super::queued::Queued;
 use super::session::{self, Session, SignedIn};
 use super::spoilers::Revealed;
 use super::tokens::TokenStore;
@@ -44,39 +46,6 @@ struct Inner {
 }
 
 type TokenJob = Box<dyn FnOnce(&dyn TokenStore) + Send>;
-
-/// How much is still to be done of what must not get lost when the program ends.
-#[derive(Default)]
-struct Queued {
-    left: Mutex<usize>,
-    done: Condvar,
-}
-
-/// One piece of it, until this is dropped.
-struct Piece(Arc<Queued>);
-
-impl Queued {
-    fn left(&self) -> MutexGuard<'_, usize> {
-        self.left.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn piece(self: &Arc<Self>) -> Piece {
-        *self.left() += 1;
-        Piece(self.clone())
-    }
-
-    fn wait(&self, limit: Duration) -> bool {
-        let left = self.done.wait_timeout_while(self.left(), limit, |left| *left > 0);
-        *left.unwrap_or_else(PoisonError::into_inner).0 == 0
-    }
-}
-
-impl Drop for Piece {
-    fn drop(&mut self) {
-        *self.0.left() -= 1;
-        self.0.done.notify_all();
-    }
-}
 
 /// Held while the state changes, and from the look that a change depends on: a turn cannot end, nor
 /// anybody be signed in, in between.
@@ -337,14 +306,17 @@ impl SignIn {
             problem: None,
         };
         self.next_turn(now, page);
-        self.give_back(&session.client);
+        self.give_back(&session.client, Some(session.account.clone()));
         self.ask(now, |s, turn| async move { s.login(turn, server).await });
     }
 
     /// For the end of a program: waits until the keychain has what is to be kept or forgotten and
-    /// the server knows of a sign-out, at most so long. It holds up the thread that calls it, which
-    /// may be any. False: something is not done yet.
+    /// the server knows of a sign-out and of what the user has set, at most so long. It holds up
+    /// the thread that calls it, which may be any. False: something is not done yet.
     pub fn finish(&self, limit: Duration) -> bool {
+        if let SignInState::SignedIn(session) = self.shown() {
+            session.account.hurry();
+        }
         self.0.queued.wait(limit)
     }
 
@@ -574,12 +546,12 @@ impl SignIn {
         match signed {
             Ok(signed) => {
                 if !self.enter(turn, server, &client, info.ok(), signed, Some(remember)) {
-                    self.give_back(&client);
+                    self.give_back(&client, None);
                 }
             }
             Err(e) => {
                 log::warn!("signed in, but: {e}");
-                self.give_back(&client);
+                self.give_back(&client, None);
                 self.login_says(turn, Problem::NoAnswer);
             }
         }
@@ -588,7 +560,6 @@ impl SignIn {
     /// Shows the user in, unless the turn is over. `remember` None: signed in with the kept token.
     fn enter(&self, turn: u64, server: ServerInfo, client: &Client, public_info: Option<PublicSystemInfo>, signed: SignedIn, remember: Option<bool>) -> bool {
         let settings = UserSettings::from_dto(self.0.app.clone(), &client.user_id().unwrap_or_default(), &server.id, signed.display_prefs);
-        session::send_changes(&settings, client);
         self.in_turn(turn, |state| {
             let id = server.id.clone();
             match (remember, server.access_token.clone()) {
@@ -611,14 +582,16 @@ impl SignIn {
             let live = Live::new(client.clone());
             let marks = Marks::new(client.clone(), client.user_id().unwrap_or_default(), live.teller());
             let revealed = Revealed::new(live.teller());
-            let session = Session { server, client: client.clone(), user: signed.user, public_info, settings, live, marks, revealed };
+            let account = Account::new(client.clone(), signed.user, settings.clone(), live.teller(), self.0.queued.clone());
+            let session = Session { server, client: client.clone(), account, public_info, settings, live, marks, revealed };
             state.send_replace(SignInState::SignedIn(Arc::new(session)));
         })
         .is_some()
     }
 
-    /// Tells the server that this token is not used any more, and takes it from the client.
-    fn give_back(&self, client: &Client) {
+    /// Tells the server that this token is not used any more, and takes it from the client. What
+    /// the user of the account has just set is saved before.
+    fn give_back(&self, client: &Client, account: Option<Account>) {
         // A client of its own for the request: this one has no token from now on.
         let own = client.base_url().and_then(|u| connection::client_for(&self.0.device, u.as_str()).ok());
         let token = client.token();
@@ -628,6 +601,9 @@ impl SignIn {
             own.set_token(token);
             let piece = self.0.queued.piece();
             runtime::handle().spawn(async move {
+                if let Some(account) = account {
+                    account.close(&own).await;
+                }
                 let _ = timeout(PAGE_TIMEOUT, own.report_session_ended()).await;
                 drop(piece);
             });
@@ -700,10 +676,12 @@ mod tests {
     fn signed_in(s: &SignIn) -> SignInState {
         let server = ServerInfo { id: "den".into(), manual_address: Some("http://127.0.0.1:9".into()), ..Default::default() };
         let client = s.client(&server).unwrap();
-        let settings = UserSettings::from_dto(s.0.app.clone(), "u", "den", Default::default());
+        let settings = UserSettings::from_dto(s.0.app.clone(), "u", "den", Some(Default::default()));
         let live = Live::new(client.clone());
         let (marks, revealed) = (Marks::new(client.clone(), "u".into(), live.teller()), Revealed::new(live.teller()));
-        SignInState::SignedIn(Arc::new(Session { server, client, user: UserDto::default(), public_info: None, settings, live, marks, revealed }))
+        let user = UserDto { id: Some("u".into()), ..Default::default() };
+        let account = Account::new(client.clone(), user, settings.clone(), live.teller(), s.0.queued.clone());
+        SignInState::SignedIn(Arc::new(Session { server, client, account, public_info: None, settings, live, marks, revealed }))
     }
 
     fn login_page() -> SignInState {

@@ -1033,7 +1033,7 @@ impl Desk {
     }
 
     pub fn next_episode_by_itself(&self) -> bool {
-        play_settings::switches(self.ctx.session.user.configuration.as_ref()).next_episode
+        play_settings::switches(Some(&self.ctx.session.configuration())).next_episode
     }
 
     pub(super) fn may_convert(&self) -> bool {
