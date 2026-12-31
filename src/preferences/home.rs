@@ -180,6 +180,11 @@ pub fn library(h: &Have) -> Vec<Group> {
         })
         .help(h.tr("DisplayMissingEpisodesWithinSeasonsHelp")),
     ];
+    let pictures = vec![
+        switch("blurhash", h.tr("EnableBlurHash"), user.enable_blurhash(), h.on_user(UserSettings::set_enable_blurhash)).help(h.tr("EnableBlurHashHelp")),
+        switch("fastFadein", h.tr("EnableFasterAnimations"), user.enable_fast_fadein(), h.on_user(UserSettings::set_enable_fast_fadein))
+            .help(h.tr("FasterFadeHelp")),
+    ];
     let days = |n: i64| h.texts.tr_args("DaysValue", &[&n.to_string()]);
     let next = vec![
         count(h, ("maxDaysForNextUp", "LabelMaxDaysForNextUp"), &NEXT_UP_DAYS, user.max_days_for_next_up(), days, UserSettings::set_max_days_for_next_up)
@@ -198,6 +203,7 @@ pub fn library(h: &Have) -> Vec<Group> {
     vec![
         h.group(Tab::Library, "HeaderLibraries", first),
         h.group(Tab::Library, "NextUp", next),
+        h.group(Tab::Library, "HeaderPictures", pictures),
         h.group(Tab::Library, "ItemDetails", vec![banner.help(h.tr("EnableDetailsBannerHelp"))]),
     ]
 }

@@ -420,7 +420,11 @@ fn how_libraries_are_shown() {
         assert_eq!(look.shows("maxDaysForNextUp"), json!("365"));
         look.set("maxDaysForNextUp", json!("30"));
         assert_eq!(user.max_days_for_next_up(), 30);
-        // "Up next" and "seasons" are on this page, too.
+        for id in ["blurhash", "fastFadein"] {
+            assert_eq!(look.shows(id), json!(true), "{id}");
+            look.set(id, json!(false));
+        }
+        assert!(!user.enable_blurhash() && !user.enable_fast_fadein());
         assert_eq!(find(&look.pages.borrow(), "spoilers")[0].tab, Tab::Library);
     });
 }
