@@ -1,5 +1,6 @@
 //! `cargo run -p fake-server -- [port]` (default 8097). Sign in as `demo` with an empty password.
-//! `FAKE_MORE=1`: with the long season, the playlist and Live TV. `FAKE_FILE=<path>`: the video that
+//! `FAKE_MORE=1`: with the long season, the playlist and Live TV. `FAKE_MANY=<n>`: with a library
+//! of so many films. `FAKE_FILE=<path>`: the video that
 //! is sent for a download. Rules for single requests: `POST /fake/rule` (`control.rs`).
 
 #[tokio::main]
@@ -9,6 +10,9 @@ async fn main() {
     if std::env::var_os("FAKE_MORE").is_some_and(|v| v != "0") {
         fake.more(200);
         fake.live_tv();
+    }
+    if let Some(n) = std::env::var("FAKE_MANY").ok().and_then(|n| n.parse().ok()) {
+        fake.many(n);
     }
     if let Some(path) = std::env::var_os("FAKE_FILE") {
         fake.file(path);

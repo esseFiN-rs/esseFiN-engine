@@ -103,16 +103,19 @@ impl LibraryState {
         range.map(|i| self.card(session, i, draw)).collect()
     }
 
+    /// What stands above row `i` of the list view, where another group begins.
+    pub fn header(&self, i: usize, tr_args: &dyn Fn(&str, &[&str]) -> String) -> Option<String> {
+        let by = self.look.rows.as_ref()?.index.as_deref()?;
+        let of = |item: &BaseItemDto| list_rows::list_index(item, by, tr_args);
+        let above = i.checked_sub(1).and_then(|i| self.items.get(i)).map(of);
+        Some(of(self.items.get(i)?)).filter(|h| !h.is_empty() && above.as_ref() != Some(h))
+    }
+
     /// Row `i` of the list view.
     pub fn row(&self, session: &Session, i: usize, draw: &Draw) -> Option<ListRow> {
         let (item, look) = (self.items.get(i)?, self.look.rows.as_ref()?);
         let hidden = session.is_hidden(item);
         let shown = session.covered(item, true, draw.tr_args);
-        let header = look.index.as_deref().and_then(|by| {
-            let of = |item: &BaseItemDto| list_rows::list_index(item, by, draw.tr_args);
-            let above = i.checked_sub(1).and_then(|i| self.items.get(i)).map(of);
-            Some(of(item)).filter(|h| !h.is_empty() && above.as_ref() != Some(h))
-        });
         let guide = |kind: &str| session.settings.guide_indicator(kind);
         let tr = |key: &str| (draw.tr_args)(key, &[]);
         let words = mediainfo::Ctx { tr: &tr, tr_args: draw.tr_args, locale: draw.locale, now: draw.now, guide_indicator: &guide };
@@ -124,7 +127,7 @@ impl LibraryState {
             blurhash: card.blurhash.take(),
             icon: card.icon,
             info: mediainfo::primary(&shown, mediainfo::Options::list_side(), &words),
-            header,
+            header: self.header(i, draw.tr_args),
             played: card.played,
             favorite: card.favorite,
             progress: card.progress,

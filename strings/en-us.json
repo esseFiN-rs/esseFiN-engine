@@ -2975,6 +2975,7 @@
   "SelectPreferredTranscodeVideoAudioCodecHelp": "Select the preferred audio codec to transcode to for video content. If the preferred codec is not supported, the server will use the next best available codec.",
   "SelectPreferredTranscodeVideoCodecHelp": "Select the preferred video codec to transcode to. If the preferred codec is not supported, the server will use the next best available codec.",
   "SelectServer": "Select server",
+  "SelectedCount": "{0} selected",
   "SendMessage": "Send message",
   "Series": "Series",
   "SeriesCancelled": "Series cancelled.",
