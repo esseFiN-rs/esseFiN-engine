@@ -11,6 +11,7 @@ mod find;
 mod home;
 pub mod japanese;
 mod rows;
+pub mod updates;
 
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -112,6 +113,8 @@ pub enum Kind {
     /// Buttons, and what holds now; that may be empty. [`Preferences::set`] with the value of a
     /// button presses it.
     Actions { now: String, buttons: Vec<Choice> },
+    /// Something is on its way, and so many percent of it are here.
+    Progress(u8),
     /// Does something, after a question. [`Preferences::set`] with any value does it.
     Button(Ask),
 }
@@ -159,7 +162,7 @@ impl Kind {
             }
             Kind::Text(_) | Kind::Folder(_) => value.as_str().map(|s| Value::from(s.trim())),
             Kind::Color(_) => value.as_str().filter(|s| parse_css_color(s).is_some()).map(Value::from),
-            Kind::Look(_) => None,
+            Kind::Look(_) | Kind::Progress(_) => None,
             Kind::Button(_) => Some(Value::Null),
         }
     }

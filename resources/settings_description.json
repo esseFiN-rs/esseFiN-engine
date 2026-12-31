@@ -134,8 +134,8 @@
       },
       {
         "value": "checkForUpdates",
-        "display_name": "Check For Updates",
-        "help": "Look for a new version when esseFiN starts.",
+        "display_name": "Update automatically",
+        "help": "Looks for a newer release on GitHub when esseFiN starts and downloads it in the background. It is installed the next time you start esseFiN, never while it is open.",
         "default": true
       },
       {

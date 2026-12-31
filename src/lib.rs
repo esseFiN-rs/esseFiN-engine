@@ -15,4 +15,5 @@ pub mod program;
 pub mod runtime;
 pub mod settings;
 pub mod text;
+pub mod updates;
 pub mod video;

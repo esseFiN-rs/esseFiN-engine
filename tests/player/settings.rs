@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use essefin_engine::jellyfin::account::Saving;
 use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
-use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find};
+use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find, updates};
 use essefin_engine::settings::app::PlayerControls;
 use essefin_engine::settings::desktop::DesktopSettings;
 use essefin_engine::text::Texts;
+use essefin_engine::updates::{Program, State, Updates};
 use fake_server::USER_ID;
 use mpv::Node;
 use serde_json::{Value, json};
@@ -162,6 +163,7 @@ fn every_desktop_setting_is_on_a_page_or_known_to_come_later() {
     tell(async |s| {
         let mut shown: Vec<String> = rows(&Look::new(s).pages.borrow()).into_iter().map(|r| r.id).collect();
         shown.extend(preferences::window(&s.settings, texts()).rows.into_iter().map(|r| r.id));
+        shown.extend(updates::card(&no_releases(), &s.settings, texts()).rows.into_iter().map(|r| r.id));
         for section in s.settings.sections() {
             for value in section.values {
                 let id = format!("{}.{}", section.key, value.key);
@@ -173,6 +175,35 @@ fn every_desktop_setting_is_on_a_page_or_known_to_come_later() {
         once.sort();
         once.dedup();
         assert_eq!(once.len(), shown.len(), "each is there once");
+    });
+}
+
+fn no_releases() -> Updates {
+    let program = Program { releases: "http://127.0.0.1:9/".into(), name: "esseFiN".into(), version: "0.1.0".into(), file: None, folder: "none".into() };
+    Updates::new(program, None)
+}
+
+/// Switched on it looks at once; pressing the button looks as well.
+#[test]
+fn the_version_has_a_card() {
+    tell(async |_| {
+        let (settings, updates) = (DesktopSettings::in_memory(), no_releases());
+        let card = || updates::card(&updates, &settings, texts());
+        let rows: Vec<_> = card().rows.into_iter().map(|r| (r.id, r.label, r.help)).collect();
+        assert_eq!(rows[0].0, "main.checkForUpdates");
+        assert_eq!((rows[1].0.as_str(), rows[1].1.as_str(), rows[1].2.as_str()), (updates::VERSION, "esseFiN 0.1.0", "Not checked for updates yet."));
+        assert!(updates::by_itself(&settings), "it is on at first");
+        assert!(updates::set(&updates, &settings, texts(), "main.checkForUpdates", &json!(false)));
+        assert!(!updates::by_itself(&settings) && updates.state() == State::Unknown);
+        assert!(updates::set(&updates, &settings, texts(), updates::VERSION, &json!(updates::LOOK)));
+        assert_eq!(updates.state(), State::Looking);
+        assert!(!updates::set(&updates, &settings, texts(), "main.fullscreen", &json!(true)));
+        let mut state = updates.watch();
+        state.wait_for(|s| matches!(s, State::Failed(_))).await.unwrap();
+        let failed = card().rows.remove(1);
+        assert!(failed.help.starts_with("Could not update: "), "{}", failed.help);
+        let Kind::Actions { buttons, .. } = failed.kind else { panic!("{:?}", failed.kind) };
+        assert_eq!(buttons.iter().map(|b| b.value.clone()).collect::<Vec<_>>(), [json!(updates::LOOK)]);
     });
 }
 

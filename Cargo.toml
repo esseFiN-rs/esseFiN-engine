@@ -46,6 +46,7 @@ log.workspace = true
 lru = "0.19"
 media-rules = { path = "crates/media-rules" }
 mpv = { path = "crates/mpv" }
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
@@ -68,7 +69,6 @@ windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System
 fake-server = { path = "crates/fake-server" }
 jellyfin-api.workspace = true
 libloading.workspace = true
-reqwest.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 # Packs the archives of a story.
