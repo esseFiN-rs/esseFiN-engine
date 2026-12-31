@@ -51,6 +51,8 @@ pub enum Tab {
     Subtitles,
     /// The user's own files for mpv. What is on it the app knows.
     Mpv,
+    /// What the program is and whom it has to thank. It has no settings, and the app knows it too.
+    About,
 }
 
 impl Tab {
@@ -66,6 +68,7 @@ impl Tab {
             Tab::Audio => "Audio",
             Tab::Subtitles => "Subtitles",
             Tab::Mpv => "TitleMpv",
+            Tab::About => "TitleAbout",
         }
     }
 }
