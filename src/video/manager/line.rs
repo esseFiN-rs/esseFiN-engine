@@ -1,10 +1,11 @@
 //! The queue as somebody changes it, and the way through it (PLAY-031, PLAY-072…PLAY-081).
 
+use jellyfin_api::Client;
 use jellyfin_api::models::{BaseItemDto, MediaStreamType};
 use media_rules::tracks::is_own;
 use tokio::task::spawn_local;
 
-use super::expand::expand_items;
+use super::expand::{around, expand_items};
 use super::rules::matching_source_id;
 use super::{Carried, Manager, NowPlaying, PlayOptions, PlaybackEvent, Removed, bg};
 use crate::video::queue::{RepeatMode, ShuffleMode};
@@ -56,9 +57,49 @@ impl Manager {
         }
     }
 
+    /// An episode began by itself: the ones before and after it come while it does.
+    pub(super) fn fill_queue(&self, api: Client, series: String, id: String) {
+        let Some(last) = self.inner.borrow().filling.as_ref().map(|f| f.last.clone()) else { return };
+        let this = self.clone();
+        spawn_local(async move {
+            let uid = api.user_id().unwrap_or_default();
+            let found = bg(async move { around(&api, &uid, &series, &id).await }).await;
+            let (before, after) = found.unwrap_or_else(|e| {
+                log::warn!("the other episodes: {e}");
+                Default::default()
+            });
+            let wanted = {
+                let mut i = this.inner.borrow_mut();
+                // (Another queue by now has none, or its own.)
+                let Some(f) = i.filling.take_if(|f| f.last == last) else { return };
+                if before.is_empty() && after.is_empty() || !i.queue.put_around(&f.last, before, after) {
+                    return;
+                }
+                f.wanted
+            };
+            this.queue_changed();
+            this.report_progress("playlistitemadd", true);
+            match wanted {
+                Some(true) => this.next_track(),
+                Some(false) => this.previous_track(false),
+                None => {}
+            }
+        });
+    }
+
+    /// Nothing is there yet, but the others are on their way: it happens when they are here.
+    fn want(&self, next: bool) {
+        if let Some(f) = self.inner.borrow_mut().filling.as_mut() {
+            f.wanted = Some(next);
+        }
+    }
+
     pub fn next_track(&self) {
-        let Some(n) = self.inner.borrow().queue.next_index() else { return };
-        self.play_index(n, 0);
+        let next = self.inner.borrow().queue.next_index();
+        match next {
+            Some(n) => self.play_index(n, 0),
+            None => self.want(true),
+        }
     }
 
     /// Previous: restart when ≥ 5 s in or first track, else previous item (PLAY-075/076).
@@ -72,8 +113,9 @@ impl Manager {
             self.player.seek(0.0);
             return;
         }
-        if let Some(p) = prev {
-            self.play_index(p, 0);
+        match prev {
+            Some(p) => self.play_index(p, 0),
+            None => self.want(false),
         }
     }
 

@@ -23,13 +23,13 @@ use essefin_engine::video::player::{Around, Asks, Frame, FrameTarget, Menu, Play
 use essefin_engine::video::queue::RepeatMode;
 use essefin_engine::video::user_mpv::forward::Key;
 use essefin_engine::video::user_mpv::keys::KeyMods;
-use fake_server::film::How;
-use fake_server::{TOKEN, USER_ID};
+use fake_server::film::{Film, How};
+use fake_server::{Rule, TOKEN, USER_ID};
 use jellyfin_api::models::{BaseItemDto, PlayMethod};
 use serde_json::json;
 use tokio::time::sleep;
 
-use stage::{Folder, options, tell, tell_with};
+use stage::{Folder, Stage, options, tell, tell_with};
 
 #[test]
 fn a_film_from_the_click_to_its_end() {
@@ -446,6 +446,71 @@ fn the_queue_goes_on_and_back() {
         s.until("the third from 10 s", |p| p.playing.as_ref().is_some_and(|p| p.item.id == films[2].id) && s.at() >= 10.0).await;
         s.player.stop();
         s.until("the end", |p| !p.open && p.queue.items.is_empty()).await;
+    });
+}
+
+/// The card of an episode of the pretend server's second series: 311 to 316.
+fn card(n: u32) -> BaseItemDto {
+    serde_json::from_value(json!({
+        "Id": format!("{n:032x}"), "Name": format!("Episode {}", n - 310), "Type": "Episode", "MediaType": "Video", "SeriesName": "The Signal",
+        "SeriesId": format!("{:032x}", 201), "ParentIndexNumber": 1, "IndexNumber": n - 310, "RunTimeTicks": 600_000_000
+    }))
+    .unwrap()
+}
+
+/// The six of them can be played.
+fn six(s: &Stage) -> Vec<Film> {
+    (311..=316).map(|n| { let film = Film::with_sound(60); s.source(n, &film, |_| {}); film }).collect()
+}
+
+#[test]
+fn an_episode_chosen_by_itself_has_the_others_before_and_after_it() {
+    tell(async |s| {
+        let _files = six(s);
+        s.player.play(vec![card(313)], PlayOptions::default());
+        s.plays(&card(313)).await;
+        s.until("all six", |p| (p.queue.items.len(), p.queue.current) == (6, Some(2)) && p.queue.previous && p.queue.next).await;
+        s.player.previous_track();
+        s.plays(&card(312)).await;
+        s.player.previous_track();
+        s.plays(&card(311)).await;
+        assert!(!s.now().queue.previous);
+        s.player.next_track();
+        s.plays(&card(312)).await;
+
+        // The last one: nothing after it, but the way back.
+        s.player.play(vec![card(316)], PlayOptions::default());
+        s.plays(&card(316)).await;
+        s.until("those before", |p| p.queue.items.len() == 6 && p.queue.previous && !p.queue.next).await;
+        s.player.previous_track();
+        s.plays(&card(315)).await;
+    });
+}
+
+#[test]
+fn an_episode_does_not_wait_for_the_others() {
+    tell(async |s| {
+        let _files = six(s);
+        s.fake.rule(Rule { path: format!("/Shows/{:032x}/Episodes", 201), delay: Duration::from_secs(3), ..Default::default() });
+        s.player.play(vec![card(313)], PlayOptions::default());
+        s.plays(&card(313)).await;
+        assert_eq!(s.now().queue.items.len(), 1, "it plays before the list is there");
+        // What is asked for before they came happens when they are there.
+        s.player.previous_track();
+        s.plays(&card(312)).await;
+        assert_eq!((s.now().queue.items.len(), s.now().queue.current), (6, Some(1)));
+    });
+}
+
+#[test]
+fn a_series_goes_on_where_it_was_left_and_has_the_earlier_ones_too() {
+    tell(async |s| {
+        let _files = six(s);
+        s.answer("/Shows/NextUp", json!({ "Items": [card(314)], "TotalRecordCount": 1, "StartIndex": 0 }));
+        let series = json!({ "Id": format!("{:032x}", 201), "Name": "The Signal", "Type": "Series" });
+        s.player.play(vec![serde_json::from_value(series).unwrap()], PlayOptions::default());
+        s.plays(&card(314)).await;
+        s.until("all six", |p| (p.queue.items.len(), p.queue.current) == (6, Some(3))).await;
     });
 }
 

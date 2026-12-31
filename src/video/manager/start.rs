@@ -8,9 +8,9 @@ use media_rules::tracks::{self as tracks_logic, is_own};
 use tokio::sync::oneshot;
 use tokio::task::spawn_local;
 
-use super::expand::expand_items;
+use super::expand::{expand_items, one_episode};
 use super::rules::{Left, StartCheck, VideoCheck, error_key, matching_source_id};
-use super::{Carried, FailedPlay, Failure, MainAfterIntros, Manager, PlayOptions, PlaybackEvent, StreamChange, bg};
+use super::{Carried, FailedPlay, Failure, Filling, MainAfterIntros, Manager, PlayOptions, PlaybackEvent, StreamChange, bg};
 use crate::video::queue::ShuffleMode;
 use crate::video::{experimental, normalization, subtitle_style};
 
@@ -30,11 +30,16 @@ impl Manager {
                 let api = api.clone();
                 let opts = opts.clone();
                 let uid = user_id.clone();
-                async move { expand_items(&api, &uid, items, &opts).await }
+                async move {
+                    if let Some((one, series)) = one_episode(&api, &uid, &items, &opts).await? {
+                        return Ok(((one, 0, None), Some(series)));
+                    }
+                    expand_items(&api, &uid, items, &opts).await.map(|all| (all, None))
+                }
             })
             .await;
             this.emit(PlaybackEvent::Loading(false));
-            let (expanded, start_index, media_source_override) = match expanded {
+            let ((expanded, start_index, media_source_override), series) = match expanded {
                 Ok(v) => v,
                 Err(e) => {
                     this.emit(PlaybackEvent::RequestError(error_key(&e)));
@@ -126,8 +131,13 @@ impl Manager {
                 }
                 i.intercept = Some(true);
                 i.prefetch = None;
+                let last = i.queue.items().last().map(|q| q.playlist_item_id.clone());
+                i.filling = series.is_some().then_some(last).flatten().map(|last| Filling { last, wanted: None });
             }
             this.emit(PlaybackEvent::Queue);
+            if let Some(series) = series {
+                this.fill_queue(api, series, first.id.clone().unwrap_or_default());
+            }
             let (audio, sub) = if intro_count > 0 { (None, None) } else { (opts.audio_stream_index, opts.subtitle_stream_index) };
             this.start_current(opts.start_ticks.unwrap_or(0), audio, sub, true).await;
         });

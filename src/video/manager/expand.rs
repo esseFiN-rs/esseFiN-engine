@@ -2,7 +2,7 @@
 //! (PLAY-017…PLAY-021).
 
 use jellyfin_api::Client;
-use jellyfin_api::generated::api::{GetAdditionalPartParams, GetEpisodesParams, GetItemsParams, GetNextUpParams};
+use jellyfin_api::generated::api::{GetAdditionalPartParams, GetEpisodesParams, GetItemParams, GetItemsParams, GetNextUpParams};
 use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, ItemFields, ItemFilter, ItemSortBy, MediaType};
 
 use super::PlayOptions;
@@ -10,7 +10,70 @@ use super::PlayOptions;
 /// `getItemsForPlayback` default limit (PLAY-017).
 const DEFAULT_ITEMS_LIMIT: i32 = 300;
 
+/// So many episodes before and after the chosen one are queued with it.
+const AROUND: usize = 100;
+
 const PLAYBACK_FIELDS: &[ItemFields] = &[ItemFields::Chapters, ItemFields::MediaSources, ItemFields::Trickplay];
+
+/// The one episode a start needs, with its further parts, and its series: it begins at once, while
+/// [`around`] asks for the others. None: the start is about something else.
+pub async fn one_episode(api: &Client, user_id: &str, items: &[BaseItemDto], opts: &PlayOptions) -> jellyfin_api::Result<Option<(Vec<BaseItemDto>, String)>> {
+    let [item] = items else { return Ok(None) };
+    if opts.shuffle || opts.start_index != 0 {
+        return Ok(None);
+    }
+    let uid = Some(user_id.to_owned());
+    let (one, series) = match (&item.r#type, &item.id, &item.series_id) {
+        (Some(K::Episode), Some(id), Some(series)) => {
+            // (The page of an episode has all of it, a card has not.)
+            let whole = item.media_sources.is_some() && item.chapters.is_some();
+            let one = match whole {
+                true => item.clone(),
+                false => match api.get_item(id, &GetItemParams { user_id: uid }).await {
+                    Err(e) if e.status().is_some_and(|s| s.as_u16() == 404) => item.clone(),
+                    asked => asked?,
+                },
+            };
+            (one, series.clone())
+        }
+        (Some(K::Series), Some(id), _) => {
+            let params = GetNextUpParams { series_id: Some(id.clone()), user_id: uid, fields: Some(PLAYBACK_FIELDS.to_vec()), limit: Some(1), ..Default::default() };
+            match api.get_next_up(&params).await?.items.and_then(|v| v.into_iter().next()) {
+                Some(one) => (one, id.clone()),
+                None => return Ok(None),
+            }
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some((with_parts(api, user_id, vec![one], 0, opts).await?, series)))
+}
+
+/// The episodes of a series before and after `id`.
+pub async fn around(api: &Client, user_id: &str, series: &str, id: &str) -> jellyfin_api::Result<(Vec<BaseItemDto>, Vec<BaseItemDto>)> {
+    let list = |p: GetEpisodesParams| async move { api.get_episodes(series, &p).await.map(|r| r.items.unwrap_or_default()) };
+    let base = GetEpisodesParams { is_missing: Some(false), user_id: Some(user_id.to_owned()), ..Default::default() };
+    let place = |v: &[BaseItemDto]| v.iter().position(|e| e.id.as_deref() == Some(id));
+    // Where it stands first: only names, the server has little to do for each.
+    let all = list(GetEpisodesParams { enable_images: Some(false), enable_user_data: Some(false), ..base.clone() }).await?;
+    let Some(at) = place(&all) else { return Ok(Default::default()) };
+    let start = at.saturating_sub(AROUND);
+    let mut before = list(GetEpisodesParams {
+        fields: Some(PLAYBACK_FIELDS.to_vec()),
+        start_index: Some(start as i32),
+        limit: Some((at - start + 1 + AROUND) as i32),
+        ..base
+    })
+    .await?;
+    let Some(at) = place(&before) else { return Ok(Default::default()) };
+    let after = before.split_off(at + 1);
+    let special = |e: &BaseItemDto| e.parent_index_number == Some(0);
+    if before.pop().is_some_and(|one| !special(&one)) {
+        // The specials stand in front of the first season: nothing leads back there from it.
+        let leading = before.iter().take_while(|e| special(e)).count();
+        before.drain(..leading);
+    }
+    Ok((before, after))
+}
 
 /// Expand an item list for playback (PLAY-017…PLAY-021). Returns (items, start index, media source override).
 pub async fn expand_items(

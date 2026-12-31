@@ -196,6 +196,19 @@ impl PlayQueue {
         ids
     }
 
+    /// Items that came later than what they stand around: `before` in front of everything, `after`
+    /// behind the entry `last`. False: it is gone.
+    pub fn put_around(&mut self, last: &str, before: Vec<BaseItemDto>, after: Vec<BaseItemDto>) -> bool {
+        let Some(at) = self.sorted.iter().position(|q| q.playlist_item_id == last) else { return false };
+        let [before, after] = [before, after].map(|v| v.into_iter().map(|i| self.wrap(i)).collect::<Vec<_>>());
+        self.sorted.splice(at + 1..at + 1, after);
+        self.sorted.splice(..0, before);
+        let mode = std::mem::take(&mut self.shuffle);
+        self.items = self.sorted.clone();
+        self.set_shuffle(mode);
+        true
+    }
+
     fn next_rand(&mut self) -> u64 {
         // xorshift64*
         let mut x = self.rng;
@@ -349,6 +362,30 @@ mod tests {
         q.clear_except_current();
         assert_eq!(ids(&q), vec!["id1"]);
         assert_eq!(q.items()[0].playlist_item_id, "playlistItem2");
+    }
+
+    #[test]
+    fn what_comes_later_stands_around_what_began() {
+        let named = |ids: &[&str]| ids.iter().map(|i| BaseItemDto { id: Some((*i).into()), ..Default::default() }).collect::<Vec<_>>();
+        let mut q = PlayQueue::with_seed(5);
+        // An intro, the episode and its second part.
+        q.set(named(&["intro", "e3", "e3b"]), 0);
+        let last = q.items()[2].playlist_item_id.clone();
+        assert!(q.put_around(&last, named(&["e1", "e2"]), named(&["e4"])));
+        assert_eq!(ids(&q), ["e1", "e2", "intro", "e3", "e3b", "e4"]);
+        assert_eq!((q.current_index(), q.previous_index(), q.next_index()), (Some(2), Some(1), Some(3)));
+        // Shuffled meanwhile: what plays stays in front, and the order comes back.
+        q.set(named(&["e3"]), 0);
+        let last = q.items()[0].playlist_item_id.clone();
+        q.set_shuffle(ShuffleMode::Shuffle);
+        assert!(q.put_around(&last, named(&["e1", "e2"]), named(&["e4", "e5"])));
+        assert_eq!((ids(&q)[0].as_str(), q.items().len(), q.shuffle_mode()), ("e3", 5, ShuffleMode::Shuffle));
+        q.set_shuffle(ShuffleMode::Sorted);
+        assert_eq!(ids(&q), ["e1", "e2", "e3", "e4", "e5"]);
+        // Another queue by now.
+        q.set(named(&["film"]), 0);
+        assert!(!q.put_around(&last, named(&["e1"]), Vec::new()));
+        assert_eq!(ids(&q), ["film"]);
     }
 
     #[test]

@@ -236,6 +236,8 @@ struct Prefetched {
 #[derive(Default)]
 struct Inner {
     queue: PlayQueue,
+    /// The other episodes of the series are still asked for.
+    filling: Option<Filling>,
     now: Option<NowPlaying>,
     /// The loaded item is a quiet one (the queue may already stand on the next).
     now_quiet: bool,
@@ -315,6 +317,15 @@ struct Inner {
     direct_ok: Option<String>,
     /// The item that ended long before its end, and where (ticks).
     cut_at: Option<(String, i64)>,
+}
+
+/// An episode began before the others of its series were there.
+#[derive(Debug)]
+struct Filling {
+    /// The last entry of the queue it began with: those after it go behind it.
+    last: String,
+    /// The next (true) or the previous one was asked for meanwhile.
+    wanted: Option<bool>,
 }
 
 /// A video that stopped with an error: what "Try again" plays.
