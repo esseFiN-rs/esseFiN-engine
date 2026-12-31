@@ -86,7 +86,8 @@ fn an_added_file_moves_to_where_the_videos_own_track_is() {
         assert!(s.now().timing.rows.is_empty(), "no subtitles are on");
         add(s, "late.srt", &file(|t| t + 2.4));
         assert_eq!(moved(s, "the match").await.split_at(18).0, "Subtitles moved by");
-        s.until("its offset", |p| near(p.delay.secs, -2.4)).await;
+        // (The offset is there a moment before the search is over.)
+        s.until("its offset", |p| near(p.delay.secs, -2.4) && !ids(&p.timing).contains(&"match-stop")).await;
         let now = s.now().timing;
         assert_eq!((ids(&now), now.percent.as_str()), (vec!["match-audio", "match-track", "earlier", "later", "by-hand", "original"], ""));
         assert_eq!((now.rows[1].name.as_str(), now.value.as_str()), ("Match to \"English\"", s.now().delay.text.as_str()));

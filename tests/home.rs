@@ -370,8 +370,9 @@ fn folder(name: &str) -> std::path::PathBuf {
     dir
 }
 
+/// Whole ones: while it is written it has another name.
 fn copies(folder: &std::path::Path) -> usize {
-    std::fs::read_dir(folder).map_or(0, |d| d.count())
+    std::fs::read_dir(folder).map_or(0, |d| d.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "json")).count())
 }
 
 const EVERYTHING: [&str; 6] = ["/UserViews", "/UserItems/Resume", "/Shows/NextUp", "/Items/Latest", "/Items", "/LiveTv/Programs/Recommended"];
