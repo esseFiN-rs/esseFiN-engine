@@ -14,7 +14,7 @@ use super::desk::{Desk, Out, Surroundings};
 use super::probe::{Log, Probe};
 use super::screen::Place;
 use super::snapshot::PlayerEvent;
-use super::{Keys, Options, lines};
+use super::{Keys, Options, lines, missing};
 use crate::jellyfin::events::parse_user_data;
 use crate::jellyfin::live::News;
 use crate::jellyfin::session::Session;
@@ -63,8 +63,7 @@ pub async fn run(session: Arc<Session>, options: Options, shared: Shared, mut wo
         }
         Err(e) => {
             log::error!("no player: {e:#}");
-            // (There it comes with the installer. Where it was looked for is in the log.)
-            let text = if cfg!(windows) { texts.tr("PlayerMissingWindows") } else { texts.tr_args("PlayerMissing", &[&format!("{e:#}")]) };
+            let text = missing::why(&e, texts);
             shared.place.set(Err(format!("{e:#}")));
             shared.out.state.send_modify(|s| s.missing = Some(text.clone()));
             return nothing_plays(&shared.out, &text, work).await;

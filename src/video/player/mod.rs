@@ -16,6 +16,7 @@ pub mod info;
 mod input;
 pub mod keys;
 mod lines;
+mod missing;
 mod menus;
 mod offers;
 mod probe;

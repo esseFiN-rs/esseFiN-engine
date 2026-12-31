@@ -7,6 +7,7 @@
 #![allow(non_camel_case_types, dead_code)]
 
 use std::ffi::{c_char, c_double, c_int, c_void};
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use libloading::Library;
@@ -242,35 +243,40 @@ pub fn loaded_path() -> Option<&'static str> {
     LOADED_PATH.get().map(String::as_str)
 }
 
-fn candidate_paths() -> Vec<std::path::PathBuf> {
-    let mut out = Vec::new();
-    if let Ok(dir) = std::env::var("JELLYFIN_MPV_DIR") {
-        for n in LIB_NAMES {
-            out.push(std::path::Path::new(&dir).join(n));
-        }
-    }
-    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_owned())) {
-        for n in LIB_NAMES {
-            out.push(dir.join(n));
-        }
-        // macOS app bundle: Contents/MacOS/<exe> next to Contents/Frameworks/libmpv.2.dylib.
-        if cfg!(target_os = "macos") {
-            for n in LIB_NAMES {
-                out.push(dir.join("..").join("Frameworks").join(n));
-            }
-        }
-    }
-    for n in LIB_NAMES {
-        out.push(std::path::PathBuf::from(n));
-    }
-    out
+type Brought = Box<dyn Fn() -> Result<PathBuf, String> + Send + Sync>;
+static BROUGHT: OnceLock<Brought> = OnceLock::new();
+
+/// Says where the library is that the program itself brings. To be called before the first
+/// [`api`] call. It is asked only when there is none beside the program, which would be the
+/// user's own.
+pub fn bring(library: impl Fn() -> Result<PathBuf, String> + Send + Sync + 'static) {
+    let _ = BROUGHT.set(Box::new(library));
+}
+
+/// Where the library may be, the best place first. Each is made only when those before it were
+/// of no use.
+fn candidates(named: Option<PathBuf>, beside: Option<PathBuf>, brought: Option<&Brought>) -> impl Iterator<Item = Result<PathBuf, String>> {
+    // macOS app bundle: Contents/MacOS/<exe> next to Contents/Frameworks/libmpv.2.dylib.
+    let bundle = beside.as_ref().filter(|_| cfg!(target_os = "macos")).map(|dir| dir.join("..").join("Frameworks"));
+    let near = [named, beside, bundle].into_iter().flatten().flat_map(|dir| LIB_NAMES.iter().map(move |n| dir.join(n)));
+    let brought = brought.into_iter().map(|library| library());
+    near.map(Ok).chain(brought).chain(LIB_NAMES.iter().map(|n| Ok(PathBuf::from(n))))
 }
 
 /// Returns the loaded libmpv function table, loading the library on first use.
 pub fn api() -> Result<&'static Api, crate::Error> {
     API.get_or_init(|| {
         let mut errors = Vec::new();
-        for path in candidate_paths() {
+        let named = std::env::var_os("JELLYFIN_MPV_DIR").map(PathBuf::from);
+        let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_owned()));
+        for path in candidates(named, beside, BROUGHT.get()) {
+            let path = match path {
+                Ok(path) => path,
+                Err(e) => {
+                    errors.push(e);
+                    continue;
+                }
+            };
             match unsafe { Library::new(&path) } {
                 Ok(lib) => {
                     let _ = LOADED_PATH.set(path.display().to_string());
@@ -284,4 +290,34 @@ pub fn api() -> Result<&'static Api, crate::Error> {
     })
     .as_ref()
     .map_err(|e| crate::Error::Load(e.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_programs_own_library_comes_after_the_users_and_before_the_systems() {
+        let own: Brought = Box::new(|| Ok("/own/lib".into()));
+        let all: Vec<_> = candidates(Some("/named".into()), Some("/beside".into()), Some(&own)).map(Result::unwrap).collect();
+        let at = |path: PathBuf| all.iter().position(|p| *p == path).unwrap_or_else(|| panic!("{} in {all:?}", path.display()));
+        let name = LIB_NAMES[0];
+        let order = [PathBuf::from("/named").join(name), PathBuf::from("/beside").join(name), "/own/lib".into(), name.into()].map(at);
+        assert!(order.is_sorted(), "{all:?}");
+        assert_eq!(all.len(), 1 + LIB_NAMES.len() * if cfg!(target_os = "macos") { 4 } else { 3 });
+    }
+
+    #[test]
+    fn it_is_made_only_when_it_is_needed() {
+        let own: Brought = Box::new(|| panic!("nobody needs it yet"));
+        assert_eq!(candidates(None, Some("/beside".into()), Some(&own)).take(LIB_NAMES.len()).count(), LIB_NAMES.len());
+    }
+
+    #[test]
+    fn one_that_cannot_be_made_is_not_the_end() {
+        let own: Brought = Box::new(|| Err("the disk is full".into()));
+        let all: Vec<_> = candidates(None, None, Some(&own)).collect();
+        assert_eq!(all[0], Err("the disk is full".into()));
+        assert_eq!(all[1], Ok(LIB_NAMES[0].into()));
+    }
 }

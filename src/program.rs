@@ -42,6 +42,12 @@ fn user_agent(name: &str, version: &str) -> String {
     format!("{name}/{version} ({system}; {machine}) Chrome/122.0.0.0")
 }
 
+/// Says where mpv's library is that the program itself brings, for systems that have none. It is
+/// asked when the first player opens, and only when the user has put none beside the program.
+pub fn bring_mpv(library: impl Fn() -> anyhow::Result<PathBuf> + Send + Sync + 'static) {
+    mpv::ffi::bring(move || library().map_err(|e| format!("the one that esseFiN brings: {e:#}")));
+}
+
 /// How servers are reached from now on, by the settings. To be called before the first of them is.
 ///
 /// Faulty certificates are taken only when asked for (AUTH-023), and else those that the system
