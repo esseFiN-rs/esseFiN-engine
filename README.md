@@ -50,4 +50,8 @@ a program without a real one. It listens on this computer only:
 
 ## Licence
 
-GPL-3.0-only.
+GPL-3.0-only. From others, and under version 2 or later of the same licence, are the
+texts in `strings` (jellyfin-web), the settings and key tables of jellyfin-desktop and
+the descriptions of mpv's options in `resources/mpv-docs.json` (mpv's manual). The
+typeface Noto Sans is under the
+[SIL Open Font License](resources/fonts/OFL.txt).

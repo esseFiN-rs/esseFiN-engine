@@ -61,8 +61,8 @@ url.workspace = true
 uuid.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# A thread that gives way to the others.
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Threading"] }
+# A thread that gives way to the others; how much time and memory the program uses.
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [dev-dependencies]
 fake-server = { path = "crates/fake-server" }

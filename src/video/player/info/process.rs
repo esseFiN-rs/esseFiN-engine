@@ -122,6 +122,7 @@ pub fn read() -> Option<Reading> {
 
 /// Parse `/proc/self/stat` (utime, stime, starttime in clock ticks), `statm` (resident pages),
 /// `status` (Threads) and `/proc/uptime`.
+#[cfg(any(target_os = "linux", test))]
 pub fn parse_linux(stat: &str, statm: Option<&str>, status: Option<&str>, uptime: Option<&str>, ticks: f64, page: f64) -> Option<Reading> {
     // Fields after the parenthesised command name (which may contain spaces).
     let rest = stat.rsplit_once(')')?.1;
