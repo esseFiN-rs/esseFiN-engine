@@ -66,13 +66,13 @@ pub fn open(d: &Rc<Desk>, tab: ConfigTab) {
 }
 
 pub fn show_text(d: &Rc<Desk>, on: bool, at: Option<usize>) {
-    let tab = act(d, |p| {
+    act(d, |p| {
         p.set_text(on, at);
-        p.tab
+        // Remembered before it is shown.
+        let mut modes = modes(d);
+        modes.insert(NAMES[p.tab as usize].into(), if on { "text" } else { "visual" }.into());
+        d.ctx.settings.set(SETTINGS_SECTION, EDITOR_MODES_KEY, Value::Object(modes));
     });
-    let mut modes = modes(d);
-    modes.insert(NAMES[tab as usize].into(), if on { "text" } else { "visual" }.into());
-    d.ctx.settings.set(SETTINGS_SECTION, EDITOR_MODES_KEY, Value::Object(modes));
 }
 
 pub fn edit(d: &Rc<Desk>, text: String) {
