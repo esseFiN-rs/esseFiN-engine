@@ -13,7 +13,6 @@ fn said(e: &anyhow::Error, texts: &Texts, system: &str, release: &str) -> String
     match system {
         _ if !no_library => texts.tr_args("PlayerNotStarted", &[&format!("{e:#}")]),
         "windows" => texts.tr("PlayerMissingWindows"),
-        // (With a library there would still be no picture.)
         "macos" => texts.tr("PlayerMissingMac"),
         _ => command(release).map_or_else(|| texts.tr("PlayerMissing"), |c| texts.tr_args("PlayerMissingCommand", &[c])),
     }
@@ -63,7 +62,7 @@ mod tests {
         assert!(words("linux").contains("\"sudo pacman -S mpv\""), "{}", words("linux"));
         assert!(said(&none, texts, "linux", "").contains("libmpv.so.2"));
         assert!(words("windows").contains("libmpv-2.dll"));
-        assert!(words("macos").contains("Mac"));
+        assert!(words("macos").contains("\"brew install mpv\""), "{}", words("macos"));
         // The places it was looked for in are of no use to anyone who only wants to see a film.
         assert!(["linux", "windows", "macos"].iter().all(|s| !words(s).contains("tried")));
     }

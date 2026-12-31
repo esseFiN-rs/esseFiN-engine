@@ -235,6 +235,13 @@ const LIB_NAMES: &[&str] = &["libmpv.2.dylib", "libmpv.dylib"];
 #[cfg(all(unix, not(target_os = "macos")))]
 const LIB_NAMES: &[&str] = &["libmpv.so.2", "libmpv.so"];
 
+/// Where packages put it and the system does not look by itself: Homebrew's folder on Apple silicon,
+/// and that of MacPorts.
+#[cfg(target_os = "macos")]
+const PACKAGES: &[&str] = &["/opt/homebrew/lib", "/opt/local/lib"];
+#[cfg(not(target_os = "macos"))]
+const PACKAGES: &[&str] = &[];
+
 static API: OnceLock<Result<Api, String>> = OnceLock::new();
 static LOADED_PATH: OnceLock<String> = OnceLock::new();
 
@@ -258,9 +265,11 @@ pub fn bring(library: impl Fn() -> Result<PathBuf, String> + Send + Sync + 'stat
 fn candidates(named: Option<PathBuf>, beside: Option<PathBuf>, brought: Option<&Brought>) -> impl Iterator<Item = Result<PathBuf, String>> {
     // macOS app bundle: Contents/MacOS/<exe> next to Contents/Frameworks/libmpv.2.dylib.
     let bundle = beside.as_ref().filter(|_| cfg!(target_os = "macos")).map(|dir| dir.join("..").join("Frameworks"));
-    let near = [named, beside, bundle].into_iter().flatten().flat_map(|dir| LIB_NAMES.iter().map(move |n| dir.join(n)));
+    let within = |dirs: Vec<PathBuf>| dirs.into_iter().flat_map(|dir| LIB_NAMES.iter().map(move |n| Ok(dir.join(n))));
+    let near = within([named, beside, bundle].into_iter().flatten().collect());
     let brought = brought.into_iter().map(|library| library());
-    near.map(Ok).chain(brought).chain(LIB_NAMES.iter().map(|n| Ok(PathBuf::from(n))))
+    let packages = within(PACKAGES.iter().map(PathBuf::from).collect());
+    near.chain(brought).chain(LIB_NAMES.iter().map(|n| Ok(PathBuf::from(n)))).chain(packages)
 }
 
 /// Returns the loaded libmpv function table, loading the library on first use.
@@ -304,7 +313,7 @@ mod tests {
         let name = LIB_NAMES[0];
         let order = [PathBuf::from("/named").join(name), PathBuf::from("/beside").join(name), "/own/lib".into(), name.into()].map(at);
         assert!(order.is_sorted(), "{all:?}");
-        assert_eq!(all.len(), 1 + LIB_NAMES.len() * if cfg!(target_os = "macos") { 4 } else { 3 });
+        assert_eq!(all.len(), 1 + LIB_NAMES.len() * if cfg!(target_os = "macos") { 6 } else { 3 });
     }
 
     #[test]

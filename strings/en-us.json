@@ -2700,7 +2700,7 @@
   "PlayerHoldSpeed": "2×",
   "PlayerMissing": "Videos need mpv's library, libmpv.so.2, and it is missing here. Install your system's package for it, usually called mpv or libmpv2, and start esseFiN again.",
   "PlayerMissingCommand": "Videos need mpv's library, and it is missing here. Install it with \"{0}\" and start esseFiN again.",
-  "PlayerMissingMac": "esseFiN does not play videos on the Mac yet.",
+  "PlayerMissingMac": "Videos need mpv's library, and it could not be loaded. Download esseFiN again from its releases page, or install mpv with \"brew install mpv\", and start esseFiN again.",
   "PlayerMissingWindows": "Videos need mpv's library, libmpv-2.dll, and it could not be loaded. Download esseFiN again from its releases page, or put the file beside the program.",
   "PlayerNotStarted": "Videos need mpv, and it did not start: {0}",
   "PlayerPlayNow": "Play now",
