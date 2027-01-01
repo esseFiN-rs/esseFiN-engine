@@ -465,10 +465,11 @@ impl Player {
         self.by_hand(|d| d.undo_match());
     }
 
-    /// In milliseconds, for what plays; it adds to the one in the user's `mpv.conf`, or without one
-    /// to the one set for the screen's rate.
+    /// In milliseconds, for what plays and the next episodes of its show; above 0 the sound comes
+    /// later. It adds to the one in the user's `mpv.conf`, or without one to the one set for the
+    /// screen's rate, and to that of the sound output.
     pub fn set_audio_delay(&self, ms: f64) {
-        self.by_hand(move |d| d.ctx.core.set_audio_delay_ms(ms));
+        self.by_hand(move |d| d.set_audio_delay(ms.round() as i32));
     }
 
     /// One of the modes of the setting `video.aspect`.

@@ -238,6 +238,11 @@
         "default": "auto"
       },
       {
+        "value": "device_delays",
+        "default": {},
+        "hidden": true
+      },
+      {
         "value": "normalize",
         "display_name": "Normalize",
         "help": "Enable audio volume normalization.",
@@ -454,42 +459,42 @@
       },
       {
         "value": "audio_delay.normal",
+        "display_name": "Audio Delay",
         "default": 0,
-        "hidden": true,
         "possible_range": {
           "min": -300,
           "max": 300,
-          "step": 50
+          "step": 10
         }
       },
       {
         "value": "audio_delay.24hz",
+        "display_name": "Audio Delay at 24 Hz",
         "default": 0,
-        "hidden": true,
         "possible_range": {
           "min": -300,
           "max": 300,
-          "step": 50
+          "step": 10
         }
       },
       {
         "value": "audio_delay.25hz",
+        "display_name": "Audio Delay at 25 Hz",
         "default": 0,
-        "hidden": true,
         "possible_range": {
           "min": -300,
           "max": 300,
-          "step": 50
+          "step": 10
         }
       },
       {
         "value": "audio_delay.50hz",
+        "display_name": "Audio Delay at 50 Hz",
         "default": 0,
-        "hidden": true,
         "possible_range": {
           "min": -300,
           "max": 300,
-          "step": 50
+          "step": 10
         }
       },
       {
@@ -522,7 +527,7 @@
       {
         "value": "remember_per_show",
         "display_name": "Remember Choices per Show",
-        "help": "Audio, subtitles, English, furigana, speed, subtitle timing and picture mode that you choose in the player are kept for that show and used for its next episodes. They are stored on this computer only. This is on by default.",
+        "help": "Audio, subtitles, English, furigana, speed, subtitle timing, audio delay and picture mode that you choose in the player are kept for that show and used for its next episodes. They are stored on this computer only. This is on by default.",
         "default": true
       },
       {

@@ -74,6 +74,8 @@ pub enum Change {
     Speed(f64),
     /// In seconds; 0 removes it. See [`Delay::track`].
     Delay(f64),
+    /// How much later the sound comes, in ms; 0 removes it.
+    AudioDelay(i32),
     Picture(String),
 }
 
@@ -122,6 +124,9 @@ pub struct Show {
     pub speed: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delay: Option<Delay>,
+    /// In ms: above 0 the sound comes later.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_delay: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
 }
@@ -158,6 +163,7 @@ impl Show {
                     self.delay = (ms != 0).then_some(Delay { ms, track });
                 }
             }
+            Change::AudioDelay(ms) => self.audio_delay = (ms != 0).then_some(ms),
             Change::Picture(mode) => self.picture = Some(mode),
         }
     }
@@ -388,6 +394,21 @@ pub(crate) mod tests {
         let v = serde_json::to_value(&show).unwrap();
         assert_eq!(v["subtitle"], serde_json::json!({ "added": "jpn" }));
         assert_eq!(serde_json::from_value::<Show>(v).unwrap(), show);
+    }
+
+    #[test]
+    fn the_sound_has_a_delay_of_its_own() {
+        // As it was written before there was one.
+        let old = serde_json::json!({ "name": "A", "used": 5, "speed": 1.1, "delay": { "ms": -300, "for": { "lang": "jpn", "title": "" } } });
+        let mut show: Show = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(show.audio_delay, None);
+        assert_eq!(serde_json::to_value(&show).unwrap(), old);
+        show.apply(Change::AudioDelay(-150), 6);
+        let v = serde_json::to_value(&show).unwrap();
+        assert_eq!((&v["audio_delay"], &v["delay"]["ms"]), (&serde_json::json!(-150), &serde_json::json!(-300)));
+        assert_eq!(serde_json::from_value::<Show>(v).unwrap(), show);
+        show.apply(Change::AudioDelay(0), 7);
+        assert_eq!(show.audio_delay, None, "0 forgets it");
     }
 
     #[test]

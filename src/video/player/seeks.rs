@@ -12,7 +12,7 @@ use super::snapshot::{PlayerEvent, time};
 use crate::video::manager::{ChapterJump, NowPlaying, PlayOptions};
 use crate::video::queue::{RepeatMode, ShuffleMode};
 use crate::video::reporting::{secs_to_ticks, ticks_to_secs};
-use crate::video::{show_memory, stream};
+use crate::video::{audio_delay, show_memory, stream};
 
 /// "0.5x", "1x", "1.25x"
 pub(super) fn rate_name(r: f64) -> String {
@@ -176,6 +176,12 @@ impl Desk {
 
     pub fn step_speed(&self, direction: i32) {
         self.set_speed(next_rate(self.now().map_or(1.0, |n| n.rate), direction));
+    }
+
+    /// How much later the sound comes, in ms: for what plays, and for its show.
+    pub fn set_audio_delay(&self, ms: i32) {
+        let ms = audio_delay::set(&self.ctx, ms);
+        self.flash("timer", &audio_delay::told(ms, &|key, args| self.tr_args(key, args)));
     }
 
     /// PLAY-101/146: for the show, when its picture is remembered, else the setting.

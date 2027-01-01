@@ -10,6 +10,7 @@ use jellyfin_api::Client;
 use jellyfin_api::generated::api::GetTrickplayTileImageParams;
 use jellyfin_api::models::{BaseItemDto, PlayMethod, TrickplayInfoDto};
 
+use super::menus::{DELAY, EARLIER, LATER};
 use super::rules;
 use crate::jellyfin::route::Route;
 use crate::text::format;
@@ -452,6 +453,12 @@ pub struct Row {
 }
 
 impl Row {
+    /// Somebody chooses it several times in a row: the menu stays open after it, and shows the rows
+    /// of [`Player::menu`](super::Player::menu) as they are then.
+    pub fn stays_open(&self) -> bool {
+        self.id.split_once('/').is_some_and(|(group, value)| group == DELAY && (value == EARLIER || value == LATER))
+    }
+
     /// It opens the rows whose parent it is.
     pub(super) fn group(id: &str, name: String, icon: &'static str, aside: String) -> Self {
         Self { id: id.into(), name, icon, aside, opens: true, ..Default::default() }

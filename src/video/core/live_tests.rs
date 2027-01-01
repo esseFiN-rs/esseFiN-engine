@@ -160,6 +160,40 @@ fn an_audio_delay_of_the_user_stays() {
 }
 
 #[test]
+fn another_output_brings_its_own_delay_while_a_film_plays() {
+    tell(async || {
+        let film = Film::new(30);
+        let core = core();
+        let chosen = |device: &'static str| {
+            move |section: &str, key: &str| match (section, key) {
+                ("audio", "device") => serde_json::json!(device),
+                ("audio", "device_delays") => serde_json::json!({ "alsa/tv": 80, "auto": "x", "alsa/gone": -200 }),
+                ("video", "audio_delay.normal") => serde_json::json!(-40),
+                _ => Value::Null,
+            }
+        };
+        core.apply_settings(&chosen("auto"), None);
+        core.load(&film.url, LoadOptions { autoplay: true, ..Default::default() }).unwrap();
+        until("the film", || core.has_restarted()).await;
+        let now = || (core.mpv().get_f64("audio-delay").unwrap() * 1000.0).round();
+        assert_eq!((now(), core.fixed_audio_delay_ms()), (-40.0, -40.0), "what is no number counts as none");
+        // (This computer may have no such thing: what mpv would list is told here.)
+        core.inner.borrow_mut().wanted_device = "alsa/tv".into();
+        let list = |names: &[&str]| {
+            let all = names.iter().map(|n| AudioDevice { name: (*n).into(), description: (*n).into() });
+            after_batch(&core.inner, core.mpv(), &[CoreEvent::AudioDevices(all.collect())]);
+        };
+        core.inner.borrow_mut().device_present = Some(false);
+        list(&["auto", "alsa/tv"]);
+        assert_eq!((now(), core.fixed_audio_delay_ms()), (40.0, 40.0), "the chosen one came");
+        list(&["auto"]);
+        assert_eq!(now(), -40.0, "and went");
+        core.apply_settings(&chosen("alsa/gone"), None);
+        assert_eq!(now(), -40.0);
+    });
+}
+
+#[test]
 fn a_list_of_the_user_is_built_anew_when_a_line_goes() {
     tell(async || {
         let core = core();

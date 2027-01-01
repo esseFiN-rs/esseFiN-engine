@@ -28,6 +28,8 @@ const WORDS: &[(&str, &str)] = &[
     ("textColor", "colour color"),
     ("verticalPosition", "height higher lower"),
     ("audio.device", "speakers headphones output"),
+    ("audio.device_delay", "lip sync late bluetooth tv"),
+    ("video.audio_delay.normal", "lip sync late"),
     ("audio.volume_max", "louder boost amplify"),
     ("audio.normalize", "normalize downmix distortion"),
     ("audio.night", "quiet loud compressor dynamic range drc"),

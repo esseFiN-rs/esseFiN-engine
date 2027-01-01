@@ -291,6 +291,38 @@ fn the_sound_devices_of_the_computer_can_be_chosen() {
 }
 
 #[test]
+fn every_sound_device_has_a_delay_of_its_own() {
+    tell(async |s| {
+        let look = Look::new(s);
+        let kept = || s.settings.get("audio", "device_delays");
+        let plays = async || (s.player.ask("audio-delay").await.as_f64().unwrap() * 1000.0).round();
+        assert_eq!((look.shows("audio.device_delay"), kept()), (json!(0.0), json!({})));
+        look.set("audio.device_delay", json!(118));
+        assert_eq!((look.shows("audio.device_delay"), kept(), plays().await), (json!(120.0), json!({ "auto": 120 }), 120.0));
+        s.settings.set("audio", "device", json!("pulse/a b"));
+        look.until("the other device", |l| l.shows("audio.device_delay") == json!(0.0)).await;
+        look.set("audio.device_delay", json!(-900));
+        assert_eq!(kept(), json!({ "auto": 120, "pulse/a b": -300 }));
+        // (It is not there, so the sound goes where mpv sends it.)
+        assert_eq!(plays().await, 120.0);
+        s.settings.set("audio", "device", json!("auto"));
+        look.until("the first one again", |l| l.shows("audio.device_delay") == json!(120.0)).await;
+        look.set("audio.device_delay", json!(0));
+        assert_eq!((kept(), plays().await), (json!({ "pulse/a b": -300 }), 0.0));
+
+        // By the rate of the screen: this one says nothing.
+        look.set("video.audio_delay.24hz", json!(-100));
+        assert_eq!(plays().await, 0.0);
+        look.set("video.audio_delay.normal", json!(-30));
+        assert_eq!((look.shows("video.audio_delay.normal"), plays().await), (json!(-30.0), -30.0));
+        let page = look.pages.borrow().iter().find(|p| p.tab == Tab::Audio).cloned().unwrap();
+        let labels: Vec<_> = page.cards.last().unwrap().rows.iter().map(|r| r.label.clone()).collect();
+        assert_eq!(labels, ["At 24 Hz", "At 25 Hz", "At 50 Hz", "At all other rates"]);
+        assert_eq!(find(&look.pages.borrow(), "lip sync").len(), 2);
+    });
+}
+
+#[test]
 fn what_was_kept_can_be_given_up() {
     tell(async |s| {
         let file = s.folder.0.join("a.srt");

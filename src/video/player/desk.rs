@@ -37,7 +37,7 @@ use crate::video::manager::{NowPlaying, PlaybackEvent, Removed};
 use crate::video::reporting::secs_to_ticks;
 use crate::video::user_mpv::UserMpv;
 use crate::video::world::World;
-use crate::video::{play_settings, show_memory, subtitle_offset};
+use crate::video::{audio_delay, play_settings, show_memory, subtitle_offset};
 
 /// The position is told this often at most.
 const TELL_TIME: Duration = Duration::from_millis(200);
@@ -529,8 +529,7 @@ impl Desk {
             self.reset_up_next();
             self.show(|s| s.delay.limit = 30.0);
             subtitle_offset::started(&self.ctx);
-            // (The delay set by hand ends with the item.)
-            self.ctx.core.set_audio_delay_ms(0.0);
+            audio_delay::started(&self.ctx);
         }
         self.hide_skip();
         self.buffered.borrow_mut().clear();

@@ -309,6 +309,8 @@ struct Inner {
     user_audio_delay_ms: f64,
     /// `audio-delay` of the user's own mpv options (ms): it stands in place of the fixed one.
     conf_audio_delay_ms: Option<f64>,
+    /// What each sound output has on top, by its name ([`config::device_delays`]).
+    device_delays: BTreeMap<String, f64>,
     /// The current file has shown its first frame (playback restart since the last load).
     restarted: bool,
     /// Top-level options of the user's `mpv.conf` (protected ones removed): applied after the
@@ -322,10 +324,19 @@ struct Inner {
 }
 
 impl Inner {
-    /// What mpv is to have as `audio-delay`, in ms: the delay for what plays goes on top of the
-    /// one that is always there.
+    /// Where the sound goes: the chosen device, or mpv's choice while that is not there.
+    fn device(&self) -> &str {
+        if self.device_present == Some(false) || self.wanted_device.is_empty() { "auto" } else { &self.wanted_device }
+    }
+
+    fn device_delay_ms(&self) -> f64 {
+        self.device_delays.get(self.device()).copied().unwrap_or(0.0)
+    }
+
+    /// What mpv is to have as `audio-delay`, in ms: the delay of the output and the one for what
+    /// plays go on top of the one that is always there.
     fn total_audio_delay_ms(&self) -> f64 {
-        self.conf_audio_delay_ms.unwrap_or(self.fixed_audio_delay_ms) + self.user_audio_delay_ms
+        self.conf_audio_delay_ms.unwrap_or(self.fixed_audio_delay_ms) + self.device_delay_ms() + self.user_audio_delay_ms
     }
 
     /// Why night mode and voices would change nothing now.
@@ -649,6 +660,7 @@ impl Core {
             }
             // Fixed per-refresh-rate audio delay (DESK-121).
             i.fixed_audio_delay_ms = config::audio_delay_ms(get, display_fps, 0.0);
+            i.device_delays = config::device_delays(get);
         }
         opts.extend(config::subtitle_options(get));
         let app_opts = opts.len();
@@ -970,34 +982,26 @@ impl Core {
         if let Some(r) = rate.filter(|r| *r > 0.0) {
             let _ = self.mpv.set_property_string("display-fps-override", &format!("{r}"));
         }
-        self.send_audio_delay();
+        send_audio_delay(&self.inner, &self.mpv);
     }
 
     /// The user's audio delay in ms; mpv gets it plus the one of their `mpv.conf`, or else
-    /// the per-refresh-rate offset (DESK-121).
+    /// the per-refresh-rate offset (DESK-121), and that of the sound output.
     pub fn set_audio_delay_ms(&self, ms: f64) {
         self.inner.borrow_mut().user_audio_delay_ms = ms;
-        self.send_audio_delay();
+        send_audio_delay(&self.inner, &self.mpv);
     }
 
-    fn send_audio_delay(&self) {
-        let total = {
-            let mut i = self.inner.borrow_mut();
-            let total = seconds(i.total_audio_delay_ms());
-            // `apply_settings` sends only what differs from what was sent last.
-            i.applied.insert("audio-delay".into(), total.clone());
-            total
-        };
-        set_one(&self.mpv, "audio-delay", &total);
-    }
     pub fn user_audio_delay_ms(&self) -> f64 {
         self.inner.borrow().user_audio_delay_ms
     }
-    /// The per-refresh-rate audio delay setting in effect (`audio_delay.normal/24hz/25hz/50hz`): 0
-    /// while the user's `mpv.conf` has a delay in its place.
+    /// What the settings in effect add: the per-refresh-rate audio delay
+    /// (`audio_delay.normal/24hz/25hz/50hz`, 0 while the user's `mpv.conf` has a delay in its place)
+    /// and that of the sound output (`audio.device_delays`).
     pub fn fixed_audio_delay_ms(&self) -> f64 {
         let i = self.inner.borrow();
-        if i.conf_audio_delay_ms.is_some() { 0.0 } else { i.fixed_audio_delay_ms }
+        let by_rate = if i.conf_audio_delay_ms.is_some() { 0.0 } else { i.fixed_audio_delay_ms };
+        by_rate + i.device_delay_ms()
     }
     pub fn set_subtitle_delay_ms(&self, ms: f64) {
         let _ = self.mpv.set_property("sub-delay", ms / 1000.0);
@@ -1131,6 +1135,17 @@ fn set_ac3_filter(mpv: &Mpv, inner: &Rc<RefCell<Inner>>, on: bool) {
         }
         Err(e) => log::warn!("ac3 filter: {e}"),
     }
+}
+
+fn send_audio_delay(inner: &Rc<RefCell<Inner>>, mpv: &Mpv) {
+    let total = {
+        let mut i = inner.borrow_mut();
+        let total = seconds(i.total_audio_delay_ms());
+        // `apply_settings` sends only what differs from what was sent last.
+        i.applied.insert("audio-delay".into(), total.clone());
+        total
+    };
+    set_one(mpv, "audio-delay", &total);
 }
 
 /// Night mode and clearer voices ([`sound_filters`]), as far as the sound of now allows.
@@ -1385,7 +1400,7 @@ fn sound_due(inner: &Rc<RefCell<Inner>>, mpv: &Mpv) {
     let (step, changed, device) = {
         let mut i = inner.borrow_mut();
         let real = sound::real_device(i.devices.iter().map(String::as_str));
-        let device = if i.device_present == Some(false) || i.wanted_device.is_empty() { "auto".to_owned() } else { i.wanted_device.clone() };
+        let device = i.device().to_owned();
         (i.recovery.due(lost, real), std::mem::take(&mut i.device_changed), device)
     };
     match step {
@@ -1634,6 +1649,7 @@ fn after_batch(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, out: &[CoreEvent]) {
                     log::info!("the chosen audio device {}", if present { "reappeared" } else { "disappeared; using auto" });
                     let name = list.iter().find(|d| present && d.name == wanted).map(|d| d.description.clone());
                     emit(inner, CoreEvent::SoundMoved(name.unwrap_or_default()));
+                    send_audio_delay(inner, mpv);
                 }
                 if switched || (new_list && sound_lost(inner, mpv)) {
                     {
@@ -1919,6 +1935,22 @@ mod tests {
         // Also one of nothing.
         i.conf_audio_delay_ms = Some(0.0);
         assert_eq!((i.total_audio_delay_ms(), seconds(i.total_audio_delay_ms())), (100.0, "0.1".to_owned()));
+    }
+
+    #[test]
+    fn the_delay_of_the_output_goes_on_top() {
+        let device_delays = [("auto", 20.0), ("alsa/tv", -120.0)].map(|(name, ms)| (name.to_owned(), ms)).into();
+        let mut i = Inner { fixed_audio_delay_ms: -40.0, user_audio_delay_ms: 100.0, device_delays, ..Default::default() };
+        assert_eq!(i.total_audio_delay_ms(), 80.0, "no device was chosen: that is a device too");
+        i.wanted_device = "alsa/tv".into();
+        assert_eq!(i.total_audio_delay_ms(), -60.0);
+        i.conf_audio_delay_ms = Some(150.0);
+        assert_eq!(i.total_audio_delay_ms(), 130.0, "mpv.conf stands in place of the screen's only");
+        i.device_present = Some(false);
+        assert_eq!(i.total_audio_delay_ms(), 270.0, "it was pulled out, and another one plays");
+        i.device_present = Some(true);
+        i.wanted_device = "alsa/other".into();
+        assert_eq!(i.total_audio_delay_ms(), 250.0, "one without a delay");
     }
 
     #[test]

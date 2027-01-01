@@ -2,6 +2,8 @@
 //!
 //! Everything here is pure: callers pass a settings getter and apply the returned options.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 /// `(section, key) -> value` settings lookup.
@@ -390,6 +392,16 @@ pub fn audio_delay_ms(get: Get, display_rate: Option<f64>, user_delay_ms: f64) -
     fixed + user_delay_ms
 }
 
+/// What each sound output has as a delay of its own (`audio.device_delays`), in ms by mpv's name of
+/// it. What is no number counts as none.
+pub fn device_delays(get: Get) -> BTreeMap<String, f64> {
+    let Value::Object(all) = get("audio", "device_delays") else { return BTreeMap::new() };
+    all.into_iter().filter_map(|(name, ms)| Some((name, ms.as_f64()?.clamp(-MOST_DELAY, MOST_DELAY)))).collect()
+}
+
+/// The sliders of the audio delays go so far to both sides, in ms.
+pub const MOST_DELAY: f64 = 300.0;
+
 /// `audio-delay` among the user's own options, in ms (mpv counts in seconds). The last one counts;
 /// what is no number counts as none.
 pub fn conf_audio_delay_ms(own: &[(String, String)]) -> Option<f64> {
@@ -411,6 +423,16 @@ mod tests {
 
     fn get<'a>(o: &'a Opts, k: &str) -> Option<&'a str> {
         o.iter().find(|(key, _)| key == k).map(|(_, v)| v.as_str())
+    }
+
+    #[test]
+    fn every_output_can_have_a_delay() {
+        assert!(device_delays(&getter(&[])).is_empty());
+        let kept = json!({ "auto": 20, "alsa/hdmi:0": -120.0, "pulse/a": "soon", "pulse/b": null, "pulse/c": 9000 });
+        let delays = device_delays(&getter(&[("audio", "device_delays", kept)]));
+        let of = |name: &str| delays.get(name).copied();
+        assert_eq!([of("auto"), of("alsa/hdmi:0"), of("pulse/a"), of("pulse/b"), of("pulse/c")], [Some(20.0), Some(-120.0), None, None, Some(300.0)]);
+        assert!(device_delays(&getter(&[("audio", "device_delays", json!("none"))])).is_empty());
     }
 
     #[test]

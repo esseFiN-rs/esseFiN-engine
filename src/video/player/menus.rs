@@ -13,7 +13,7 @@ use crate::video::core::sound_filters::NoFilter;
 use crate::video::manager::NowPlaying;
 use crate::video::queue::{RepeatMode, ShuffleMode};
 use crate::video::reporting::{secs_to_ticks, ticks_to_secs};
-use crate::video::show_memory;
+use crate::video::{audio_delay, show_memory};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Menu {
@@ -26,6 +26,11 @@ pub enum Menu {
 
 /// Skip lengths in seconds; they are stored in milliseconds.
 const SKIP_LENGTHS: [i64; 8] = [5, 10, 15, 20, 25, 30, 45, 60];
+
+/// The group of the audio delay, and its two rows that move it a little.
+pub(super) const DELAY: &str = "audiodelay";
+pub(super) const EARLIER: &str = "earlier";
+pub(super) const LATER: &str = "later";
 
 type Tr<'a> = &'a dyn Fn(&str, &[&str]) -> String;
 
@@ -48,6 +53,22 @@ fn skip_rows(tr: Tr, (back, on): (i64, i64)) -> Vec<Row> {
         }
         rows.extend(list.into_iter().map(|ms| Row { parent: "skip".into(), ..Row::choice(id, &ms.to_string(), seconds_label(tr, ms), ms == now) }));
     }
+    rows
+}
+
+/// How much later the sound comes: "a little" first, then the usual values. (Another one that was
+/// set a little at a time is in the list too.)
+fn delay_rows(tr: Tr, now: i32) -> Vec<Row> {
+    let mut rows = vec![Row::group(DELAY, tr("StatsAudioDelay", &[]), "timer", audio_delay::text(now, tr))];
+    for (value, name) in [(EARLIER, "AudioALittleEarlier"), (LATER, "AudioALittleLater")] {
+        rows.push(Row { aside: format!("{} ms", audio_delay::STEP), ..Row::choice(DELAY, value, tr(name, &[]), false) });
+    }
+    let mut all = audio_delay::OFFERED.to_vec();
+    if !all.contains(&now) {
+        all.push(now);
+        all.sort_unstable();
+    }
+    rows.extend(all.into_iter().map(|ms| Row::choice(DELAY, &ms.to_string(), audio_delay::text(ms, tr), ms == now)));
     rows
 }
 
@@ -206,6 +227,7 @@ impl Desk {
         }
         if video {
             rows.extend(self.aspect_rows());
+            rows.extend(delay_rows(&|k, a| if a.is_empty() { self.tr(k) } else { self.tr_args(k, a) }, audio_delay::now(&self.ctx)));
             rows.extend(self.sound_rows());
         }
         rows.extend(self.version_rows(n));
@@ -258,6 +280,14 @@ impl Desk {
                 self.settings_changed();
             }
             "aspect" => self.set_aspect(value),
+            DELAY => {
+                let now = audio_delay::now(&self.ctx);
+                match value {
+                    EARLIER => self.set_audio_delay(now - audio_delay::STEP),
+                    LATER => self.set_audio_delay(now + audio_delay::STEP),
+                    _ => drop(value.parse().map(|ms| self.set_audio_delay(ms))),
+                }
+            }
             "night" | "voices" if !value.is_empty() => self.ctx.settings.set("audio", group, value.into()),
             "version" => self.set_version(value),
             "chapter" => {
@@ -326,6 +356,23 @@ mod tests {
         // A length of another client is in the list too.
         let other = skip_rows(&tr, (7_500, 1_000));
         assert_eq!(other.iter().filter(|r| r.chosen).map(|r| r.name.as_str()).collect::<Vec<_>>(), ["7.5 seconds", "1 second"]);
+    }
+
+    #[test]
+    fn the_audio_delay_says_which_way_it_goes() {
+        let rows = delay_rows(&tr, 0);
+        assert_eq!((rows[0].name.as_str(), rows[0].aside.as_str(), rows[0].opens), ("Audio delay", "None", true));
+        let names: Vec<&str> = rows[1..].iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names[..4], ["A little earlier", "A little later", "300 ms earlier", "200 ms earlier"]);
+        assert_eq!(names[6..], ["None", "50 ms later", "100 ms later", "200 ms later", "300 ms later"]);
+        assert!(rows[1..].iter().all(|r| r.parent == rows[0].id));
+        let still: Vec<&str> = rows.iter().filter(|r| r.stays_open()).map(|r| r.name.as_str()).collect();
+        assert_eq!(still, ["A little earlier", "A little later"]);
+        // One that was set a little at a time.
+        let rows = delay_rows(&tr, 70);
+        let chosen = rows.iter().position(|r| r.chosen).unwrap();
+        assert_eq!((rows[chosen].id.as_str(), rows[chosen + 1].name.as_str(), rows[0].aside.as_str()), ("audiodelay/70", "100 ms later", "70 ms later"));
+        assert_eq!(rows.iter().filter(|r| r.chosen).count(), 1);
     }
 
     #[test]

@@ -6,7 +6,7 @@ use super::rows::{Item, choose, switch, written};
 use super::{Choice, Kind};
 use crate::settings::desktop::{DesktopSettings, SettingDesc};
 use crate::text::Texts;
-use crate::video::core::sound_filters;
+use crate::video::core::{config, sound_filters};
 
 /// Sections, and single settings, that no page shows: nothing in the program acts on them yet, or
 /// they have a place of their own.
@@ -75,7 +75,7 @@ pub const FORCED: [&str; 7] = [
 ];
 
 /// Settings of a section that stand on another page or in another card.
-const ELSEWHERE: &[&str] = &["default_playback_speed", "remember_per_show", "prefer_transcode_to_h265", "allow_transcode_to_hevc", "match_timing", "remember_offset"];
+const ELSEWHERE: &[&str] = &["audio_delay.normal", "audio_delay.24hz", "audio_delay.25hz", "audio_delay.50hz", "default_playback_speed", "remember_per_show", "prefer_transcode_to_h265", "allow_transcode_to_hevc", "match_timing", "remember_offset"];
 
 /// Settings whose names are texts of the program.
 const NAMED: &[(&str, &str, &str)] = &[
@@ -83,6 +83,10 @@ const NAMED: &[(&str, &str, &str)] = &[
     ("audio.normalize", "DownmixLevelSetting", "DownmixLevelSettingHelp"),
     ("audio.night", "NightMode", "NightModeHelp"),
     ("audio.voices", "Voices", "VoicesHelp"),
+    ("video.audio_delay.24hz", "AudioDelayAt24", ""),
+    ("video.audio_delay.25hz", "AudioDelayAt25", ""),
+    ("video.audio_delay.50hz", "AudioDelayAt50", ""),
+    ("video.audio_delay.normal", "AudioDelayAtOthers", ""),
     ("subtitles.match_timing", "SubMatchSetting", "SubMatchSettingHelp"),
     ("japanese.remember_offset", "RememberSubtitleOffset", ""),
     ("japanese.enabled", "JapaneseStudyTools", "JapaneseStudyToolsHelp"),
@@ -112,6 +116,31 @@ impl Desktop {
         let all = self.settings.section_desc(section).map(|s| s.values).unwrap_or_default();
         let here = |d: &&SettingDesc| !ELSEWHERE.contains(&d.key.as_str()) && !FORCED.contains(&d.key.as_str()) && !LATER.contains(&format!("{section}.{}", d.key).as_str());
         all.iter().filter(here).filter_map(|d| self.item(section, d)).collect()
+    }
+
+    /// How much later the sound comes from a device. `own`: the one in the user's mpv options, which
+    /// plays instead of the chosen one.
+    pub fn device_delay(&self, own: Option<String>) -> Item {
+        let device = own.unwrap_or_else(|| self.settings.get_string("audio", "device"));
+        let now = config::device_delays(&|section, key| self.settings.get(section, key)).get(&device).copied().unwrap_or(0.0);
+        let settings = self.settings.clone();
+        let kind = Kind::Slider { now, min: -config::MOST_DELAY, max: config::MOST_DELAY, step: 10.0 };
+        written("audio.device_delay", self.texts.tr("AudioDelayOfDevice"), kind, move |v| {
+            let mut all = settings.get("audio", "device_delays").as_object().cloned().unwrap_or_default();
+            match v.as_f64().unwrap_or(0.0).round() as i64 {
+                0 => drop(all.remove(&device)),
+                ms => drop(all.insert(device.clone(), ms.into())),
+            }
+            settings.set("audio", "device_delays", all.into());
+        })
+        .help(self.texts.tr("AudioDelayOfDeviceHelp"))
+    }
+
+    /// The value of one of mpv's options in the user's own ones: `file` is their `mpv.conf`, and
+    /// "Extra options" stand above it.
+    pub fn own_option(&self, file: &[(String, String)], name: &str) -> Option<String> {
+        let extra = config::parse_other_conf(&self.settings.get_string("other", "other_conf"));
+        file.iter().chain(&extra).rev().find(|(k, _)| k == name).map(|(_, v)| v.clone())
     }
 
     fn item(&self, section: &str, d: &SettingDesc) -> Option<Item> {

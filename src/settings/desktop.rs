@@ -1276,7 +1276,7 @@ mod tests {
             .iter()
             .find(|v| v.key == "audio_delay.normal")
             .unwrap();
-        assert_eq!(delay.possible_range, Some((-300.0, 300.0, 50.0)));
+        assert_eq!(delay.possible_range, Some((-300.0, 300.0, 10.0)));
         // Platform-filtered options: Windows has the plain "Enabled" hwdec option only.
         let hw: Vec<String> = s
             .possible_values("video", "hardwareDecoding")

@@ -1,5 +1,6 @@
 //! The player: one queue, mpv, and what the server hears and gives.
 
+pub mod audio_delay;
 pub mod bitrate;
 pub mod core;
 pub mod device_profile;

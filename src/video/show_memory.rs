@@ -365,6 +365,11 @@ pub fn furigana_chosen(ctx: &World, which: &str) -> bool {
     keep(ctx, Change::Furigana(which.to_owned()))
 }
 
+/// And for the delay of the sound, in ms. Nobody else keeps it: without a show it ends with the item.
+pub fn audio_delay_chosen(ctx: &World, ms: i32) -> bool {
+    keep(ctx, Change::AudioDelay(ms))
+}
+
 fn keep(ctx: &World, change: Change) -> bool {
     let Some(n) = here(ctx).filter(|n| key(&ctx.kept, &n.item).is_some()) else { return false };
     record(ctx, &n.item, change);
@@ -431,6 +436,8 @@ pub fn rows(s: &Show, tr: &dyn Fn(&str) -> String, picture: &dyn Fn(&str) -> Str
     v.extend(s.furigana.as_deref().and_then(furigana_name).map(|k| row("FuriganaChip", tr(k))));
     v.extend(s.speed.map(|r| row("ShowSpeed", format!("{r}x"))));
     v.extend(s.delay.as_ref().map(|d| row("ShowOffset", super::subtitle_offset::text(d.ms as f64 / 1000.0))));
+    let filled = |key: &str, args: &[&str]| args.first().map_or_else(|| tr(key), |a| tr(key).replace("{0}", a));
+    v.extend(s.audio_delay.map(|ms| super::audio_delay::told(ms, &filled)));
     v.extend(s.picture.as_ref().map(|m| row("ShowPicture", picture(m))));
     v
 }
@@ -628,6 +635,7 @@ pub(crate) mod tests {
             Change::Furigana("hover".into()),
             Change::Speed(1.1),
             Change::Delay(-0.3),
+            Change::AudioDelay(-150),
             Change::Picture("zoom".into()),
             Change::English(Some("under".into())),
         ] {
@@ -635,7 +643,7 @@ pub(crate) mod tests {
         }
         let rows = rows(&show, &en, &|m| format!("<{m}>"));
         #[rustfmt::skip]
-        assert_eq!(rows, ["Audio: Japanese", "Subtitles: Japanese, styled", "Furigana: On hover", "Speed: 1.1x", "Subtitle timing: -0.3 s", "Picture: <zoom>"]);
+        assert_eq!(rows, ["Audio: Japanese", "Subtitles: Japanese, styled", "Furigana: On hover", "Speed: 1.1x", "Subtitle timing: -0.3 s", "Audio delay: 150 ms earlier", "Picture: <zoom>"]);
         let show = Show { subtitle: Some(TrackChoice::Added { lang: "jpn".into() }), second: Some(TrackChoice::Off), english: Some("off".into()), ..Default::default() };
         assert_eq!(super::rows(&show, &en, &|m| m.into()), ["Subtitles: Japanese, added file", "Second subtitles: Off"]);
     }

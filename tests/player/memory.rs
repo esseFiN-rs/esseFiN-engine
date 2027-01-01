@@ -4,7 +4,7 @@ use essefin_engine::jellyfin::details::tracks::{Picked, Track, tracks};
 use essefin_engine::jellyfin::start::{Remembered, Start};
 use essefin_engine::rules::tracks::OwnChoice;
 use essefin_engine::text::english;
-use essefin_engine::video::player::{Memories, PlayOptions, Player, PlayerEvent};
+use essefin_engine::video::player::{Memories, Menu, PlayOptions, Player, PlayerEvent};
 use jellyfin_api::models::{BaseItemDto, BaseItemKind, MediaSourceInfo, MediaType};
 use serde_json::json;
 
@@ -105,5 +105,54 @@ fn an_added_file_is_a_track_of_the_page() {
         next.ask("pause").await;
         assert_eq!((memory.own_tracks(&film, source).len(), memory.added_files()), (0, (0, 0)));
         next.close(std::time::Duration::from_secs(10));
+    });
+}
+
+#[test]
+fn the_sound_of_a_show_comes_as_late_as_it_was_set() {
+    tell(async |s| {
+        let memory = s.player.memories();
+        let ((first, _a), (second, _b), (third, _c)) = (episode(s, 1), episode(s, 2), episode(s, 3));
+        let elsewhere = BaseItemDto { series_id: Some("5f".repeat(16)), series_name: Some("Other".into()), ..third };
+        s.answer(&format!("/Items/{}", elsewhere.id.as_deref().unwrap()), serde_json::to_value(&elsewhere).unwrap());
+        let delay = async || (s.player.ask("audio-delay").await.as_f64().unwrap() * 1000.0).round();
+        let row = async || {
+            let rows = s.player.menu(Menu::Settings).await;
+            rows.into_iter().filter(|r| r.parent == "audiodelay" && r.chosen).map(|r| r.name).collect::<Vec<_>>()
+        };
+        // (It goes on top of what the settings have for the screen.)
+        s.settings.set("video", "audio_delay.normal", json!(-40));
+        s.player.play(vec![first.clone()], PlayOptions::default());
+        s.plays(&first).await;
+        assert_eq!((delay().await, row().await), (-40.0, vec!["None".to_owned()]));
+        s.player.choose("audiodelay/100".into());
+        s.event("the sign", |e| matches!(e, PlayerEvent::Flash { text, .. } if text == "Audio delay: 100 ms later")).await;
+        s.player.choose("audiodelay/later".into());
+        assert_eq!((delay().await, row().await), (70.0, vec!["110 ms later".to_owned()]));
+
+        s.player.play(vec![second.clone()], PlayOptions::default());
+        s.plays(&second).await;
+        s.event("that it is so", |e| matches!(e, PlayerEvent::Say(text) if text == "Audio delay: 110 ms later")).await;
+        assert_eq!(delay().await, 70.0);
+        assert!(s.player.menu(Menu::Settings).await.iter().any(|r| r.parent == "show" && r.name == "Audio delay: 110 ms later"));
+        s.player.play(vec![elsewhere.clone()], PlayOptions::default());
+        s.plays(&elsewhere).await;
+        assert_eq!(delay().await, -40.0, "another show");
+
+        s.player.play(vec![first.clone()], PlayOptions::default());
+        s.plays(&first).await;
+        assert_eq!(delay().await, 70.0);
+        s.player.choose("audiodelay/0".into());
+        s.player.play(vec![second.clone()], PlayOptions::default());
+        s.plays(&second).await;
+        assert_eq!((delay().await, memory.show(&first).and_then(|show| show.audio_delay)), (-40.0, None), "none again");
+
+        // Not remembered: it ends with the item.
+        s.settings.set("video", "remember_per_show", json!(false));
+        s.player.choose("audiodelay/-50".into());
+        assert_eq!(delay().await, -90.0);
+        s.player.play(vec![first.clone()], PlayOptions::default());
+        s.plays(&first).await;
+        assert_eq!(delay().await, -40.0);
     });
 }

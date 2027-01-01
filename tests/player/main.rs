@@ -256,7 +256,7 @@ fn the_menu_has_every_row_and_does_what_it_says() {
         s.plays(&film).await;
         let rows = s.player.menu(Menu::Settings).await;
         let first: Vec<_> = rows.iter().filter(|r| r.parent.is_empty()).map(|r| r.id.as_str()).collect();
-        assert_eq!(first, ["quality", "speed", "skip", "aspect", "night", "voices", "repeat", "frame", "sleep", "mini", "lock", "shortcuts", "stats", "reset"]);
+        assert_eq!(first, ["quality", "speed", "skip", "aspect", "audiodelay", "night", "voices", "repeat", "frame", "sleep", "mini", "lock", "shortcuts", "stats", "reset"]);
         assert!(rows.iter().filter(|r| r.opens).all(|g| rows.iter().any(|r| r.parent == g.id)));
 
         s.player.choose("repeat/RepeatOne".into());
