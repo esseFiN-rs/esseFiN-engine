@@ -147,6 +147,8 @@ pub fn save(d: &Rc<Desk>) -> bool {
         let clean = write(d, p);
         // (Before the page says that it applies.)
         d.learn_keys();
+        // What the file does not say any more is for the appearance again.
+        d.style_subtitles();
         clean
     })
 }
@@ -244,6 +246,7 @@ fn reset(d: &Rc<Desk>) {
     }
     let applied = d.own.read_again(&d.ctx.core, &d.setting());
     d.learn_keys();
+    d.style_subtitles();
     act(d, |p| {
         if p.open {
             p.read_again();

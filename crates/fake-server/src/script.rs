@@ -15,7 +15,7 @@ use axum::http::request::Parts;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use crate::data::UserData;
 use crate::groups::device;
@@ -44,6 +44,8 @@ pub enum Answer {
     Bytes(Vec<u8>),
     /// The connection stays open without an answer.
     Never,
+    /// The usual answer, but not before [`Fake::let_go`].
+    Held,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,6 +101,11 @@ impl Fake {
         lock(&self.state.0.seen).clear();
     }
 
+    /// Every answer that is held comes now, and no other one is held any more.
+    pub fn let_go(&self) {
+        self.state.0.holds.send_replace(false);
+    }
+
     /// Every request since the start or `clear`.
     pub fn seen(&self) -> Vec<Seen> {
         lock(&self.state.0.seen).clone()
@@ -141,6 +148,7 @@ struct Inner {
     addr: SocketAddr,
     rules: Mutex<Vec<Rule>>,
     seen: Mutex<Vec<Seen>>,
+    holds: watch::Sender<bool>,
     messages: broadcast::Sender<Sent>,
     /// The device of every open web socket.
     devices: Mutex<Vec<String>>,
@@ -154,6 +162,7 @@ impl State {
             addr,
             rules: Mutex::default(),
             seen: Mutex::default(),
+            holds: watch::Sender::new(true),
             messages: broadcast::channel(256).0,
             devices: Mutex::default(),
             data: Mutex::default(),
@@ -229,6 +238,9 @@ pub(crate) async fn follow(Shared(state): Shared<State>, request: Request, next:
             Answer::Json(v) => return Json(v).into_response(),
             Answer::Bytes(b) => return b.into_response(),
             Answer::Never => std::future::pending().await,
+            Answer::Held => {
+                let _ = state.0.holds.subscribe().wait_for(|holds| !holds).await;
+            }
         }
     }
     if state.refuses(parts.uri.path()) {

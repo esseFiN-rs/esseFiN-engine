@@ -9,7 +9,7 @@ use super::desktop::{self, Desktop};
 use super::home::{self, Libraries};
 use super::{Ask, Choice, Kind, Row, Tab, same};
 use crate::jellyfin::session::Session;
-use crate::settings::app::{AppSettings, CONTROLS_STAY, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
+use crate::settings::app::{AppSettings, CONTROLS_STAY, PALETTES, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
 use crate::settings::desktop::DesktopSettings;
 use crate::settings::user::UserSettings;
 use crate::settings::{ColorStyle, ThemeChoice};
@@ -143,11 +143,15 @@ pub fn appearance(app: &AppSettings, texts: &Texts) -> Group {
         (C::Expressive, "ColorStyleExpressive"),
     ];
     let sizes = [(PictureSize::Small, "Small"), (PictureSize::Normal, "Normal"), (PictureSize::Large, "Large"), (PictureSize::VeryLarge, "VeryLarge")];
-    let (a, b, c) = (app.clone(), app.clone(), app.clone());
+    let palettes = PALETTES.map(|(name, _)| (name.to_owned(), texts.tr(&format!("Palette{name}")))).to_vec();
+    let [a, b, c, d, e] = std::array::from_fn(|_| app.clone());
     let items = vec![
         named(texts, ("theme", "LabelTheme"), &themes, app.theme(), move |v| a.set_theme(v)),
         named(texts, ("colorStyle", "LabelColorStyle"), &styles, app.color_style(), move |v| b.set_color_style(v)),
-        named(texts, ("pictureSize", "LabelPictureSize"), &sizes, app.picture_size(), move |v| c.set_picture_size(v)),
+        pick("palette", texts.tr("LabelPalette"), palettes, app.palette().0, move |v| c.set_palette(v))
+            .help(texts.tr_args("LabelPaletteHelp", &[&texts.tr("ColorStyleMono")])),
+        switch("pictureColours", texts.tr("LabelPictureColours"), app.picture_colours(), move |v| d.set_picture_colours(v)).help(texts.tr("LabelPictureColoursHelp")),
+        named(texts, ("pictureSize", "LabelPictureSize"), &sizes, app.picture_size(), move |v| e.set_picture_size(v)),
     ];
     Group { tab: Tab::Appearance, title: texts.tr("HeaderAppearance"), note: String::new(), items }
 }

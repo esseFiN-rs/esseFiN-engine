@@ -56,6 +56,34 @@ async fn has(s: &Stage, property: &str, value: f64) {
     panic!("{property} is {:?}", s.player.ask(property).await);
 }
 
+/// What the file does not say any more is what the appearance says, at once.
+#[test]
+fn a_look_that_leaves_the_file_is_the_one_of_the_appearance_again() {
+    let before = |f: &crate::stage::Folder| std::fs::write(f.0.join("mpv/mpv.conf"), "sub-font-size=61\nsub-pos=90\n").unwrap();
+    tell_with(before, async |s| {
+        s.settings.set("other", "other_conf", json!(""));
+        let appearance = json!({ "textSize": "larger" });
+        s.session.settings.set_subtitle_appearance_settings(appearance.as_object().unwrap(), None);
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        s.player.set_subtitle(3);
+        has(s, "sub-font-size", 61.0).await;
+        has(s, "sub-pos", 90.0).await;
+        let look = Look::new(s);
+        look.config.open(ConfigTab::Options);
+        look.until("the page", |c| c.open).await;
+        look.config.unset(top("sub-font-size"));
+        look.config.unset(top("sub-pos"));
+        look.config.set(top("sub-scale"), "2".into());
+        look.config.save();
+        look.status("Saved. Applies now").await;
+        has(s, "sub-font-size", 81.0).await;
+        has(s, "sub-pos", 100.0).await;
+        s.until("the size is theirs now", |p| p.subtitle_size.note == "The size is set in your own mpv options.").await;
+    });
+}
+
 #[test]
 fn a_change_goes_into_the_file_and_into_mpv() {
     let before = |f: &crate::stage::Folder| std::fs::write(f.0.join("mpv/mpv.conf"), "# mine\ncontrast=7\n").unwrap();

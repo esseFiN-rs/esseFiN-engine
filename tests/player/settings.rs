@@ -6,7 +6,7 @@ use essefin_engine::jellyfin::account::Saving;
 use essefin_engine::jellyfin::home::sections::From;
 use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
 use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find, updates};
-use essefin_engine::settings::app::{AppSettings, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
+use essefin_engine::settings::app::{AppSettings, PALETTES, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
 use essefin_engine::settings::desktop::DesktopSettings;
 use essefin_engine::settings::user::HomeBanner;
 use essefin_engine::text::Texts;
@@ -239,7 +239,7 @@ fn the_window_can_start_in_full_screen() {
 
 /// What the card "Appearance" has chosen in a row, and how its choices are called.
 fn looks(app: &AppSettings, id: &str) -> (Value, Vec<String>) {
-    let row = rows(&[preferences::appearance(app, texts())]).into_iter().find(|r| r.id == id).unwrap();
+    let row = rows(&[preferences::whole_appearance(app, texts())]).into_iter().find(|r| r.id == id).unwrap();
     assert!(!row.help.is_empty() && row.help != format!("{}Help", row.label), "{id} has no help");
     match row.kind {
         Kind::Choice { options, now } => (now.map_or(Value::Null, |n| options[n].value.clone()), options.into_iter().map(|o| o.label).collect()),
@@ -249,7 +249,33 @@ fn looks(app: &AppSettings, id: &str) -> (Value, Vec<String>) {
 }
 
 fn is_found(app: &AppSettings, words: &str, id: &str) {
-    assert!(find(&[preferences::appearance(app, texts())], words).iter().any(|f| f.row.id == id), "{words}");
+    assert!(find(&[preferences::whole_appearance(app, texts())], words).iter().any(|f| f.row.id == id), "{words}");
+}
+
+#[test]
+fn the_first_start_asks_for_little() {
+    let app = AppSettings::default();
+    let ids = |page: Page| rows(&[page]).into_iter().map(|r| r.id).collect::<Vec<_>>();
+    assert_eq!(ids(preferences::appearance(&app, texts())), ["theme", "colorStyle"]);
+    assert_eq!(ids(preferences::whole_appearance(&app, texts())), ["theme", "colorStyle", "palette", "pictureColours", "pictureSize"]);
+}
+
+#[test]
+fn the_colours_of_the_program_can_be_chosen() {
+    let app = AppSettings::default();
+    let (now, names) = looks(&app, "palette");
+    assert_eq!((now, names), (json!("Purple"), PALETTES.map(|(name, _)| name.to_owned()).to_vec()));
+    assert_eq!(looks(&app, "pictureColours").0, json!(true));
+    preferences::set_appearance(&app, texts(), "palette", &json!("Teal"));
+    preferences::set_appearance(&app, texts(), "pictureColours", &json!(false));
+    assert_eq!((app.palette(), looks(&app, "palette").0), (("Teal", 0x006A6A), json!("Teal")));
+    assert!(!app.picture_colours() && looks(&app, "pictureColours").0 == json!(false));
+    // Not one of them.
+    preferences::set_appearance(&app, texts(), "palette", &json!("Beige"));
+    assert_eq!(app.palette().0, "Teal");
+    is_found(&app, "accent colour", "palette");
+    is_found(&app, "orange", "palette");
+    is_found(&app, "artwork colours", "pictureColours");
 }
 
 #[test]
@@ -375,7 +401,10 @@ fn every_sound_device_has_a_delay_of_its_own() {
         let page = look.pages.borrow().iter().find(|p| p.tab == Tab::Audio).cloned().unwrap();
         let labels: Vec<_> = page.cards.last().unwrap().rows.iter().map(|r| r.label.clone()).collect();
         assert_eq!(labels, ["At 24 Hz", "At 25 Hz", "At 50 Hz", "At all other rates"]);
-        assert_eq!(find(&look.pages.borrow(), "lip sync").len(), 2);
+        // The one of the device, and the one of each refresh rate.
+        let found: Vec<String> = find(&look.pages.borrow(), "lip sync late").into_iter().map(|f| f.row.id).collect();
+        assert!(found.contains(&"audio.device_delay".to_owned()) && found.len() == 5, "{found:?}");
+        assert!(["normal", "24hz", "25hz", "50hz"].iter().all(|at| found.contains(&format!("video.audio_delay.{at}"))), "{found:?}");
     });
 }
 
