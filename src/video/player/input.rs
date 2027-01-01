@@ -9,15 +9,17 @@ use super::keys::PlayerKey;
 use super::snapshot::{PlayerEvent, Wants};
 
 impl Desk {
-    /// `held`: a repeat of a key that is held down.
+    /// `held`: a repeat of a key that is held down. Most keys do what they do once, and all of them
+    /// when the user wants no repeats.
     pub fn key(self: &Rc<Self>, key: PlayerKey, held: bool) {
         use PlayerKey as P;
+        if held && !(key.repeats() && self.ctx.settings.get_bool("main", "enableInputRepeat")) {
+            return;
+        }
         let wants = |w: Wants| self.tell(PlayerEvent::Wants(w));
-        // Those act without bringing up the controls: the sign in the middle says what happened. A
-        // held key does them once.
+        // Those act without bringing up the controls: the sign in the middle says what happened.
         match key {
             P::PlayPause => return self.play_pause(true),
-            P::FindSubtitles | P::LockTouch | P::MiniPlayer | P::SaveFrame | P::SaveFramePlain | P::CopyFrame if held => return,
             P::LockTouch => return wants(Wants::LockTouch),
             P::MiniPlayer => return wants(Wants::MiniPlayer),
             P::FindSubtitles => return wants(Wants::FindSubtitles),

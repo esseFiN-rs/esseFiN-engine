@@ -29,6 +29,7 @@ const WORDS: &[(&str, &str)] = &[
     ("verticalPosition", "height higher lower"),
     ("audio.device", "speakers headphones output"),
     ("audio.volume_max", "louder boost amplify"),
+    ("main.enableInputRepeat", "keyboard hold"),
     ("video.refreshrate.auto_switch", "hz judder stutter frame rate"),
     ("video.hardwareDecoding", "gpu graphics card"),
 ];

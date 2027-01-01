@@ -141,7 +141,7 @@
       {
         "value": "enableInputRepeat",
         "display_name": "Repeat Held Keys",
-        "help": "Holding a key or a gamepad button repeats it.",
+        "help": "Holding a key in the player repeats seeking, volume, speed, subtitle timing and single frames.",
         "default": true
       },
       {

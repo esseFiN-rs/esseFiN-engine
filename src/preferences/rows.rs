@@ -280,6 +280,7 @@ fn playback(h: &Have) -> Vec<Group> {
         pick("resumeBack", h.tr("LabelResumeBack"), resume, &user.resume_back_secs().to_string(), move |v| drop(v.parse().map(&set_resume))),
     ];
     first.extend(h.desktop.one("video", "default_playback_speed"));
+    first.extend(h.desktop.one("main", "enableInputRepeat"));
 
     let still = still_watching::OPTIONS.iter().map(|(v, episodes, minutes)| {
         let limits = [episodes.to_string(), minutes.to_string()];

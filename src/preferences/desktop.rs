@@ -13,7 +13,6 @@ pub const LATER: &[&str] = &[
     "main.alwaysOnTop",
     "main.useOpenGL",
     "main.forceFSScreen",
-    "main.enableInputRepeat",
     "main.autodetectCertBundle",
     "main.enableWindowsMediaIntegration",
     "main.enableWindowsTaskbarIntegration",

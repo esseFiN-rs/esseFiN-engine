@@ -105,6 +105,38 @@ fn the_controls_do_what_they_say() {
 }
 
 #[test]
+fn a_held_key_goes_on_or_acts_once() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 600);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        let mods = KeyMods { shift: false, ctrl: false, alt: false, meta: false };
+        let hold = |name: &'static str| {
+            for repeat in [false, true, true, true, true, true] {
+                assert!(s.player.key_down(Key { name, mods, repeat, control_focused: false }, false), "it is used up all the same");
+            }
+        };
+        let count = |is_it: fn(&PlayerEvent) -> bool| s.events.lock().unwrap().iter().filter(|e| is_it(e)).count();
+        let skips = || count(|e| matches!(e, PlayerEvent::Skipped { .. }));
+        hold("space");
+        assert_eq!(s.player.ask("pause").await.to_json(), json!(true), "back and forth it would play again");
+        hold("f");
+        hold("m");
+        assert_eq!(s.player.ask("mute").await.to_json(), json!(true));
+        hold("right");
+        s.until("a skip for each", |_| skips() == 6).await;
+        assert_eq!(count(|e| *e == PlayerEvent::Wants(Wants::Fullscreen)), 1);
+
+        // The user wants no repeats.
+        s.settings.set("main", "enableInputRepeat", json!(false));
+        hold("right");
+        s.player.step_speed(1);
+        s.event("what comes after it", |e| matches!(e, PlayerEvent::Flash { icon: "speed", .. })).await;
+        assert_eq!(skips(), 7);
+    });
+}
+
+#[test]
 fn tracks_are_listed_and_chosen() {
     tell(async |s| {
         let (film, _file) = s.film(1, 60);

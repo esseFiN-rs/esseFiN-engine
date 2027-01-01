@@ -102,6 +102,9 @@ fn a_choice_is_in_force_and_shown_at_once() {
         assert_eq!((s.settings.get("video", "cache"), look.shows("video.cache")), (json!(150), json!(150)));
         look.set("video.cache", json!("12 tons"));
         assert_eq!(s.settings.get("video", "cache"), json!(150), "not one of the choices");
+        assert_eq!(look.shows("main.enableInputRepeat"), json!(true), "keys repeat at first");
+        look.set("main.enableInputRepeat", json!(false));
+        assert!(!s.settings.get_bool("main", "enableInputRepeat"));
         look.set("video.deinterlace", json!(true));
         assert!(s.settings.get_bool("video", "deinterlace"));
         s.settings.set("audio", "normalize", json!(false));
@@ -316,6 +319,7 @@ fn settings_are_found_by_other_words() {
         assert_eq!(ids("skip back")[0], "skipBackLength");
         assert_eq!(ids("rewind"), ["skipBackLength", "resumeBack"]);
         assert_eq!(ids("gpu"), ["video.hardwareDecoding"]);
+        assert_eq!(ids("hold keyboard"), ["main.enableInputRepeat"]);
         assert!(ids("stereo").contains(&"allowedAudioChannels".to_owned()), "the choices count too");
         assert!(ids("  ").is_empty() && ids("nothing like this").is_empty());
         let one = &find(&pages, "deinterlace")[0];

@@ -61,6 +61,22 @@ pub enum PlayerKey {
     MiniPlayer,
 }
 
+impl PlayerKey {
+    /// It goes on for as long as the key is held. The others are done once: they would go back and
+    /// forth, or open and close.
+    pub fn repeats(self) -> bool {
+        use PlayerKey as P;
+        match self {
+            P::SeekBack | P::SeekForward | P::SeekBack60 | P::SeekForward60 => true,
+            P::VolumeUp | P::VolumeDown | P::SubEarlier | P::SubLater | P::Slower | P::Faster | P::FrameBack | P::FrameForward => true,
+            P::Leave | P::PlayPause | P::Jump(_) | P::Start | P::End | P::ChapterNext | P::ChapterPrevious | P::Next | P::Previous => false,
+            P::Mute | P::Fullscreen | P::Subtitles | P::Audio | P::LockTouch | P::SaveFrame | P::SaveFramePlain | P::CopyFrame => false,
+            P::Info | P::InfoSize | P::InfoPage(_) | P::Reset | P::Controls | P::Taken | P::English | P::Furigana | P::PauseAtEnd => false,
+            P::ReplayLine | P::SubtitleList | P::FindSubtitles | P::SearchWindow | P::AlignPrevious | P::AlignNext | P::SaveWordOrLine | P::MiniPlayer => false,
+        }
+    }
+}
+
 /// The action of a key press with Ctrl, for every video. (Those for a Japanese track come with
 /// stage 3.)
 pub fn player_ctrl_key(k: &str, shift: bool) -> Option<PlayerKey> {
@@ -239,6 +255,20 @@ mod tests {
         assert_eq!([key("escape", false), key("backspace", false)], [Some(PlayerKey::Leave); 2]);
         assert_eq!([key("pageup", false), key("pagedown", false)], [Some(PlayerKey::ChapterNext), Some(PlayerKey::ChapterPrevious)]);
         assert_eq!([key("home", false), key("end", false), key("space", false)], [Some(PlayerKey::Start), Some(PlayerKey::End), Some(PlayerKey::PlayPause)]);
+    }
+
+    #[test]
+    fn what_goes_on_while_a_key_is_held() {
+        let repeats = |k: &str, shift: bool| player_key(k, shift, false, false).unwrap().repeats();
+        for k in ["left", "right", ",", "."] {
+            assert!(repeats(k, false) && repeats(k, true), "{k}");
+        }
+        for k in ["j", "l", "up", "down", "g", "h"] {
+            assert!(repeats(k, false), "{k}");
+        }
+        for k in ["space", "k", "f", "f11", "m", "n", "c", "a", "t", "s", "u", "i", "p", "7", "[", "home", "end", "pageup", "pagedown", "escape", "backspace", "enter"] {
+            assert!(!repeats(k, false), "{k}");
+        }
     }
 
     #[test]
