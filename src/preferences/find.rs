@@ -30,6 +30,8 @@ const WORDS: &[(&str, &str)] = &[
     ("audio.device", "speakers headphones output"),
     ("audio.volume_max", "louder boost amplify"),
     ("audio.normalize", "normalize downmix distortion"),
+    ("audio.night", "quiet loud compressor dynamic range drc"),
+    ("audio.voices", "dialogue dialog speech centre center channel"),
     ("main.enableInputRepeat", "keyboard hold"),
     ("video.refreshrate.auto_switch", "hz judder stutter frame rate"),
     ("video.hardwareDecoding", "gpu graphics card"),

@@ -22,6 +22,8 @@ pub struct Track {
     pub external: bool,
     pub external_filename: Option<String>,
     pub channels: Option<i64>,
+    /// mpv's name of the layout of these channels, as far as the file says.
+    pub layout: Option<String>,
 }
 
 /// Parse mpv's `track-list` property.
@@ -36,6 +38,9 @@ pub fn parse_track_list(node: &Node) -> Vec<Track> {
                 _ => return None,
             };
             let st = |k: &str| t.get(k).and_then(|v| v.as_str()).map(str::to_owned);
+            let channels = t.get("demux-channel-count").and_then(Node::as_i64);
+            // (Matroska has only the number of them: mostly these two.)
+            let usual = || [(6, "5.1"), (8, "7.1")].iter().find(|(n, _)| Some(*n) == channels).map(|(_, name)| (*name).to_owned());
             Some(Track {
                 id: t.get("id")?.as_i64()?,
                 kind,
@@ -45,7 +50,8 @@ pub fn parse_track_list(node: &Node) -> Vec<Track> {
                 selected: t.get("selected").and_then(Node::as_bool).unwrap_or(false),
                 external: t.get("external").and_then(Node::as_bool).unwrap_or(false),
                 external_filename: st("external-filename"),
-                channels: t.get("demux-channel-count").and_then(Node::as_i64),
+                channels,
+                layout: st("demux-channels").filter(|l| !l.starts_with("unknown")).or_else(usual),
             })
         })
         .collect()
@@ -122,7 +128,7 @@ mod tests {
 
     #[test]
     fn a_track_of_the_file_is_found_behind_an_external_one() {
-        let track = |id, kind, external| Track { id, kind, title: None, lang: None, codec: None, selected: false, external, external_filename: None, channels: None };
+        let track = |id, kind, external| Track { id, kind, title: None, lang: None, codec: None, selected: false, external, external_filename: None, channels: None, layout: None };
         let list = [
             track(1, TrackKind::Sub, true),
             track(2, TrackKind::Sub, false),

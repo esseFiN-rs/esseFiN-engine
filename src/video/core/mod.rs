@@ -11,6 +11,9 @@ mod lists;
 mod live_tests;
 mod opening;
 pub mod sound;
+pub mod sound_filters;
+#[cfg(test)]
+mod sound_tests;
 pub mod state;
 pub mod tracks;
 
@@ -241,7 +244,18 @@ struct Inner {
     muted: bool,
     audio_codec: String,
     audio_channels: i64,
+    /// mpv's names of the layout and the format: of the track as the file has it, and as it is
+    /// decoded from the first sound on.
+    audio_layout: String,
+    audio_format: String,
     ac3_filter: bool,
+    /// Night mode and voices as last applied, and the filter in mpv's list for them ("" = none).
+    sound_wanted: (sound_filters::Night, sound_filters::Voices),
+    sound_filter: String,
+    /// The one that mpv would not take: none is tried again until somebody chooses anew.
+    sound_refused: String,
+    /// A song plays, whose sound stays as it is.
+    is_music: bool,
     /// Called from the on_load hook: mpv waits until the gate opens.
     on_load_hook: Option<Rc<dyn Fn(LoadGate)>>,
     held: gate::Held,
@@ -312,6 +326,23 @@ impl Inner {
     /// one that is always there.
     fn total_audio_delay_ms(&self) -> f64 {
         self.conf_audio_delay_ms.unwrap_or(self.fixed_audio_delay_ms) + self.user_audio_delay_ms
+    }
+
+    /// Why night mode and voices would change nothing now.
+    fn no_sound_filter(&self) -> Option<sound_filters::NoFilter> {
+        use sound_filters::NoFilter;
+        if self.audio_format.starts_with("spdif-") {
+            return Some(NoFilter::PassedThrough);
+        }
+        (!self.sound_refused.is_empty() || !sound_filters::there()).then_some(NoFilter::Missing)
+    }
+
+    /// The filter that belongs in mpv's list now ("" = none).
+    fn sound_filter_now(&self) -> String {
+        let (night, voices) = self.sound_wanted;
+        let graph = sound_filters::graph(night, voices, &self.audio_layout).filter(|_| !self.is_music);
+        // (Asked last: whoever leaves both alone has no use for the answer.)
+        graph.filter(|_| self.no_sound_filter().is_none()).unwrap_or_default()
     }
 
     /// While a file opens its tracks are not there yet: the choice takes the place of the one it was
@@ -513,7 +544,7 @@ impl Core {
             if let Some(v) = base.or_else(|| self.option_default(&k)) {
                 let ok = set_one(&self.mpv, &k, &v);
                 if k == "af" {
-                    self.inner.borrow_mut().ac3_filter = false;
+                    self.filters_gone();
                 }
                 results.push((k.clone(), ok));
             }
@@ -565,13 +596,19 @@ impl Core {
         let start = start.or_else(|| self.option_default(base)).unwrap_or_default();
         let mut ok = set_one(&self.mpv, base, &start);
         if base == "af" {
-            // The AC3 filter went with the old list; `apply` adds it again when needed.
-            self.inner.borrow_mut().ac3_filter = false;
+            self.filters_gone();
         }
         for (k, v) in split_list_group(lines) {
             ok &= set_one(&self.mpv, &k, &v);
         }
         ok
+    }
+
+    /// The app's own sound filters went with the old list; [`Core::apply`] adds them again.
+    fn filters_gone(&self) {
+        let mut i = self.inner.borrow_mut();
+        i.ac3_filter = false;
+        i.sound_filter.clear();
     }
 
     /// `option-info/<name>/default-value` as option text.
@@ -606,6 +643,10 @@ impl Core {
                 i.devices = list.clone();
             }
             i.audio_cfg = Some(audio.clone());
+            let wanted = sound_filters::wanted(get);
+            if std::mem::replace(&mut i.sound_wanted, wanted) != wanted {
+                i.sound_refused.clear();
+            }
             // Fixed per-refresh-rate audio delay (DESK-121).
             i.fixed_audio_delay_ms = config::audio_delay_ms(get, display_fps, 0.0);
         }
@@ -639,7 +680,11 @@ impl Core {
                 }
                 None => sent.push((k.clone(), set_one(&self.mpv, k, v))),
             }
+            if matches!(k.as_str(), "af" | "af-set" | "af-clr") {
+                self.filters_gone();
+            }
         }
+        set_sound_filter(&self.mpv, &self.inner);
         let (codec, ch) = {
             let i = self.inner.borrow();
             (i.audio_codec.clone(), i.audio_channels)
@@ -715,6 +760,11 @@ impl Core {
         set_ac3_filter(&self.mpv, &self.inner, on);
     }
 
+    /// Why [`sound_filters`] change nothing in what plays. None: they do, or nothing is known yet.
+    pub fn no_sound_filter(&self) -> Option<sound_filters::NoFilter> {
+        self.inner.borrow().no_sound_filter()
+    }
+
     fn decoded_aspect(&self) -> Option<f64> {
         self.mpv.get_f64("video-dec-params/aspect").ok()
     }
@@ -732,6 +782,7 @@ impl Core {
             i.pending_loads += 1;
             i.loads += 1;
             i.opening.clear();
+            i.is_music = opts.is_music;
         }
         let r = self.loadfile(url, opts, "replace");
         self.let_go();
@@ -783,9 +834,9 @@ impl Core {
     pub fn rebuild_sound(&self, get: config::Get) {
         let start = self.inner.borrow().base.get("af").cloned().or_else(|| self.option_default("af")).unwrap_or_default();
         set_one(&self.mpv, "af", &start);
+        self.filters_gone();
         {
             let mut i = self.inner.borrow_mut();
-            i.ac3_filter = false;
             i.applied.remove("af");
             i.applied.remove(&format!("af{LIST_GROUP}"));
             i.applied.remove("audio-device");
@@ -1082,6 +1133,36 @@ fn set_ac3_filter(mpv: &Mpv, inner: &Rc<RefCell<Inner>>, on: bool) {
     }
 }
 
+/// Night mode and clearer voices ([`sound_filters`]), as far as the sound of now allows.
+fn set_sound_filter(mpv: &Mpv, inner: &Rc<RefCell<Inner>>) {
+    let (now, was) = {
+        let i = inner.borrow();
+        (i.sound_filter_now(), i.sound_filter.clone())
+    };
+    if now == was {
+        return;
+    }
+    // (One with the same label is replaced where it stands.)
+    let label = sound_filters::LABEL;
+    let r = if now.is_empty() {
+        mpv.command(&["af", "remove", &format!("@{label}")])
+    } else {
+        mpv.command(&["af", "pre", &format!("@{label}:lavfi=[{now}]")])
+    };
+    let mut i = inner.borrow_mut();
+    match r {
+        Ok(()) => {
+            log::info!("sound filter: {}", if now.is_empty() { "none" } else { &now });
+            i.sound_filter = now;
+        }
+        // The list is as it was, and the sound goes on.
+        Err(e) => {
+            log::warn!("sound filter {now}: {e}");
+            i.sound_refused = now;
+        }
+    }
+}
+
 /// Set one option at runtime: list modifiers (`vf-append=…`) go through `change-list`.
 fn set_one(mpv: &Mpv, k: &str, v: &str) -> bool {
     // An option whose own name ends like a modifier is set directly.
@@ -1166,6 +1247,31 @@ fn select_stream(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, tracks: &[Track], kind: 
     if let Err(e) = r {
         log::warn!("select {prop} {sel:?}: {e}");
     }
+    // The filter for it is there before its first sound.
+    if prop == "aid"
+        && let StreamSelection::Track(nth) = sel
+    {
+        let id = tracks::embedded_id(tracks, TrackKind::Audio, *nth);
+        let layout = tracks.iter().find(|t| t.kind == TrackKind::Audio && t.id == id).and_then(|t| t.layout.clone());
+        {
+            let mut i = inner.borrow_mut();
+            i.audio_layout = layout.unwrap_or_default();
+            i.audio_format.clear();
+        }
+        set_sound_filter(mpv, inner);
+    }
+}
+
+/// What the sound is, as decoded. (mpv tells of a change only when its output changes with it.)
+fn read_sound(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, out: &mut Vec<CoreEvent>) {
+    let Ok(now) = mpv.get_property("audio-params") else { return };
+    let text = |key: &str| now.get(key).and_then(Node::as_str).map(str::to_owned);
+    let (Some(layout), Some(format)) = (text("channels"), text("format")) else { return };
+    let mut i = inner.borrow_mut();
+    i.audio_channels = now.get("channel-count").and_then(Node::as_i64).unwrap_or(i.audio_channels);
+    i.audio_layout = layout;
+    i.audio_format = format;
+    out.push(CoreEvent::AudioFormat { codec: i.audio_codec.clone(), channels: i.audio_channels });
 }
 
 fn from_server(url: &str) -> bool {
@@ -1494,6 +1600,7 @@ fn handle_event(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, ev: Event, out: &mut Vec<
         Event::CommandReply { reply, error, .. } => subtitle_opened(inner, mpv, reply, error, out),
         Event::PlaybackRestart => {
             inner.borrow_mut().restarted = true;
+            read_sound(inner, mpv, out);
             out.push(CoreEvent::PlaybackRestart);
         }
         Event::PropertyChange { name, value, .. } => property_changed(inner, &name, &value, out),
@@ -1510,6 +1617,7 @@ fn after_batch(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, out: &[CoreEvent]) {
             CoreEvent::AudioFormat { codec, channels } => {
                 let need = inner.borrow().audio_cfg.as_ref().is_some_and(|c| config::ac3_filter_needed(c, codec, *channels));
                 set_ac3_filter(mpv, inner, need);
+                set_sound_filter(mpv, inner);
             }
             CoreEvent::AudioDevices(list) => {
                 let (wanted, before) = {

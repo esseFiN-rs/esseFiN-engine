@@ -6,6 +6,7 @@ use super::rows::{Item, choose, switch, written};
 use super::{Choice, Kind};
 use crate::settings::desktop::{DesktopSettings, SettingDesc};
 use crate::text::Texts;
+use crate::video::core::sound_filters;
 
 /// Sections, and single settings, that no page shows: nothing in the program acts on them yet, or
 /// they have a place of their own.
@@ -80,6 +81,8 @@ const ELSEWHERE: &[&str] = &["default_playback_speed", "remember_per_show", "pre
 const NAMED: &[(&str, &str, &str)] = &[
     ("audio.volume_max", "MaxVolumeSetting", "MaxVolumeSettingHelp"),
     ("audio.normalize", "DownmixLevelSetting", "DownmixLevelSettingHelp"),
+    ("audio.night", "NightMode", "NightModeHelp"),
+    ("audio.voices", "Voices", "VoicesHelp"),
     ("subtitles.match_timing", "SubMatchSetting", "SubMatchSettingHelp"),
     ("japanese.remember_offset", "RememberSubtitleOffset", ""),
     ("japanese.enabled", "JapaneseStudyTools", "JapaneseStudyToolsHelp"),
@@ -122,6 +125,11 @@ impl Desktop {
             Some((_, _, "")) => String::new(),
             Some((_, _, key)) => self.texts.tr(key),
             None => help(&d.help, cfg!(windows)),
+        };
+        let help = if matches!(id.as_str(), "audio.night" | "audio.voices") && !sound_filters::there() {
+            format!("{}.\n\n{help}", self.texts.tr("SoundFiltersMissing"))
+        } else {
+            help
         };
         let now = self.settings.get(section, &d.key);
         let set = {

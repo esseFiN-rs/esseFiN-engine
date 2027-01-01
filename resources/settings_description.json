@@ -266,6 +266,28 @@
         ]
       },
       {
+        "value": "night",
+        "display_name": "Night Mode",
+        "help": "Brings loud and quiet sound of videos closer together. Sound that is passed through stays as it is. This is off by default.",
+        "default": "off",
+        "possible_values": [
+          [ "off", "Off" ],
+          [ "light", "Light" ],
+          [ "strong", "Strong" ]
+        ]
+      },
+      {
+        "value": "voices",
+        "display_name": "Voices",
+        "help": "Brings out what is said in videos against music and effects. Sound that is passed through stays as it is.",
+        "default": "mixed",
+        "possible_values": [
+          [ "mixed", "As mixed" ],
+          [ "clear", "Clear" ],
+          [ "clearer", "Clearer" ]
+        ]
+      },
+      {
         "value": "passthrough.ac3",
         "display_name": "AC3 Passthrough",
         "help": "Enables AC3 passthrough. Requires \"S/PDIF\", or \"HDMI\" device type and all video transcoding to be off. This is off by default.",

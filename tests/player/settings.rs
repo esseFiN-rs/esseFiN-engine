@@ -322,6 +322,7 @@ fn settings_are_found_by_other_words() {
         assert_eq!(ids("gpu"), ["video.hardwareDecoding"]);
         assert_eq!(ids("hold keyboard"), ["main.enableInputRepeat"]);
         assert_eq!(ids("downmix"), ["audio.normalize"]);
+        assert_eq!((ids("quiet")[..1].to_vec(), ids("dialogue")), (vec!["audio.night".to_owned()], vec!["audio.voices".to_owned()]));
         assert!(ids("stereo").contains(&"allowedAudioChannels".to_owned()), "the choices count too");
         assert!(ids("  ").is_empty() && ids("nothing like this").is_empty());
         let one = &find(&pages, "deinterlace")[0];

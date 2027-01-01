@@ -9,6 +9,7 @@ use super::info;
 use super::rules::{self, RATES, chapter_index, quality_aside};
 use super::seeks::rate_name;
 use super::snapshot::{PlayerEvent, Row, Wants, time};
+use crate::video::core::sound_filters::NoFilter;
 use crate::video::manager::NowPlaying;
 use crate::video::queue::{RepeatMode, ShuffleMode};
 use crate::video::reporting::{secs_to_ticks, ticks_to_secs};
@@ -118,6 +119,29 @@ impl Desk {
         rows
     }
 
+    /// Night mode and voices: they hold for every video, as in the settings.
+    fn sound_rows(&self) -> Vec<Row> {
+        let why = self.ctx.core.no_sound_filter();
+        let why_not = why.map(|w| self.tr(if w == NoFilter::PassedThrough { "SoundPassedThrough" } else { "SoundFiltersMissing" }));
+        let mut rows = Vec::new();
+        for (key, name, icon) in [("night", "NightMode", "volume_down"), ("voices", "Voices", "mic")] {
+            let now = self.ctx.settings.get("audio", key);
+            let all = self.ctx.settings.possible_values("audio", key);
+            let title = all.iter().find(|(value, _)| *value == now).map(|(_, title)| title.clone()).unwrap_or_default();
+            rows.push(Row::group(key, self.tr(name), icon, title));
+            if let Some(text) = &why_not {
+                rows.push(Row { disabled: true, ..Row::choice(key, "", text.clone(), false) });
+            }
+            rows.extend(all.into_iter().map(|(value, title)| {
+                let chosen = value == now;
+                // (Passed-through sound is of this video only. The next one may have another.)
+                let disabled = why == Some(NoFilter::Missing);
+                Row { disabled, ..Row::choice(key, value.as_str().unwrap_or_default(), title, chosen) }
+            }));
+        }
+        rows
+    }
+
     /// Items with several versions (PLAY-047).
     fn version_rows(&self, n: &NowPlaying) -> Vec<Row> {
         let Some(sources) = n.item.media_sources.as_ref().filter(|s| s.len() > 1) else { return Vec::new() };
@@ -182,6 +206,7 @@ impl Desk {
         }
         if video {
             rows.extend(self.aspect_rows());
+            rows.extend(self.sound_rows());
         }
         rows.extend(self.version_rows(n));
         rows.extend(self.chapter_rows(n));
@@ -233,6 +258,7 @@ impl Desk {
                 self.settings_changed();
             }
             "aspect" => self.set_aspect(value),
+            "night" | "voices" if !value.is_empty() => self.ctx.settings.set("audio", group, value.into()),
             "version" => self.set_version(value),
             "chapter" => {
                 if let Some(ticks) = value.split_once(':').and_then(|(_, t)| t.parse().ok()) {

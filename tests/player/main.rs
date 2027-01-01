@@ -256,7 +256,7 @@ fn the_menu_has_every_row_and_does_what_it_says() {
         s.plays(&film).await;
         let rows = s.player.menu(Menu::Settings).await;
         let first: Vec<_> = rows.iter().filter(|r| r.parent.is_empty()).map(|r| r.id.as_str()).collect();
-        assert_eq!(first, ["quality", "speed", "skip", "aspect", "repeat", "frame", "sleep", "mini", "lock", "shortcuts", "stats", "reset"]);
+        assert_eq!(first, ["quality", "speed", "skip", "aspect", "night", "voices", "repeat", "frame", "sleep", "mini", "lock", "shortcuts", "stats", "reset"]);
         assert!(rows.iter().filter(|r| r.opens).all(|g| rows.iter().any(|r| r.parent == g.id)));
 
         s.player.choose("repeat/RepeatOne".into());
@@ -268,6 +268,14 @@ fn the_menu_has_every_row_and_does_what_it_says() {
         assert_eq!((chosen("aspect"), chosen("sleep"), chosen("repeat")), (vec!["aspect/zoom".into()], vec!["sleep/30".into()], vec!["repeat/RepeatOne".into()]));
         assert_eq!(s.settings.get_string("video", "aspect"), "zoom");
         assert!((s.player.ask("panscan").await.as_f64().unwrap() - 1.0).abs() < 1e-6);
+        // (For every video, as in the settings.)
+        assert_eq!((chosen("night"), chosen("voices")), (vec!["night/off".into()], vec!["voices/mixed".into()]));
+        s.player.choose("night/light".into());
+        s.player.choose("voices/clear".into());
+        let rows = s.player.menu(Menu::Settings).await;
+        let asides: Vec<_> = rows.iter().filter(|r| r.id == "night" || r.id == "voices").map(|r| r.aside.as_str()).collect();
+        assert_eq!((asides, s.settings.get_string("audio", "night"), s.settings.get_string("audio", "voices")), (vec!["Light", "Clear"], "light".into(), "clear".into()));
+        assert!(s.player.ask("af").await.to_json()[0]["params"]["graph"].as_str().is_some_and(|g| g.contains("acompressor") && g.contains("equalizer")));
         s.player.choose("shortcuts".into());
         s.event("the list of keys", |e| *e == PlayerEvent::Wants(Wants::Shortcuts)).await;
 
