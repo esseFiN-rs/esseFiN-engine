@@ -492,6 +492,23 @@ fn starting_after_closing_the_player_goes_to_it_not_to_what_played_before() {
     });
 }
 
+/// As with a double click.
+#[test]
+fn a_start_right_after_another_one_is_no_refusal() {
+    group(async |t| {
+        let second = async {
+            t.settle(100).await;
+            t.session.start(vec!["first".into()], 0, 0).await
+        };
+        let answer = async {
+            t.settle(1_000).await;
+            t.hears(queue(0, 0, 1, true)).await;
+        };
+        let (_, works, ()) = tokio::join!(t.session.start(vec!["first".into()], 0, 0), second, answer);
+        assert_eq!((works, t.messages()), (Ok(true), vec![]));
+    });
+}
+
 /// Also not by what somebody else starts later.
 #[test]
 fn a_start_the_server_refuses_without_a_word_says_so() {
@@ -519,6 +536,19 @@ fn a_little_behind_is_made_up_with_speed_and_a_command_ends_that() {
         assert_eq!(t.did(), ["speed 1.05", "speed 1", "pause", "seek 1000"]);
         t.settle(20_000).await;
         assert_eq!(t.did().len(), 4);
+    });
+}
+
+#[test]
+fn whoever_leaves_in_a_change_of_speed_gets_the_normal_one_back() {
+    group(async |t| {
+        t.playing().await;
+        t.now(Play, 0).await;
+        t.player.did.borrow_mut().clear();
+        t.player.behind.set(500);
+        t.settle(1_000).await;
+        t.session.leave().await.unwrap();
+        assert_eq!(t.did(), ["speed 1.05", "speed 1", "release true"]);
     });
 }
 
@@ -753,13 +783,33 @@ fn without_rejoining_a_lost_connection_is_the_end() {
             t.settle(after).await;
             assert_eq!((t.did(), t.messages()), (vec!["release true".to_owned()], vec![Message::Lost]));
             assert_eq!(t.session.state(), State::default());
-            t.forgets();
+            t.player.did.borrow_mut().clear();
             t.server.fails.set(false);
             t.up(true);
             t.settle(20_000).await;
-            assert!(t.all_told().is_empty());
+            // The server may not have noticed, and the others would wait for this player for ever.
+            assert_eq!((t.requests(), t.did()), (vec![Tell::Leave], vec![]));
         });
     }
+}
+
+#[test]
+fn who_comes_back_by_hand_after_a_lost_connection_stays() {
+    group(async |t| {
+        t.rejoins.set(false);
+        t.playing().await;
+        t.server.fails.set(true);
+        t.up(false);
+        t.settle(10_000).await;
+        t.forgets();
+        t.server.fails.set(false);
+        t.up(true);
+        t.session.join("group".into()).await.unwrap();
+        t.hears(joined()).await;
+        t.settle(20_000).await;
+        assert_eq!(t.requests(), [Tell::Join("group".into())]);
+        assert!(t.session.state().group.is_some());
+    });
 }
 
 #[test]
@@ -869,6 +919,9 @@ fn what_the_group_does_is_told_at_its_moment_but_not_what_is_only_caught_up() {
         assert!(did.borrow().is_empty());
         t.settle(1).await;
         t.now(Seek, 9_000).await;
+        assert_eq!(*did.borrow(), [Pause, Seek]);
+        // Whoever is ready before the others is told to pause, and stands still already.
+        t.now(Pause, 9_000).await;
         assert_eq!(*did.borrow(), [Pause, Seek]);
     });
 }

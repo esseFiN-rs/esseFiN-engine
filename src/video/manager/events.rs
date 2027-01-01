@@ -306,8 +306,13 @@ impl Manager {
         }
         self.inner.borrow_mut().start.on = false;
         self.drop_prefetch();
-        if eof && self.inner.borrow().play_options.group {
-            // (What comes now is the group's to say: the player waits for it.)
+        let waits = {
+            let i = self.inner.borrow();
+            eof && i.play_options.group && i.play_next_after_ended
+        };
+        if waits {
+            // (What comes now is the group's to say: the player waits for it. Not when it was
+            // stopped in the same moment.)
             return self.emit(PlaybackEvent::Stopped { next: true });
         }
         self.emit(PlaybackEvent::Stopped { next: advance });

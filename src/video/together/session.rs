@@ -168,6 +168,8 @@ struct Jobs {
     sends: Job,
     clock: Job,
     rejoin: Job,
+    /// Says that this player is gone, until the server has heard it.
+    leaves: Job,
     load: Job,
     command: Job,
     speed: Job,
@@ -231,7 +233,7 @@ pub struct Session(Rc<Inner>);
 impl Drop for Session {
     fn drop(&mut self) {
         let jobs = &self.0.jobs;
-        for job in [&jobs.sends, &jobs.clock, &jobs.rejoin, &jobs.load, &jobs.command, &jobs.speed, &jobs.buffering, &jobs.waiting] {
+        for job in [&jobs.sends, &jobs.clock, &jobs.rejoin, &jobs.leaves, &jobs.load, &jobs.command, &jobs.speed, &jobs.buffering, &jobs.waiting] {
             job.stop();
         }
     }
@@ -288,11 +290,13 @@ impl Session {
     }
 
     pub async fn create(&self, name: String) -> Result<(), String> {
+        self.0.jobs.leaves.stop();
         self.0.server.tell(Tell::Create(name)).await
     }
 
     pub async fn join(&self, id: String) -> Result<(), String> {
         *self.0.left.borrow_mut() = None;
+        self.0.jobs.leaves.stop();
         self.0.server.tell(Tell::Join(id)).await
     }
 
@@ -316,13 +320,16 @@ impl Session {
             *self.0.arrived.borrow_mut() = None;
         }
         asked?;
-        let works = matches!(timeout(QUEUE, arrived).await, Ok(Ok(())));
-        if !works {
-            // (Another start that came meanwhile has one of its own.)
-            self.0.arrived.borrow_mut().take_if(|a| a.is_closed());
-            (self.0.say)(Message::NoAccess);
+        match timeout(QUEUE, arrived).await {
+            Ok(Ok(())) => Ok(true),
+            // Another start took its place, and says itself how that went.
+            Ok(Err(_)) => Ok(false),
+            Err(_) => {
+                self.0.arrived.borrow_mut().take();
+                (self.0.say)(Message::NoAccess);
+                Ok(false)
+            }
         }
-        Ok(works)
     }
 
     /// Whether the server's messages get here. It drops a player whose connection breaks, and what
@@ -574,12 +581,21 @@ impl Inner {
         });
     }
 
-    /// Without it from here on, as the user wants it.
-    fn lost(&self) {
-        if self.state.borrow().group.is_some() {
-            self.end(true);
-            (self.say)(Message::Lost);
+    /// Without it from here on, as the user wants it. The server may not have noticed that this
+    /// player is gone, and the others would wait for it at every seek: it is told once it can be.
+    fn lost(self: &Rc<Self>) {
+        if self.state.borrow().group.is_none() {
+            return;
         }
+        self.end(true);
+        (self.say)(Message::Lost);
+        let this = self.clone();
+        self.jobs.leaves.set(async move {
+            while let Err(e) = this.server.tell(Tell::Leave).await {
+                log::warn!("group: could not say that this player is gone: {e}");
+                sleep(REJOIN).await;
+            }
+        });
     }
 
     /// Also after a lost connection: the server then says the queue and the rest again.
@@ -760,9 +776,13 @@ impl Inner {
                 }
                 CommandKind::Pause | CommandKind::Stop => {
                     until(wait).await;
+                    // (At a start the server tells everybody to, who is ready before the others.)
+                    let played = held.is_playing();
                     held.pause();
                     this.seek(&*held, command.position_ms);
-                    did();
+                    if played {
+                        did();
+                    }
                 }
             }
         });
@@ -937,7 +957,6 @@ impl Inner {
     fn end(&self, goes_on: bool) {
         let Some(id) = self.state.borrow().group.as_ref().map(|g| g.id.clone()) else { return };
         *self.left.borrow_mut() = Some(id);
-        self.jobs.speed.stop();
         self.forget();
         self.drop_waiting();
         let held = self.held.borrow_mut().take();

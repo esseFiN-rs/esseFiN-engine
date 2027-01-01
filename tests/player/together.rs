@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use essefin_engine::video::player::{GroupState, Player, PlayerEvent, PlayOptions};
 use essefin_engine::video::user_mpv::forward::Key;
 use essefin_engine::video::user_mpv::keys::KeyMods;
+use fake_server::film::How;
 use fake_server::{Answer, Rule};
 use jellyfin_api::models::{BaseItemDto, BaseItemKind};
 use serde_json::json;
@@ -108,7 +109,8 @@ fn what_one_does_everybody_does() {
         let off = apart(s, &ben).await;
         assert!(off < 0.05, "paused {off} s apart");
         s.event("a sign", |e| matches!(e, PlayerEvent::Flash { icon: "pause", .. })).await;
-        assert!(!ben.events.lock().unwrap().iter().any(|e| matches!(e, PlayerEvent::Flash { icon: "pause", .. })), "no sign for what Ben did");
+        let signs: Vec<_> = ben.events.lock().unwrap().iter().filter(|e| matches!(e, PlayerEvent::Flash { .. })).cloned().collect();
+        assert!(!signs.iter().any(|e| matches!(e, PlayerEvent::Flash { icon: "pause", .. })), "no sign for what Ben did: {signs:?}, {:?}", s.fake.seen().iter().filter(|r| r.path.starts_with("/SyncPlay/") && !r.path.ends_with("Ping")).map(|r| format!("{} {}", r.path, r.body)).collect::<Vec<_>>());
 
         s.player.seek(40.0);
         let end = Instant::now() + Duration::from_secs(10);
@@ -183,8 +185,9 @@ fn a_reset_does_not_bother_the_others() {
         let ben = with_ben(s).await;
         s.player.play(vec![film.clone()], PlayOptions::default());
         both_play(s, &ben, &film).await;
+        let resets = || s.events.lock().unwrap().iter().filter(|e| matches!(e, PlayerEvent::Flash { icon: "restart_alt", .. })).count();
         s.player.reset();
-        s.until("the reset", |p| p.cover.is_some()).await;
+        until("the reset", || resets() == 1).await;
         s.until("its picture", |p| p.cover.is_none() && !p.paused).await;
         sleep(Duration::from_secs(3)).await;
         let off = apart(s, &ben).await;
@@ -195,7 +198,7 @@ fn a_reset_does_not_bother_the_others() {
         ben.until("the pause", |p| p.paused).await;
         sleep(Duration::from_millis(600)).await;
         s.player.reset();
-        s.until("the reset", |p| p.cover.is_some()).await;
+        until("the reset", || resets() == 2).await;
         s.until("its picture", |p| p.cover.is_none()).await;
         sleep(Duration::from_millis(800)).await;
         assert!(s.now().paused && ben.now().paused);
@@ -329,6 +332,109 @@ fn what_plays_alone_stays_alone() {
         ben.player.play(vec![theirs.clone()], PlayOptions::default());
         both_play(s, &ben, &theirs).await;
         assert!(s.now().group.is_some());
+    });
+}
+
+/// Also in a group: whoever watches alone changes nothing for the others.
+#[test]
+fn another_version_of_what_plays_alone_is_nobody_elses() {
+    tell(async |s| {
+        film(s, 1, 60);
+        let (film, file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        let _ben = with_ben(s).await;
+        s.source(1, &file, |v| v["Id"] = "other".into());
+        s.player.choose("version/other".into());
+        until("the other version", || s.told(&format!("/Items/{:032x}/PlaybackInfo", 1)).iter().any(|b| b["MediaSourceId"] == "other")).await;
+        s.plays(&film).await;
+        sleep(Duration::from_secs(1)).await;
+        assert!(s.fake.group().unwrap().items.is_empty(), "nobody asked the group");
+        assert!(s.now().open && s.now().group.is_none());
+    });
+}
+
+/// A short trouble on the line: it goes on with the same file.
+#[test]
+fn what_breaks_off_is_not_converted_for_that() {
+    tell(async |s| {
+        film(s, 1, 60);
+        let (film, file) = s.film(1, 60);
+        file.answers(How::Cut(5));
+        s.player.together().create("Evening".into()).await.unwrap();
+        until("a group", || group(s).group.is_some()).await;
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        file.answers(How::Fine);
+        s.until("what comes after the break", |p| s.at() > 7.0 && !p.paused && p.cover.is_none()).await;
+        let asked = s.told(&format!("/Items/{:032x}/PlaybackInfo", 1));
+        assert!(asked.len() > 1 && asked.iter().all(|b| b["EnableDirectPlay"] != false), "{asked:#?}");
+        assert!(s.now().group.is_some());
+    });
+}
+
+/// The next who asks for the film gets the file that is there, after a while.
+fn once(s: &Stage, path: &str, id: &str, file: String, delay: Duration) {
+    let source = json!({ "Id": id, "Protocol": "Http", "IsRemote": true, "Path": file, "Container": "avi", "Name": "Film",
+        "SupportsDirectPlay": true, "SupportsDirectStream": true, "SupportsTranscoding": true, "MediaStreams": [] });
+    let answer = Answer::Json(json!({ "MediaSources": [source], "PlaySessionId": "s" }));
+    s.fake.rule(Rule { path: path.into(), answer, delay, times: Some(1), ..Default::default() });
+}
+
+/// The same with one that is no film.
+fn unreadable(s: &Stage, path: &str, id: &str) {
+    s.fake.rule(Rule { path: "/junk".into(), answer: Answer::Bytes(b"no film at all ".repeat(5000)), ..Default::default() });
+    once(s, path, id, format!("http://{}/junk", s.fake.addr), Duration::ZERO);
+}
+
+/// One has to have it converted and is ready long before the other: it waits at the start.
+#[test]
+fn what_is_converted_first_waits_for_the_others() {
+    tell(async |s| {
+        film(s, 1, 60);
+        let (film, file) = s.film(1, 60);
+        let (ben, path, id) = (with_ben(s).await, format!("/Items/{:032x}/PlaybackInfo", 1), format!("{:032x}", 1));
+        // (The first answer is no film, the second takes its time, and the third is the converted one.)
+        once(s, &path, &id, file.url.clone(), Duration::from_secs(4));
+        unreadable(s, &path, &id);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        until("the converted one", || s.told(&path).iter().any(|b| b["EnableDirectPlay"] == false)).await;
+        until("its picture", || [s, &ben].iter().any(|p| p.now().cover.is_none() && p.now().playing.is_some())).await;
+        let first = if s.now().cover.is_none() && s.now().playing.is_some() { s } else { &ben };
+        for _ in 0..30 {
+            sleep(Duration::from_millis(50)).await;
+            let now = place(&first.player).await;
+            assert!(now < 0.15, "it ran on to {now}");
+        }
+        assert!(s.told("/SyncPlay/Unpause").is_empty());
+        both_play(s, &ben, &film).await;
+    });
+}
+
+/// A file that mpv cannot read is asked for in another form, and that waits as the group does.
+#[test]
+fn what_is_converted_in_a_pause_stays_paused() {
+    tell(async |s| {
+        let film = film(s, 1, 60);
+        let ben = with_ben(s).await;
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        both_play(s, &ben, &film).await;
+        s.player.set_paused(true);
+        s.until("the pause", |p| p.paused).await;
+        ben.until("the pause", |p| p.paused).await;
+        sleep(Duration::from_millis(800)).await;
+        let (at, path) = (place(&s.player).await, format!("/Items/{:032x}/PlaybackInfo", 1));
+        unreadable(s, &path, "other");
+        s.player.choose("version/other".into());
+        until("the converted one", || s.told(&path).iter().any(|b| b["EnableDirectPlay"] == false)).await;
+        s.until("its picture", |p| p.cover.is_none() && p.playing.is_some()).await;
+        for _ in 0..20 {
+            sleep(Duration::from_millis(50)).await;
+            let now = place(&s.player).await;
+            assert!((now - at).abs() < 0.15, "it ran on from {at} to {now}");
+        }
+        assert!(s.now().paused && ben.now().paused);
+        assert!(s.told("/SyncPlay/Unpause").is_empty());
     });
 }
 

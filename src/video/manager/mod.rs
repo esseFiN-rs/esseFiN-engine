@@ -475,7 +475,6 @@ impl Manager {
         self.inner.borrow().now.clone()
     }
 
-    /// An item is on its way (chosen, its file not loaded yet).
     /// What plays is a group's from now on, and nothing comes after it by itself.
     pub fn group_has_it(&self) {
         {
@@ -518,6 +517,7 @@ impl Manager {
         }
     }
 
+    /// An item is on its way (chosen, its file not loaded yet).
     pub fn is_starting(&self) -> bool {
         self.inner.borrow().start.on
     }

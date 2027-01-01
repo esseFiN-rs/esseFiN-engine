@@ -244,7 +244,9 @@ impl Desk {
         }
         let start = secs_to_ticks(n.position) + n.stream.transcoding_offset_ticks;
         self.cover(&n.item);
-        self.play(vec![n.item], PlayOptions { start_ticks: Some(start), media_source_id: Some(source.to_owned()), ..Default::default() });
+        // (Not by way of `play`, which starts things for a group.)
+        self.end_skips();
+        self.ctx.playback.play(vec![n.item], PlayOptions { start_ticks: Some(start), media_source_id: Some(source.to_owned()), ..Default::default() });
     }
 
     /// One frame on or back, while a video is paused.

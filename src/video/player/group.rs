@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use jellyfin_api::generated::api::GetItemParams;
 use jellyfin_api::models::BaseItemDto;
-use media_rules::retry::Cause;
+use media_rules::retry::{Cause, Failures, Offer, Server, offer};
 use tokio::sync::oneshot;
 use tokio::task::spawn_local;
 use tokio::time::timeout;
@@ -70,6 +70,7 @@ pub struct Holder {
     /// The server was asked to convert this one.
     converted: Cell<bool>,
     breaks: Cell<Option<(u32, Instant)>>,
+    failures: RefCell<Failures>,
     delay: RefCell<StartDelay>,
     measuring: RefCell<Option<Task>>,
     settles: RefCell<Option<Task>>,
@@ -510,8 +511,9 @@ impl Desk {
     /// Something stopped with an error. True: that is the group's, and nobody is asked.
     pub(super) fn group_failed(self: &Rc<Self>, reason: &str, cause: Cause, convertible: bool) -> bool {
         let Some(session) = self.group_holds() else { return false };
-        if convertible && !self.group.converted.replace(true) {
-            // The others wait: no question, as there is only one answer to it.
+        let repeated = self.group.failures.borrow_mut().count(Instant::now());
+        // The same rule as alone. The others wait: no question, as there is only one answer to it.
+        if offer(Server::Answers, cause, repeated, convertible) == Offer::Convert && !self.group.converted.replace(true) {
             let desk = self.clone();
             spawn_local(async move {
                 if let Some(f) = desk.ctx.playback.last_failure() {
