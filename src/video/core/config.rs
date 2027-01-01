@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use super::super::subtitle_style::{BOX, BOX_MARGIN};
+
 /// `(section, key) -> value` settings lookup.
 pub type Get<'a> = &'a dyn Fn(&str, &str) -> Value;
 
@@ -301,12 +303,15 @@ pub fn subtitle_options(get: Get) -> Opts {
         push(&mut o, "sub-ass-override", ovr);
     }
     let placement = s(get, "subtitles", "placement");
+    let (x, y) = placement.split_once(',').unwrap_or((&placement, "bottom"));
+    let height = subtitle_height(get);
     if !placement.is_empty() {
-        let mut parts = placement.split(',').map(str::trim);
-        let x = parts.next().unwrap_or("center");
-        let y = parts.next().unwrap_or("bottom");
-        push(&mut o, "sub-align-x", x);
-        push(&mut o, "sub-pos", if y == "top" { "10" } else { "100" });
+        push(&mut o, "sub-align-x", x.trim());
+    }
+    if y.trim() == "top" {
+        push(&mut o, "sub-pos", "10");
+    } else if !placement.is_empty() || height > 0.0 {
+        push(&mut o, "sub-pos", format!("{}", 100.0 - height));
     }
     for (key, opt) in [("color", "sub-color"), ("border_color", "sub-border-color")] {
         let v = s(get, "subtitles", key);
@@ -318,20 +323,50 @@ pub fn subtitle_options(get: Get) -> Opts {
     if !border.is_empty() && border != "-1" {
         push(&mut o, "sub-border-size", border);
     }
-    let bg = s(get, "subtitles", "background_color");
-    let bga = s(get, "subtitles", "background_transparency");
-    if !bg.is_empty() && !bga.is_empty() {
-        push(&mut o, "sub-back-color", format!("#{}{}", bga, bg.trim_start_matches('#')));
+    let (bg, bga) = (s(get, "subtitles", "background_color"), s(get, "subtitles", "background_transparency"));
+    if !bg.is_empty() || !bga.is_empty() {
+        // (Only one of them was chosen: black, and dark enough to read on.)
+        let (bg, bga) = (if bg.is_empty() { "#000000" } else { &bg }, if bga.is_empty() { "C0" } else { &bga });
+        push(&mut o, "sub-back-color", format!("#{bga}{}", bg.trim_start_matches('#')));
+        if bga != "00" {
+            push(&mut o, "sub-border-style", BOX);
+            push(&mut o, "sub-shadow-offset", format!("{BOX_MARGIN}"));
+        }
     }
     let size: f64 = s(get, "subtitles", "size").parse().unwrap_or(-1.0);
-    if size > 0.0 {
-        push(&mut o, "sub-scale", format!("{}", size / 32.0));
+    let scale = subtitle_scale(get);
+    if size > 0.0 || scale != 100.0 {
+        push(&mut o, "sub-scale", format!("{}", if size > 0.0 { size / 32.0 } else { 1.0 } * scale / 100.0));
     }
     let font = s(get, "subtitles", "font");
     if !font.is_empty() {
         push(&mut o, "sub-font", font);
     }
     o
+}
+
+/// The least, the most and the step of `subtitles.player_scale`: percent of the size that is chosen.
+pub const SUBTITLE_SCALE: (f64, f64, f64) = (50.0, 200.0, 10.0);
+/// And of `subtitles.player_height`: percent of the picture that subtitles stand higher.
+pub const SUBTITLE_HEIGHT: (f64, f64, f64) = (0.0, 40.0, 2.0);
+
+pub fn subtitle_scale(get: Get) -> f64 {
+    get("subtitles", "player_scale").as_f64().unwrap_or(100.0).clamp(SUBTITLE_SCALE.0, SUBTITLE_SCALE.1)
+}
+
+pub fn subtitle_height(get: Get) -> f64 {
+    get("subtitles", "player_height").as_f64().unwrap_or(0.0).clamp(SUBTITLE_HEIGHT.0, SUBTITLE_HEIGHT.1)
+}
+
+/// "Extra options" as they go over `below`, all that was said before. The ones that come with the
+/// program say how the shadow is. A box has none, and its colour and its margin would come from
+/// there: those lines give way to one.
+pub fn extra_over<'a>(below: impl IntoIterator<Item = (&'a str, &'a str)>, mut extra: Opts) -> Opts {
+    let style = below.into_iter().filter(|(k, _)| *k == "sub-border-style").last();
+    if style.is_some_and(|(_, v)| v == BOX) && !extra.iter().any(|(k, _)| k == "sub-border-style") {
+        extra.retain(|(k, _)| k != "sub-shadow-color" && k != "sub-shadow-offset");
+    }
+    extra
 }
 
 /// Parse "Manual MPV Configuration" (DESK-171) in mpv.conf syntax: `key=value` per line, values
@@ -534,6 +569,58 @@ mod tests {
         assert_eq!(get(&o, "sub-pos"), Some("10"));
         assert_eq!(get(&o, "sub-scale"), Some("1.3125"));
         assert_eq!(get(&o, "sub-back-color"), Some("#80000000"));
+    }
+
+    #[test]
+    fn a_background_has_a_box() {
+        let with = |color: &str, clear: &str| {
+            let o = subtitle_options(&getter(&[("subtitles", "background_color", json!(color)), ("subtitles", "background_transparency", json!(clear))]));
+            ["sub-back-color", "sub-border-style", "sub-shadow-offset"].map(|k| get(&o, k).unwrap_or_default().to_owned())
+        };
+        assert_eq!(with("#FFFFFF", "40"), ["#40FFFFFF", "background-box", "4"]);
+        // One of them is enough.
+        assert_eq!(with("#FFFFFF", ""), ["#C0FFFFFF", "background-box", "4"]);
+        assert_eq!(with("", "FF"), ["#FF000000", "background-box", "4"]);
+        assert_eq!(with("", ""), ["", "", ""]);
+        // None of it is to be seen.
+        assert_eq!(with("#FFFFFF", "00"), ["#00FFFFFF", "", ""]);
+    }
+
+    /// Or the box would be black and without a margin, whatever was chosen.
+    #[test]
+    fn the_shadow_of_the_extra_options_gives_way_to_a_box() {
+        let s = crate::settings::desktop::DesktopSettings::in_memory();
+        let extra = || parse_other_conf(s.get("other", "other_conf").as_str().unwrap());
+        let (plain, boxed) = (("sub-border-style", "outline-and-shadow"), ("sub-border-style", "background-box"));
+        for below in [vec![], vec![plain], vec![boxed, plain]] {
+            assert_eq!(extra_over(below, extra()), extra());
+        }
+        let o = extra_over([plain, boxed, ("sub-color", "#FFFFFF")], extra());
+        assert_eq!((o.len(), get(&o, "sub-shadow-color"), get(&o, "sub-shadow-offset")), (10, None, None));
+        // Somebody's own box.
+        let own = parse_other_conf("sub-border-style=background-box\nsub-shadow-offset=9");
+        assert_eq!(extra_over([boxed], own.clone()), own);
+    }
+
+    #[test]
+    fn size_and_height_go_over_what_is_chosen() {
+        let with = |pairs: &[(&str, Value)]| {
+            let pairs: Vec<_> = pairs.iter().map(|(k, v)| ("subtitles", *k, v.clone())).collect();
+            let o = subtitle_options(&getter(&pairs));
+            ["sub-scale", "sub-pos"].map(|k| get(&o, k).unwrap_or_default().to_owned())
+        };
+        assert_eq!(with(&[("player_scale", json!(100)), ("player_height", json!(0))]), ["", ""]);
+        assert_eq!(with(&[("player_scale", json!(150)), ("player_height", json!(12))]), ["1.5", "88"]);
+        assert_eq!(with(&[("player_scale", json!(50.0)), ("size", json!(42)), ("player_height", json!(6)), ("placement", json!("left,bottom"))]), ["0.65625", "94"]);
+        // At the top they stay there.
+        assert_eq!(with(&[("player_height", json!(6)), ("placement", json!("center,top"))]), ["", "10"]);
+        // A file that somebody wrote in.
+        assert_eq!(with(&[("player_scale", json!(900)), ("player_height", json!(-3))]), ["2", ""]);
+        assert_eq!(with(&[("player_scale", json!("large"))]), ["", ""]);
+        let s = crate::settings::desktop::DesktopSettings::in_memory();
+        let desc = |key: &str| s.section_desc("subtitles").unwrap().values.into_iter().find(|d| d.key == key).unwrap();
+        assert_eq!((desc("player_scale").possible_range, desc("player_scale").default), (Some(SUBTITLE_SCALE), json!(100)));
+        assert_eq!((desc("player_height").possible_range, desc("player_height").default), (Some(SUBTITLE_HEIGHT), json!(0)));
     }
 
     #[test]

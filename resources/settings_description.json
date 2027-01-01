@@ -686,6 +686,28 @@
         ]
       },
       {
+        "value": "player_scale",
+        "display_name": "Size in Percent",
+        "help": "Makes the chosen size larger or smaller. Picture subtitles take it as well.",
+        "default": 100,
+        "possible_range": {
+          "min": 50,
+          "max": 200,
+          "step": 10
+        }
+      },
+      {
+        "value": "player_height",
+        "display_name": "Height in Percent",
+        "help": "How much higher subtitles stand, in percent of the picture. Those at the top stay there.",
+        "default": 0,
+        "possible_range": {
+          "min": 0,
+          "max": 40,
+          "step": 2
+        }
+      },
+      {
         "value": "font",
         "display_name": "Font",
         "default": "",

@@ -265,6 +265,24 @@ fn the_look_of_subtitles_has_a_preview() {
     });
 }
 
+#[test]
+fn size_and_height_of_subtitles_are_settings_too() {
+    tell(async |s| {
+        let look = Look::new(s);
+        let slider = |id: &str| look.row(id).unwrap().kind;
+        assert_eq!(slider("subtitles.player_scale"), Kind::Slider { now: 100.0, min: 50.0, max: 200.0, step: 10.0 });
+        assert_eq!(slider("subtitles.player_height"), Kind::Slider { now: 0.0, min: 0.0, max: 40.0, step: 2.0 });
+        look.set("subtitles.player_scale", json!(130));
+        look.set("subtitles.player_height", json!(6));
+        assert_eq!((look.shows("subtitles.player_scale"), look.shows("subtitles.player_height")), (json!(130.0), json!(6.0)));
+        let Kind::Look(style) = look.row("previewBox").unwrap().kind else { panic!() };
+        assert!((style.size - 38.0 * 1.3).abs() < 0.01, "{}", style.size);
+        for (words, id) in [("subtitle bigger", "subtitles.player_scale"), ("subtitle higher", "subtitles.player_height"), ("box behind", "subtitles.background_color")] {
+            assert!(find(&look.pages.borrow(), words).iter().any(|f| f.row.id == id), "{words}");
+        }
+    });
+}
+
 /// What was chosen for the look reaches mpv as long as nobody chose otherwise for this player.
 #[test]
 fn the_look_of_subtitles_is_the_one_of_the_player() {

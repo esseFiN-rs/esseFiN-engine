@@ -50,6 +50,8 @@ pub struct PlayerState {
     pub furigana: Option<Readings>,
     /// The level "Subtitle timing" under the subtitle tracks.
     pub timing: Arc<Timing>,
+    /// The level "Size and height" beside it.
+    pub subtitle_size: Arc<SubtitleSize>,
     /// The text of the quality button. None: the quality cannot be changed.
     pub quality: Option<String>,
     pub queue: Queue,
@@ -272,6 +274,18 @@ pub struct Timing {
     pub note: String,
     /// "12 %", while it checks.
     pub percent: String,
+}
+
+/// How large and how high subtitles stand, for every video. Without rows there is nothing to change.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SubtitleSize {
+    /// For the row that opens it: "120 %, 4 % higher", "Normal".
+    pub value: String,
+    /// For [`Player::subtitle_size_chosen`](super::Player::subtitle_size_chosen). They are pressed
+    /// several times in a row, so the level stays open.
+    pub rows: Vec<Row>,
+    /// Under the rows: why some of them do nothing for the subtitle that is on.
+    pub note: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

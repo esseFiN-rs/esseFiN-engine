@@ -117,6 +117,11 @@ pub fn parse_css_color(s: &str) -> Option<[u8; 4]> {
 /// mpv's default `sub-font-size` (scaled to a 720-pixel-high window).
 pub const MPV_DEFAULT_FONT_SIZE: f32 = 55.0;
 
+/// The `sub-border-style` with a box behind the text, in `sub-back-color`.
+pub const BOX: &str = "background-box";
+/// How far the box goes beyond the text. (`sub-shadow-offset` says it: there is no shadow then.)
+pub const BOX_MARGIN: f32 = 4.0;
+
 /// mpv options reproducing the appearance for text subtitles (PREF-155, PREF-176, PREF-177).
 /// `Native` styling leaves mpv's own defaults (an empty list apart from bitmap scaling).
 /// ASS/SSA subtitles keep their embedded styles (`sub-ass-override=yes` only touches plain text).
@@ -142,14 +147,18 @@ pub fn mpv_options(a: &Map<String, Value>, render_pgs: bool) -> Vec<(&'static st
     out.push(("sub-color", mpv_color(parse_css_color(&st.color).unwrap_or([255, 255, 255, 255]))));
     // (The shadow has this colour too: with none it could not be seen.)
     let clear = if matches!(st.shadow, Shadow::Raised | Shadow::Depressed) { [0, 0, 0, 255] } else { [0; 4] };
-    let back = parse_css_color(&st.background).filter(|c| c[3] > 0).unwrap_or(clear);
-    out.push(("sub-back-color", mpv_color(back)));
+    let back = parse_css_color(&st.background).filter(|c| c[3] > 0);
+    out.push(("sub-back-color", mpv_color(back.unwrap_or(clear))));
+    if back.is_some() {
+        out.push(("sub-border-style", BOX.into()));
+    }
     let (border, shadow, blur) = match st.shadow {
         Shadow::None => (0.0, 0.0, 0.0),
         Shadow::Raised | Shadow::Depressed => (0.0, 0.04 * size, 0.0),
         Shadow::Uniform => (0.05 * size, 0.0, 0.0),
         Shadow::Glow => (0.05 * size, 0.0, 0.13 * size),
     };
+    let shadow = if back.is_some() { BOX_MARGIN } else { shadow };
     out.push(("sub-border-color", "#FF000000".into()));
     out.push(("sub-border-size", format!("{border:.1}")));
     out.push(("sub-shadow-offset", format!("{shadow:.1}")));
@@ -162,7 +171,7 @@ pub fn mpv_options(a: &Map<String, Value>, render_pgs: bool) -> Vec<(&'static st
 
 /// mpv's own defaults for the properties the user subtitle style sets, restored before each
 /// style is applied so a switch to "Native" styling takes effect (PREF-176).
-pub fn subtitle_reset_options() -> [(&'static str, &'static str); 12] {
+pub fn subtitle_reset_options() -> [(&'static str, &'static str); 13] {
     [
         ("sub-ass-override", "scale"),
         ("sub-font-size", "55"),
@@ -170,6 +179,7 @@ pub fn subtitle_reset_options() -> [(&'static str, &'static str); 12] {
         ("sub-font", "sans-serif"),
         ("sub-color", "#FFFFFFFF"),
         ("sub-back-color", "#00000000"),
+        ("sub-border-style", "outline-and-shadow"),
         ("sub-border-color", "#FF000000"),
         ("sub-border-size", "3"),
         ("sub-shadow-offset", "0"),
@@ -229,5 +239,39 @@ mod tests {
         assert_eq!(back(&a), "#FF102030");
         a.insert("subtitleStyling".into(), Value::from("Native"));
         assert_eq!(mpv_options(&a, false), vec![]);
+    }
+
+    fn with(look: &[(&str, &str)]) -> Vec<(&'static str, String)> {
+        mpv_options(&look.iter().map(|(k, v)| (k.to_string(), Value::from(*v))).collect(), false)
+    }
+
+    /// mpv draws none as long as it is only told a colour.
+    #[test]
+    fn a_background_is_a_box() {
+        let get = |o: &[(&str, String)], k: &str| o.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+        for shadow in ["none", "raised", ""] {
+            let o = with(&[("textBackground", "#102030"), ("dropShadow", shadow)]);
+            assert_eq!(get(&o, "sub-border-style").as_deref(), Some("background-box"), "{shadow}");
+            assert_eq!((get(&o, "sub-back-color").as_deref(), get(&o, "sub-shadow-offset").as_deref()), (Some("#FF102030"), Some("4.0")), "{shadow}");
+        }
+        for none in ["", "transparent", "#10203000"] {
+            let o = with(&[("textBackground", none), ("dropShadow", "raised")]);
+            assert_eq!((get(&o, "sub-border-style"), get(&o, "sub-shadow-offset").as_deref()), (None, Some("2.2")), "{none}");
+        }
+    }
+
+    /// What is missing there would stay on for the next look.
+    #[test]
+    fn everything_the_look_sets_is_taken_back() {
+        let reset = subtitle_reset_options();
+        for background in ["", "#102030"] {
+            for shadow in ["", "none", "raised", "depressed", "uniform"] {
+                for font in ["", "typewriter", "smallcaps"] {
+                    for (name, _) in with(&[("textBackground", background), ("dropShadow", shadow), ("font", font)]) {
+                        assert!(reset.iter().any(|(k, _)| *k == name), "{name}");
+                    }
+                }
+            }
+        }
     }
 }

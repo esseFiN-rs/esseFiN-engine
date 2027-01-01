@@ -28,6 +28,7 @@ mod skips;
 mod sleep;
 mod snapshot;
 mod start;
+mod subtitle_size;
 mod thread;
 mod tracks;
 mod visit;
@@ -473,6 +474,11 @@ impl Player {
     /// The id of a row of [`PlayerState::timing`].
     pub fn timing_chosen(&self, id: String) {
         self.by_hand(move |d| d.timing_chosen(&id));
+    }
+
+    /// The id of a row of [`PlayerState::subtitle_size`].
+    pub fn subtitle_size_chosen(&self, id: String) {
+        self.by_hand(move |d| d.subtitle_size_chosen(&id));
     }
 
     /// After [`PlayerEvent::SubtitlesMoved`].

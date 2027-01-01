@@ -1,8 +1,8 @@
 //! How subtitles really look: what "Subtitle appearance" says, and what stands over it (PLY-486).
 
-use super::core::config::{Get, Opts, parse_other_conf, subtitle_options};
+use super::core::config::{Get, Opts, extra_over, parse_other_conf, subtitle_options};
 use super::core::fonts::{NOTO_SANS_JP, NOTO_SANS_SEMIBOLD};
-use super::subtitle_style::{parse_css_color, subtitle_reset_options};
+use super::subtitle_style::{BOX, parse_css_color, subtitle_reset_options};
 
 /// mpv has two names for some options.
 const ALSO: [(&str, &str); 3] =
@@ -70,6 +70,8 @@ pub struct Look {
     /// How far a shadow falls, to the right and down.
     pub shadow: f32,
     pub shadow_color: [u8; 4],
+    /// The box behind all the lines: its colour, and how far it goes beyond them. It has no shadow.
+    pub back: Option<([u8; 4], f32)>,
     pub blur: f32,
     /// At the lower edge, else at the upper one, and this far from it.
     pub bottom: bool,
@@ -97,12 +99,13 @@ impl Look {
             border_color: [0, 0, 0, 255],
             shadow: 0.,
             shadow_color: [0, 0, 0, 0],
+            back: None,
             blur: 0.,
             bottom: true,
             margin: 22.,
             sides: 25.,
         };
-        let mut scale = 1.;
+        let (mut scale, mut pos, mut boxed) = (1., 100., false);
         for (name, value) in subtitle_reset_options().into_iter().chain(options) {
             let value = value.trim();
             let number = |now: &mut f32| *now = value.parse().unwrap_or(*now);
@@ -110,6 +113,7 @@ impl Look {
             match named(name) {
                 "sub-font-size" => number(&mut look.size),
                 "sub-scale" => number(&mut scale),
+                "sub-pos" => number(&mut pos),
                 "sub-bold" => look.bold = value == "yes",
                 "sub-font" => look.font = value.to_owned(),
                 "sub-color" => paint(&mut look.color),
@@ -117,6 +121,7 @@ impl Look {
                 "sub-border-color" => paint(&mut look.border_color),
                 "sub-shadow-offset" => number(&mut look.shadow),
                 "sub-back-color" => paint(&mut look.shadow_color),
+                "sub-border-style" => boxed = value == BOX,
                 "sub-blur" => number(&mut look.blur),
                 "sub-align-y" => look.bottom = value != "top",
                 "sub-margin-y" => number(&mut look.margin),
@@ -127,6 +132,14 @@ impl Look {
         look.size *= scale;
         look.border *= scale;
         look.shadow *= scale;
+        // (mpv moves them by this part of the room over them.)
+        if look.bottom && pos < 100. {
+            let highest = 720. - 1.5 * look.size;
+            look.margin = (look.margin + (1. - pos / 100.) * (720. - look.margin)).min(highest.max(look.margin));
+        }
+        if boxed {
+            look.back = Some((look.shadow_color, std::mem::take(&mut look.shadow)));
+        }
         look
     }
 }
@@ -146,9 +159,10 @@ impl Over {
     }
 
     pub fn look(&self, own: &[(&'static str, String)]) -> Look {
-        let own = own.iter().map(|(k, v)| (*k, v.as_str()));
-        let over = [&self.settings, &self.file, &self.extra].into_iter().flatten().map(|(k, v)| (k.as_str(), v.as_str()));
-        Look::of(own.chain(over))
+        let over = [&self.settings, &self.file].into_iter().flatten().map(|(k, v)| (k.as_str(), v.as_str()));
+        let below: Vec<(&str, &str)> = own.iter().map(|(k, v)| (*k, v.as_str())).chain(over).collect();
+        let extra = extra_over(below.iter().copied(), self.extra.clone());
+        Look::of(below.into_iter().chain(extra.iter().map(|(k, v)| (k.as_str(), v.as_str()))))
     }
 
     /// Some of the look is decided in the user's `mpv.conf`.
@@ -196,6 +210,21 @@ mod tests {
         assert_eq!((look.bottom, look.margin, look.sides), (false, 120., 160.));
         let alone = Look::of([]);
         assert_eq!((alone.size, alone.border, alone.margin, alone.bottom), (55., 3., 22., true));
+        // Higher, at the top as far as they fit, and those that count from the top stay.
+        let margin = |options: &[(&'static str, &'static str)]| Look::of(options.iter().copied()).margin.round();
+        assert_eq!((margin(&[("sub-pos", "90")]), margin(&[("sub-pos", "10")]), margin(&[("sub-pos", "0")])), (92., 638., 638.));
+        assert_eq!(margin(&[("sub-pos", "90"), ("sub-align-y", "top")]), 22.);
+    }
+
+    /// As the player draws it, with the style that comes with the program over it.
+    #[test]
+    fn a_box_has_its_colour_and_no_shadow() {
+        let own = [("sub-back-color", "#FF102030".to_owned()), ("sub-border-style", "background-box".to_owned()), ("sub-shadow-offset", "4.0".to_owned())];
+        let extra = "sub-shadow-color='#000000'\nsub-shadow-offset=0\nsub-border-size=1.5";
+        let look = over(extra, &[]).look(&own);
+        assert_eq!((look.back, look.shadow, look.border), (Some(([0x10, 0x20, 0x30, 255], 8.)), 0., 3.));
+        assert_eq!(over(extra, &[]).look(&[]).back, None);
+        assert_eq!(over(extra, &[("sub-border-style", "outline-and-shadow")]).look(&own).back, None);
     }
 
     #[test]

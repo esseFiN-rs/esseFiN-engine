@@ -166,14 +166,20 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
     };
     // (Listeners of the settings stay for as long as those: they must not hold the player.)
     let tell = send.clone();
-    desk.ctx.settings.on_change(move |section, _, _| {
+    desk.ctx.settings.on_change(move |section, key, _| {
         if matches!(section, "audio" | "video" | "subtitles" | "other") {
             tell(|d| {
                 d.ctx.core.apply_settings(&d.setting(), None);
                 d.settings_changed();
                 d.lift_subtitles();
                 d.follow_lines();
+                d.refresh_subtitle_size();
             });
+            // What a setting does not say any more is for the appearance again. (These two are only
+            // theirs.)
+            if matches!(section, "subtitles" | "other") && !matches!(key, "player_scale" | "player_height") {
+                tell(Desk::style_subtitles);
+            }
         } else if section == lines::SECTION {
             tell(|d| d.follow_lines());
         }
@@ -181,11 +187,7 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
     session.settings.on_change(move |_| {
         send(|d| {
             d.settings_changed();
-            if d.now().is_some() {
-                d.ctx.playback.apply_subtitle_style();
-                d.lift_subtitles();
-                d.follow_lines();
-            }
+            d.style_subtitles();
         });
     });
     let (d, mut news, user) = (Rc::downgrade(desk), session.live.listen(), session.user_id());

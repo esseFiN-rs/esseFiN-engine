@@ -27,6 +27,8 @@ use mpv::{EndFileReason, Event, Mpv, Node};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 
+use super::subtitle_style::BOX;
+
 pub use gate::LoadGate;
 pub use state::PlaybackState;
 pub use tracks::{StreamSelection, Track, TrackKind};
@@ -225,6 +227,8 @@ struct Inner {
     /// output (audio could drop out on remote streams while video kept playing) and re-setting
     /// `hwdec` restarts the decoder.
     applied: BTreeMap<String, String>,
+    /// What the settings for subtitles said then: an option that they do not name any more goes back.
+    subtitle_opts: Vec<String>,
     listeners: Vec<(u64, Listener)>,
     next_listener: u64,
     sm: state::StateMachine,
@@ -568,13 +572,16 @@ impl Core {
         results
     }
 
-    /// These options were set by something that is below the settings. What the settings for
-    /// subtitles, the user's `mpv.conf` and "Extra options" say goes over it again, in this order.
-    pub fn subtitles_over(&self, get: config::Get, options: &[&str]) {
+    /// `look`: what subtitles look like below the settings. What the settings for subtitles, the
+    /// user's `mpv.conf` and "Extra options" say goes over it again, in this order.
+    pub fn style_subtitles(&self, get: config::Get, look: &[(&str, &str)]) {
+        for (k, v) in look {
+            set_one(&self.mpv, k, v);
+        }
         // (An option can have several names.)
         let named = |name: &str| self.mpv.get_string(&format!("option-info/{name}/name")).unwrap_or_else(|_| name.to_owned());
         let settings = config::subtitle_options(get);
-        let touched: Vec<String> = options.iter().copied().chain(settings.iter().map(|(k, _)| k.as_str())).map(named).collect();
+        let touched: Vec<String> = look.iter().map(|(k, _)| *k).chain(settings.iter().map(|(k, _)| k.as_str())).map(named).collect();
         for (k, v) in &settings {
             set_one(&self.mpv, k, v);
         }
@@ -596,7 +603,8 @@ impl Core {
             }
         }
         if let Value::String(other) = get("other", "other_conf") {
-            for (k, v) in config::parse_other_conf(&other) {
+            let below = look.iter().copied().chain(settings.iter().chain(&user).map(|(k, v)| (k.as_str(), v.as_str())));
+            for (k, v) in config::extra_over(below, config::parse_other_conf(&other)) {
                 // (An entry for a list that nobody touched is in it still.)
                 if modifier_base(&self.mpv, &k).is_none_or(|list| touched.contains(&named(&list))) {
                     set_one(&self.mpv, &k, &v);
@@ -666,12 +674,23 @@ impl Core {
             i.fixed_audio_delay_ms = config::audio_delay_ms(get, display_fps, 0.0);
             i.device_delays = config::device_delays(get);
         }
-        opts.extend(config::subtitle_options(get));
+        let subtitles = config::subtitle_options(get);
+        let named = subtitles.iter().map(|(k, _)| k.clone()).collect();
+        let before = std::mem::replace(&mut self.inner.borrow_mut().subtitle_opts, named);
+        opts.extend(subtitles);
         let app_opts = opts.len();
         let user = self.inner.borrow().user_opts.clone();
         opts.extend(group_list_changes(&user, &|k| modifier_base(&self.mpv, k)));
         if let Value::String(other) = get("other", "other_conf") {
-            opts.extend(config::parse_other_conf(&other));
+            let extra = config::extra_over(opts.iter().map(|(k, v)| (k.as_str(), v.as_str())), config::parse_other_conf(&other));
+            opts.extend(extra);
+        }
+        for k in before.iter().filter(|k| !opts.iter().any(|(o, _)| o == *k)) {
+            let base = self.inner.borrow().base.get(k).cloned();
+            if let Some(v) = base.or_else(|| self.option_default(k)) {
+                set_one(&self.mpv, k, &v);
+            }
+            self.inner.borrow_mut().applied.remove(k);
         }
         let changed = {
             let mut i = self.inner.borrow_mut();
@@ -1018,6 +1037,11 @@ impl Core {
     pub fn subtitle_delay_secs(&self) -> f64 {
         self.mpv.get_f64("sub-delay").unwrap_or(0.0)
     }
+    /// The user's own mpv options set this one, whatever the settings say.
+    pub fn is_own_option(&self, get: config::Get, name: &str) -> bool {
+        let extra = get("other", "other_conf").as_str().map(config::parse_other_conf).unwrap_or_default();
+        self.inner.borrow().user_opts.iter().chain(&extra).any(|(k, _)| k == name)
+    }
     /// The sound device that the user's own mpv options name. It plays, whatever the settings say.
     pub fn own_device(&self) -> Option<String> {
         self.inner.borrow().conf_device.clone()
@@ -1200,9 +1224,14 @@ fn set_one(mpv: &Mpv, k: &str, v: &str) -> bool {
         Ok(()) => true,
         Err(e) => {
             log::warn!("mpv {k}={v}: {e}");
-            false
+            instead(k, v).is_some_and(|v| mpv.set_property_string(k, v).is_ok())
         }
     }
+}
+
+/// What an older mpv gets that does not know a value.
+fn instead(k: &str, v: &str) -> Option<&'static str> {
+    (k == "sub-border-style" && v == BOX).then_some("opaque-box")
 }
 
 /// The list option a list modifier such as `glsl-shaders-append` changes (`None` for other

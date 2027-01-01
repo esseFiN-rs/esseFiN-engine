@@ -511,16 +511,12 @@ impl Manager {
         let Some(ctx) = self.ctx() else { return };
         let appearance = ctx.session.settings.subtitle_appearance_settings(None);
         let render_pgs = ctx.app().get("subtitlerenderpgs", None).as_deref() == Some("true");
-        let mpv = self.player.mpv();
-        let reset = subtitle_style::subtitle_reset_options();
         let own = subtitle_style::mpv_options(&appearance, render_pgs);
-        for (k, v) in reset.iter().copied().chain(own.iter().map(|(k, v)| (*k, v.as_str()))) {
-            if let Err(e) = mpv.set_property_string(k, v) {
-                log::debug!("subtitle style {k}={v}: {e}");
-            }
-        }
-        let options: Vec<&str> = reset.iter().map(|(k, _)| *k).chain(own.iter().map(|(k, _)| *k)).collect();
-        self.player.subtitles_over(&|sec, key| ctx.settings.get(sec, key), &options);
+        let reset = subtitle_style::subtitle_reset_options();
+        // (Each once: a style that goes and comes back has every line drawn anew.)
+        let kept = reset.into_iter().filter(|(k, _)| !own.iter().any(|(o, _)| o == k));
+        let look: Vec<(&str, &str)> = kept.chain(own.iter().map(|(k, v)| (*k, v.as_str()))).collect();
+        self.player.style_subtitles(&|sec, key| ctx.settings.get(sec, key), &look);
     }
 
     /// Interceptor rejection: tear down and fire `playbackcancelled` (PLAY-024).

@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use fake_server::film::Film;
 use mpv::EndFileReason;
+use serde_json::json;
 
 use super::*;
 use crate::video::stage::{core, tell, until};
@@ -266,5 +267,26 @@ fn every_line_of_mpvs_log_is_heard_and_an_event_can_be_taken() {
         let film = Film::new(1);
         core.load(&film.url, LoadOptions { autoplay: true, ..Default::default() }).unwrap();
         until("a line", || lines.try_iter().any(|l| l.level == "v" && l.prefix == "cplayer")).await;
+    });
+}
+
+/// Whatever can be chosen for subtitles, this mpv takes it.
+#[test]
+fn mpv_takes_every_look_of_subtitles() {
+    tell(async || {
+        let core = core();
+        let desc = crate::settings::desktop::DesktopSettings::in_memory().section_desc("subtitles").unwrap();
+        for d in desc.values.iter().filter(|d| !d.possible_values.is_empty() || d.possible_range.is_some()) {
+            let ends = d.possible_range.map(|(least, most, _)| vec![json!(least), json!(most)]).unwrap_or_default();
+            for value in d.possible_values.iter().map(|(v, _)| v.clone()).chain(ends) {
+                let get = |section: &str, key: &str| if section == "subtitles" && key == d.key { value.clone() } else { Value::Null };
+                for (k, v) in config::subtitle_options(&get) {
+                    assert!(core.mpv().set_property_string(&k, &v).is_ok(), "{k}={v}");
+                }
+            }
+        }
+        // What an older one may not know has something in its place.
+        assert_eq!((instead("sub-border-style", BOX), instead("sub-border-style", "round"), instead("sub-color", BOX)), (Some("opaque-box"), None, None));
+        assert!(core.mpv().set_property_string("sub-border-style", "opaque-box").is_ok());
     });
 }

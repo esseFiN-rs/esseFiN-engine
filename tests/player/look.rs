@@ -94,3 +94,94 @@ fn the_users_mpv_conf_stays_over_them() {
         }
     });
 }
+
+/// The colour alone has mpv draw nothing, and "Extra options" come with a shadow that would be the
+/// box's colour and margin.
+#[test]
+fn a_background_is_a_box_behind_the_text() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        let boxed = async |style: &str, color: &str, margin: &str| {
+            becomes(s, "sub-border-style", style).await;
+            becomes(s, "sub-back-color", color).await;
+            becomes(s, "sub-shadow-offset", margin).await;
+        };
+        boxed("outline-and-shadow", "#FF000000", "0").await;
+        s.settings.set("subtitles", "background_color", json!("#FFFFFF"));
+        boxed("background-box", "#C0FFFFFF", "4").await;
+        s.settings.set("subtitles", "background_transparency", json!("40"));
+        boxed("background-box", "#40FFFFFF", "4").await;
+        let (next, _file) = s.film(2, 60);
+        s.player.play(vec![next.clone()], PlayOptions::default());
+        s.plays(&next).await;
+        boxed("background-box", "#40FFFFFF", "4").await;
+        // Taken back, and as the appearance has it.
+        s.settings.set("subtitles", "background_color", json!(""));
+        s.settings.set("subtitles", "background_transparency", json!(""));
+        boxed("outline-and-shadow", "#FF000000", "0").await;
+        appearance(s, &[("textBackground", "#102030")]);
+        boxed("background-box", "#FF102030", "4").await;
+        appearance(s, &[("textBackground", "transparent")]);
+        boxed("outline-and-shadow", "#FF000000", "0").await;
+    });
+}
+
+#[test]
+fn what_a_setting_does_not_say_any_more_goes_back() {
+    tell(async |s| {
+        s.settings.set("other", "other_conf", json!(""));
+        appearance(s, &[("textColor", "#ffff00")]);
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        for (key, value, none) in [("size", json!(42), json!(-1)), ("placement", json!("left,top"), json!("")), ("color", json!("#00FFFF"), json!(""))] {
+            s.settings.set("subtitles", key, value);
+            becomes(s, "sub-scale", if key == "size" { "1.31" } else { "1" }).await;
+            becomes(s, "sub-align-x", if key == "placement" { "left" } else { "center" }).await;
+            becomes(s, "sub-pos", if key == "placement" { "10" } else { "100" }).await;
+            becomes(s, "sub-color", if key == "color" { "#FF00FFFF" } else { "#FFFFFF00" }).await;
+            s.settings.set("subtitles", key, none);
+        }
+        becomes(s, "sub-color", "#FFFFFF00").await;
+    });
+}
+
+#[test]
+fn size_and_height_are_chosen_while_it_plays() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        assert!(s.now().subtitle_size.rows.is_empty(), "no subtitle is on");
+        s.player.set_subtitle(3);
+        s.until("the level", |p| p.subtitle_size.value == "Normal" && p.subtitle_size.rows.len() == 5).await;
+        for id in ["larger", "larger", "higher", "smaller", "larger"] {
+            s.player.subtitle_size_chosen(id.into());
+        }
+        s.until("what was chosen", |p| p.subtitle_size.value == "120%, 2% higher").await;
+        becomes(s, "sub-scale", "1.2").await;
+        becomes(s, "sub-pos", "98").await;
+        assert_eq!(["player_scale", "player_height"].map(|k| s.settings.get("subtitles", k)), [json!(120), json!(2)]);
+        // With the size of the settings, and for the next film too.
+        s.settings.set("subtitles", "size", json!(64));
+        becomes(s, "sub-scale", "2.4").await;
+        let (next, _file) = s.film(2, 60);
+        s.player.play(vec![next.clone()], PlayOptions::default());
+        s.plays(&next).await;
+        assert_eq!([option(s, "sub-scale").await, option(s, "sub-pos").await], ["2.4", "98"]);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        s.player.set_subtitle(3);
+        s.until("the level", |p| p.subtitle_size.rows.last().is_some_and(|r| r.id == "normal" && !r.disabled)).await;
+        s.player.subtitle_size_chosen("normal".into());
+        s.until("as it was", |p| p.subtitle_size.value == "Normal").await;
+        becomes(s, "sub-scale", "2").await;
+        becomes(s, "sub-pos", "100").await;
+        // Their own size is theirs, and can be taken from them.
+        s.settings.set("other", "other_conf", json!("sub-scale=1.5"));
+        becomes(s, "sub-scale", "1.5").await;
+        s.until("that it is set elsewhere", |p| p.subtitle_size.note == "The size is set in your own mpv options.").await;
+    });
+}

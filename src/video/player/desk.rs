@@ -929,6 +929,7 @@ impl Desk {
             };
         });
         self.refresh_match();
+        self.refresh_subtitle_size();
     }
 
     pub(super) fn volume_changed(&self, percent: f64, muted: bool) {
@@ -1012,6 +1013,16 @@ impl Desk {
         }
         if before.controls != now.controls {
             self.controls_shown(now.controls);
+        }
+    }
+
+    /// What plays gets the look that is chosen now.
+    pub(super) fn style_subtitles(self: &Rc<Self>) {
+        if self.now().is_some() {
+            self.ctx.playback.apply_subtitle_style();
+            self.lift_subtitles();
+            self.follow_lines();
+            self.refresh_subtitle_size();
         }
     }
 
