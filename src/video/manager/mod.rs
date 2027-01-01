@@ -16,6 +16,7 @@ mod start;
 #[cfg(test)]
 mod stories;
 mod transport;
+mod wishes;
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -110,7 +111,7 @@ pub enum PlaybackEvent {
     Failed { reason: String, cause: Cause, convertible: bool, server: bool },
     /// What plays was not allowed to start, or not wanted any more (PLAY-024).
     Cancelled,
-    /// Items are asked for (true), or here (false).
+    /// What was asked for last is on its way (true), or here; also when nothing comes of it.
     Loading(bool),
     /// "Are you still watching?" The start waits for [`Manager::still_watching`] (PLAY-160).
     StillWatching,
@@ -280,6 +281,11 @@ struct Inner {
     restart: Option<Restart>,
     /// The item on its way to mpv.
     start: Start,
+    /// Counts what was asked for by hand: plays, stops and jumps in the queue.
+    asked: u64,
+    /// The items of the last play are still asked for; somebody waits for it.
+    expanding: bool,
+    waited_for: bool,
     /// The retry flags the current item was negotiated with: a reset keeps them.
     used_retry: Option<RetryFlags>,
     /// The current item started through a stream change (PLAY-050/168).
@@ -328,8 +334,8 @@ struct Inner {
 struct Filling {
     /// The last entry of the queue it began with: those after it go behind it.
     last: String,
-    /// The next (true) or the previous one was asked for meanwhile.
-    wanted: Option<bool>,
+    /// The next (true) or the previous one was asked for meanwhile, as [`Manager::ask`] counts.
+    wanted: Option<(bool, u64)>,
 }
 
 /// A video that stopped with an error: what "Try again" plays.

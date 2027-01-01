@@ -49,6 +49,7 @@ impl Manager {
 
     /// Stop, whatever plays or is about to.
     pub fn stop(&self) {
+        self.ask();
         if self.is_resetting() {
             self.cancel_reset();
             return;

@@ -27,6 +27,9 @@ pub struct PlayerState {
     pub missing: Option<String>,
     /// The video player belongs on the screen: from the click on, until its videos are over.
     pub open: bool,
+    /// Something was asked for and has not come for a moment: the id of what was clicked (empty when
+    /// it has none), for a sign on it. It goes when the player opens, or when nothing comes.
+    pub loading: Option<String>,
     /// What plays, or is on its way.
     pub playing: Option<Arc<Playing>>,
     /// The picture is covered until its first frame is there.

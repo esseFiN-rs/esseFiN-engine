@@ -67,10 +67,12 @@ impl Desk {
                 }
             }
             (Asks::Convert, Some(f)) if yes => {
+                pb.ask();
                 info::tried_again(self);
                 pb.try_converted(f);
             }
             (_, Some(f)) if yes => {
+                pb.ask();
                 info::tried_again(self);
                 pb.try_again(f);
             }

@@ -114,6 +114,8 @@ impl Desk {
                 self.seek_ticks(ticks);
                 self.say_skipped(kind.as_ref());
             }
+            // (Something else that was asked for comes instead.)
+            SegmentDecision::NextTrack if self.ctx.playback.is_asking() => {}
             SegmentDecision::NextTrack => self.ctx.playback.next_track(),
             SegmentDecision::Prompt(segment) => self.offer_skip(&segment),
         }

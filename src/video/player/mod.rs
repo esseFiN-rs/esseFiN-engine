@@ -276,7 +276,7 @@ impl Player {
 
     /// Puts items into the queue: `next` after what plays, else at the end.
     pub fn queue(&self, items: Vec<BaseItemDto>, next: bool) {
-        self.plays(move |d| d.ctx.playback.queue(items, next));
+        self.plays(move |d| d.queue(items, next));
     }
 
     /// Entry `queue_id` of the queue plays now, from this place in ticks.

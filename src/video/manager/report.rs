@@ -325,6 +325,7 @@ impl Manager {
     /// Stops and tells the server, without the next item: the program closes (PLAY-066). Over when
     /// the server knows; nothing else is waited for.
     pub fn shutdown(&self) -> impl Future<Output = ()> + Send + 'static {
+        self.ask();
         self.inner.borrow_mut().play_next_after_ended = false;
         let quiet = self.quiet_transcode();
         let told = (self.deps.api)().zip(self.stop_body(None));

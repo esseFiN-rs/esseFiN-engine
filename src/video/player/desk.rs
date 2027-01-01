@@ -43,6 +43,8 @@ use crate::video::{audio_delay, play_settings, show_memory, subtitle_offset};
 const TELL_TIME: Duration = Duration::from_millis(200);
 /// A wait for data shorter than this is not shown.
 const BUFFERING_AFTER: Duration = Duration::from_millis(500);
+/// What was asked for shows a sign when it takes longer than this.
+const SIGN_AFTER: Duration = Duration::from_millis(300);
 /// After this a covered picture says that it goes on.
 const LONG: Duration = Duration::from_secs(4);
 /// A reset whose picture has not come yet: asked again it does nothing for this long (a held key
@@ -181,6 +183,9 @@ pub struct Desk {
     buffered: RefCell<Vec<(f64, f64)>>,
     told_time: Cell<Option<Instant>>,
     waiting: RefCell<Option<Task>>,
+    /// The id of what was clicked last, and the time until its sign shows.
+    clicked: RefCell<String>,
+    sign: RefCell<Option<Task>>,
     /// How often in a row the position moved under a cover, and under one of another item.
     seen: Cell<(u32, u32)>,
     covered_at: Cell<Option<Instant>>,
@@ -234,6 +239,8 @@ impl Desk {
             buffered: Default::default(),
             told_time: Cell::default(),
             waiting: Default::default(),
+            clicked: Default::default(),
+            sign: Default::default(),
             seen: Cell::default(),
             covered_at: Cell::default(),
             clock: Default::default(),
@@ -467,9 +474,20 @@ impl Desk {
                 yes: self.tr("ContinueWatching"),
                 no: Some(self.tr("StopWatching")),
             }),
-            PlaybackEvent::Loading(_) => {}
+            PlaybackEvent::Loading(on) => self.loading(*on),
             PlaybackEvent::Notice(key) => self.tell(PlayerEvent::Say(self.tr(key))),
         }
+    }
+
+    /// What was clicked shows a sign when its items take a moment; a quick start would only flicker.
+    fn loading(&self, on: bool) {
+        *self.sign.borrow_mut() = on.then(|| self.later(SIGN_AFTER, |d| d.show(|s| s.loading = Some(d.clicked.borrow().clone()))));
+        self.show(|s| s.loading = None);
+    }
+
+    /// This was clicked, and is to play.
+    pub(super) fn clicked(&self, id: Option<&str>) {
+        *self.clicked.borrow_mut() = id.unwrap_or_default().to_owned();
     }
 
     /// A video is asked for: the player opens now, covered by the item's artwork, so that the click
@@ -661,7 +679,7 @@ impl Desk {
         self.close();
         let pb = &self.ctx.playback;
         let video = pb.now_playing().is_some_and(|n| n.is_video()) && pb.is_fullscreen_playback();
-        if pb.is_resetting() || pb.is_starting() || pb.last_failure().is_some() || video {
+        if pb.is_resetting() || pb.is_asking() || pb.is_starting() || pb.last_failure().is_some() || video {
             pb.stop();
         }
     }

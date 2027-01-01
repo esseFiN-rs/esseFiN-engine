@@ -133,6 +133,9 @@ impl Manager {
 
     /// The failed video is not tried again: the queue ends as after a stop. False when none waits.
     pub fn give_up(&self) -> bool {
+        if self.inner.borrow().failure.is_some() {
+            self.ask();
+        }
         let told = {
             let mut i = self.inner.borrow_mut();
             if i.failure.take().is_none() {

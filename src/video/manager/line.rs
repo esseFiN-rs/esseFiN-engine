@@ -75,7 +75,8 @@ impl Manager {
                 if before.is_empty() && after.is_empty() || !i.queue.put_around(&f.last, before, after) {
                     return;
                 }
-                f.wanted
+                let asked = i.asked;
+                f.wanted.filter(|(_, at)| *at == asked).map(|(next, _)| next)
             };
             this.queue_changed();
             this.report_progress("playlistitemadd", true);
@@ -89,8 +90,12 @@ impl Manager {
 
     /// Nothing is there yet, but the others are on their way: it happens when they are here.
     fn want(&self, next: bool) {
+        if self.inner.borrow().filling.is_none() {
+            return;
+        }
+        let asked = self.ask();
         if let Some(f) = self.inner.borrow_mut().filling.as_mut() {
-            f.wanted = Some(next);
+            f.wanted = Some((next, asked));
         }
     }
 
@@ -131,6 +136,10 @@ impl Manager {
     /// PLAY-077. Another item, chosen by hand: "Stop after this" was about the one before. (Not on
     /// the way through the intros in front of the item it was about.)
     pub fn set_current_playlist_item(&self, id: &str, start_ticks: i64) {
+        if self.inner.borrow().queue.items().iter().all(|q| q.playlist_item_id != id) {
+            return;
+        }
+        self.ask();
         {
             let mut i = self.inner.borrow_mut();
             let place = |id: &str| i.queue.items().iter().position(|q| q.playlist_item_id == id);

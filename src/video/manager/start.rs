@@ -9,6 +9,7 @@ use tokio::sync::oneshot;
 use tokio::task::spawn_local;
 
 use super::expand::{expand_items, one_episode};
+use super::negotiate::Negotiated;
 use super::rules::{Left, StartCheck, VideoCheck, error_key, matching_source_id};
 use super::{Carried, FailedPlay, Failure, Filling, MainAfterIntros, Manager, PlayOptions, PlaybackEvent, StreamChange, bg};
 use crate::video::queue::ShuffleMode;
@@ -16,16 +17,24 @@ use crate::video::{experimental, normalization, subtitle_style};
 
 impl Manager {
     /// Play items (PLAY-016…PLAY-023).
-    pub fn play(&self, items: Vec<BaseItemDto>, mut opts: PlayOptions) {
+    pub fn play(&self, items: Vec<BaseItemDto>, opts: PlayOptions) {
+        self.play_asked(self.ask_to_play(opts.fullscreen), items, opts);
+    }
+
+    /// [`Self::play`] for a wish with the number `asked`: it ends without a word when something else
+    /// is asked for before its items are here.
+    pub fn play_asked(&self, asked: u64, items: Vec<BaseItemDto>, mut opts: PlayOptions) {
+        if !self.is_last(asked) {
+            return;
+        }
         let this = self.clone();
         // One series or season: the episode is chosen below, and with it where to start.
         let container = matches!(items.as_slice(), [i] if matches!(i.r#type, Some(K::Series | K::Season)));
         spawn_local(async move {
-            let Some(api) = (this.deps.api)() else { return };
+            let Some(api) = (this.deps.api)() else { return this.nothing_comes() };
             let settings = (this.deps.settings)();
             let user_id = api.user_id().unwrap_or_default();
             // (Offline and downloads, stage 2: the queue always comes from the server.)
-            this.emit(PlaybackEvent::Loading(opts.fullscreen));
             let expanded = bg({
                 let api = api.clone();
                 let opts = opts.clone();
@@ -38,21 +47,18 @@ impl Manager {
                 }
             })
             .await;
-            this.emit(PlaybackEvent::Loading(false));
-            let ((expanded, start_index, media_source_override), series) = match expanded {
-                Ok(v) => v,
-                Err(e) => {
-                    this.emit(PlaybackEvent::RequestError(error_key(&e)));
-                    return;
-                }
-            };
-            if expanded.is_empty() {
-                this.emit(PlaybackEvent::RequestError("PlaybackError.NO_MEDIA_ERROR".into()));
+            if !this.is_last(asked) {
                 return;
             }
+            let ((expanded, start_index, media_source_override), series) = match expanded {
+                Ok(v) => v,
+                Err(e) => return this.refuse(&error_key(&e)),
+            };
+            if expanded.is_empty() {
+                return this.refuse("PlaybackError.NO_MEDIA_ERROR");
+            }
             if expanded.iter().any(|i| i.is_place_holder.unwrap_or(false)) {
-                this.emit(PlaybackEvent::RequestError("PlaybackErrorPlaceHolder".into()));
-                return;
+                return this.refuse("PlaybackErrorPlaceHolder");
             }
             let start_index = if start_index < expanded.len() { start_index } else { 0 };
             let first = expanded[start_index].clone();
@@ -63,10 +69,7 @@ impl Manager {
             match first.media_type {
                 Some(MediaType::Audio | MediaType::Video) => {}
                 // No player for this media type (PLAY-027). (Photos and books get theirs in stage 4.)
-                _ => {
-                    this.emit(PlaybackEvent::RequestError("ErrorPlayerNotFound".into()));
-                    return;
-                }
+                _ => return this.refuse("ErrorPlayerNotFound"),
             }
             // Cinema-mode intros (PLAY-022).
             let intros = (settings.enable_cinema_mode
@@ -90,9 +93,13 @@ impl Manager {
             let audio_playing = this.inner.borrow().now.as_ref().is_some_and(|n| n.is_audio() && !n.paused);
             if audio_playing && first.media_type != Some(MediaType::Audio) {
                 this.fade_out().await;
+                if !this.is_last(asked) {
+                    return;
+                }
             }
             {
                 let mut i = this.inner.borrow_mut();
+                i.expanding = false;
                 i.queue.set(expanded, start_index);
                 i.stop_after = false;
                 if opts.quiet {
@@ -116,6 +123,12 @@ impl Manager {
             }
             this.start_current(opts.start_ticks.unwrap_or(0), opts.audio_stream_index, opts.subtitle_stream_index, true).await;
         });
+    }
+
+    /// A play that changes nothing: what was there goes on.
+    fn refuse(&self, key: &str) {
+        self.nothing_comes();
+        self.emit(PlaybackEvent::RequestError(key.to_owned()));
     }
 
     /// Intros play right before the requested item. They get only `{fullscreen}`; the item keeps
@@ -253,7 +266,8 @@ impl Manager {
             i.changing_stream = false;
             i.resetting = false;
             i.stream_change = None;
-            return;
+            drop(i);
+            return self.arrived();
         };
         let (generation, intros) = {
             let mut i = self.inner.borrow_mut();
@@ -292,6 +306,7 @@ impl Manager {
         }
         if stream_change.is_none() && item.media_type == Some(MediaType::Video) {
             self.emit(PlaybackEvent::Preparing(Box::new(item.clone())));
+            self.arrived();
         }
         // Report the previous item stopped while switching (PLAY-026).
         if self.inner.borrow().now.is_some() {
@@ -354,13 +369,13 @@ impl Manager {
         }
         let mut asked = FailedPlay { playlist_item_id: qi.playlist_item_id.clone(), at_ticks: start_ticks, audio: audio_index, subtitle: subtitle_index };
         let asked_source = media_source_id.clone();
-        let mut neg = self.negotiate(&api, &item, start_ticks, audio_index, subtitle_index, media_source_id.clone(), live_stream_id).await;
+        let mut neg = self.negotiate(&api, &item, start_ticks, audio_index, subtitle_index, media_source_id.clone(), live_stream_id.clone()).await;
         let intros = match intros {
             Some(asked) => asked.await.unwrap_or_default(),
             None => Vec::new(),
         };
         if self.inner.borrow().generation != generation {
-            return; // superseded
+            return Self::give_up_stream(&api, neg, live_stream_id); // superseded
         }
         if !intros.is_empty() {
             self.put_intros(intros);
@@ -385,7 +400,7 @@ impl Manager {
                 (asked.audio, asked.subtitle) = (audio, subtitle);
                 neg = self.negotiate(&api, &item, start_ticks, audio, subtitle, version, None).await;
                 if self.inner.borrow().generation != generation {
-                    return;
+                    return Self::give_up_stream(&api, neg, live_stream_id);
                 }
             }
         }
@@ -407,7 +422,7 @@ impl Manager {
                 }
             }
             if self.inner.borrow().generation != generation {
-                return;
+                return Self::give_up_stream(&api, Ok(neg), live_stream_id);
             }
         }
         let is_audio = neg.now.is_audio();
@@ -467,9 +482,23 @@ impl Manager {
         self.apply_normalization(&api, &item).await;
         self.apply_subtitle_style();
         self.emit(PlaybackEvent::Started);
+        self.arrived();
         self.report_start().await;
         self.start_progress_timer();
         self.check_burn_in(&api, settings.always_burn_in, generation).await;
+    }
+
+    /// Nobody waits for this start any more. The server may have opened a live stream for it, which
+    /// goes on until it is closed; `kept` is the one that was there before. (A conversion only
+    /// begins when mpv asks for the file.)
+    fn give_up_stream(api: &Client, neg: Result<Negotiated, String>, kept: Option<String>) {
+        let Some(id) = neg.ok().and_then(|n| n.now.stream.live_stream_id).filter(|id| Some(id) != kept.as_ref()) else { return };
+        let api = api.clone();
+        tokio::spawn(async move {
+            if let Err(e) = api.close_live_stream(&id).await {
+                log::debug!("close live stream: {e}");
+            }
+        });
     }
 
     /// How the user wants subtitles to look (PREF-155/176/177), from mpv's own look on. The settings
@@ -503,6 +532,7 @@ impl Manager {
             i.queue.clear();
         }
         self.emit(PlaybackEvent::Queue);
+        self.arrived();
         self.emit(PlaybackEvent::Cancelled);
     }
 
@@ -557,6 +587,7 @@ impl Manager {
             }
             again
         };
+        self.arrived();
         if again {
             log::warn!("playback failed: {key} (start)");
             self.player.stop();
