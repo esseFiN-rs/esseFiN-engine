@@ -41,17 +41,21 @@ pub fn parse_track_list(node: &Node) -> Vec<Track> {
             let channels = t.get("demux-channel-count").and_then(Node::as_i64);
             // (Matroska has only the number of them: mostly these two.)
             let usual = || [(6, "5.1"), (8, "7.1")].iter().find(|(n, _)| Some(*n) == channels).map(|(_, name)| (*name).to_owned());
+            let layout = st("demux-channels").filter(|l| !l.starts_with("unknown")).or_else(usual);
+            // Dolby and DTS are decoded with the surround channels at the sides, whatever the file says.
+            let codec = st("codec");
+            let sides = matches!(codec.as_deref(), Some("ac3" | "eac3" | "truehd" | "dts"));
             Some(Track {
                 id: t.get("id")?.as_i64()?,
                 kind,
                 title: st("title"),
                 lang: st("lang"),
-                codec: st("codec"),
+                codec,
                 selected: t.get("selected").and_then(Node::as_bool).unwrap_or(false),
                 external: t.get("external").and_then(Node::as_bool).unwrap_or(false),
                 external_filename: st("external-filename"),
                 channels,
-                layout: st("demux-channels").filter(|l| !l.starts_with("unknown")).or_else(usual),
+                layout: layout.map(|l| if sides && matches!(l.as_str(), "5.0" | "5.1") { format!("{l}(side)") } else { l }),
             })
         })
         .collect()
@@ -193,5 +197,26 @@ mod tests {
         assert_eq!(t.len(), 3);
         assert_eq!(t[1].channels, Some(6));
         assert_eq!(find_external(&t, TrackKind::Sub, "http://s/a.srt"), Some(2));
+    }
+
+    #[test]
+    fn the_layout_is_the_one_that_will_be_decoded() {
+        let layout = |codec: &str, channels: i64, named: &str| {
+            let v = serde_json::json!([{"id": 1, "type": "audio", "codec": codec, "demux-channel-count": channels, "demux-channels": named}]);
+            parse_track_list(&Node::from_json(&v)).remove(0).layout
+        };
+        for (codec, channels, named, is) in [
+            ("aac", 6, "unknown6", "5.1"),
+            ("flac", 6, "5.1", "5.1"),
+            ("eac3", 6, "unknown6", "5.1(side)"),
+            ("ac3", 6, "5.1", "5.1(side)"),
+            ("ac3", 5, "5.0", "5.0(side)"),
+            ("truehd", 8, "unknown8", "7.1"),
+            ("dts", 6, "5.1(side)", "5.1(side)"),
+            ("ac3", 2, "stereo", "stereo"),
+        ] {
+            assert_eq!(layout(codec, channels, named).as_deref(), Some(is), "{codec} {named}");
+        }
+        assert_eq!(layout("aac", 2, "unknown2"), None);
     }
 }

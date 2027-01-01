@@ -77,10 +77,10 @@ fn settings(list: &[(&'static str, Value)]) -> impl Fn(&str, &str) -> Value + us
     move |section, key| list.iter().find(|(k, _)| section == "audio" && *k == key).map(|(_, v)| v.clone()).unwrap_or_default()
 }
 
-/// Plays a file to its end. What came out, channel by channel.
-async fn heard(folder: &Folder, file: &str, channels: usize, list: &[(&'static str, Value)]) -> Vec<Vec<f64>> {
+/// Plays a file to its end, into another one.
+async fn played(folder: &Folder, file: &str, more: (&str, &str), list: &[(&'static str, Value)]) -> PathBuf {
     let out = folder.0.join("out.raw");
-    let options = [("vo", "null"), ("ao", "pcm"), ("ao-pcm-waveheader", "no"), ("audio-format", "float"), ("ao-pcm-file", out.to_str().unwrap())];
+    let options = [("vo", "null"), ("ao", "pcm"), ("ao-pcm-waveheader", "no"), ("ao-pcm-file", out.to_str().unwrap()), more];
     let options = options.map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec();
     let core = Core::new("test", Start { options, ..Default::default() }).unwrap();
     let mut all = vec![("channels", json!("auto"))];
@@ -92,7 +92,26 @@ async fn heard(folder: &Folder, file: &str, channels: usize, list: &[(&'static s
     core.load(file, LoadOptions { autoplay: true, ..Default::default() }).unwrap();
     until("the end", || *over.borrow()).await;
     core.quit().await;
-    read(&out, channels)
+    out
+}
+
+/// What came out, channel by channel.
+async fn heard(folder: &Folder, file: &str, channels: usize, list: &[(&'static str, Value)]) -> Vec<Vec<f64>> {
+    read(&played(folder, file, ("audio-format", "float"), list).await, channels)
+}
+
+/// The same sound as AC3, taken out of what mpv's encoder makes for a receiver: packets of one
+/// length, with the number of bits after three other words, and every two bytes the other way round.
+async fn ac3(folder: &Folder, file: &str) -> String {
+    let sent = std::fs::read(played(folder, file, ("af", "lavcac3enc"), &[]).await).unwrap();
+    let mut all = Vec::new();
+    for packet in sent.as_chunks::<6144>().0 {
+        let bytes = usize::from(u16::from_le_bytes([packet[6], packet[7]])) / 8;
+        all.extend(packet[8..8 + bytes].as_chunks::<2>().0.iter().flat_map(|b| [b[1], b[0]]));
+    }
+    let path = folder.0.join("film.ac3");
+    std::fs::write(&path, all).unwrap();
+    path.to_string_lossy().into_owned()
 }
 
 fn read(file: &Path, channels: usize) -> Vec<Vec<f64>> {
@@ -249,6 +268,37 @@ fn sound_that_is_passed_through_has_no_filter() {
     assert_ne!(decoded.sound_filter_now(), "");
     let refused = Inner { sound_refused: "x".into(), ..decoded };
     assert_eq!((refused.no_sound_filter(), refused.sound_filter_now()), (Some(NoFilter::Missing), String::new()));
+}
+
+#[test]
+fn passed_through_sound_never_meets_the_filter() {
+    tell(async || {
+        let folder = Folder::new("passed");
+        let film = ac3(&folder, &folder.wav("six.wav", 15.0, 6, |_, _| 0.0)).await;
+        let core = core();
+        let set = |passed: bool| {
+            core.apply_settings(&settings(&[("night", json!("light")), ("devicetype", json!("hdmi")), ("passthrough.ac3", json!(passed))]), None);
+        };
+        set(true);
+        let seen: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let (s, mpv) = (seen.clone(), core.mpv().clone());
+        core.subscribe(move |ev| {
+            if matches!(ev, CoreEvent::FileLoaded) {
+                s.borrow_mut().push(mpv.get_property("af").unwrap().as_array().unwrap().len());
+            }
+        });
+        core.load(&film, LoadOptions { autoplay: true, ..Default::default() }).unwrap();
+        until("the film", || core.has_restarted()).await;
+        assert_eq!(*seen.borrow(), [0], "it would fail, and the first sound with it");
+        assert_eq!(core.no_sound_filter(), Some(NoFilter::PassedThrough));
+        // The setting is changed while it plays, and nobody seeks.
+        set(false);
+        until("the filter", || labels(&core) == [LABEL]).await;
+        assert_eq!(core.no_sound_filter(), None);
+        set(true);
+        until("none again", || labels(&core).is_empty()).await;
+        assert_eq!(core.no_sound_filter(), Some(NoFilter::PassedThrough));
+    });
 }
 
 /// The sound output stays as it is: mpv tells nothing of the other layout by itself.

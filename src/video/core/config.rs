@@ -218,6 +218,11 @@ pub fn ac3_filter_needed(cfg: &AudioConfig, codec: &str, channels: i64) -> bool 
     cfg.device_type == "spdif" && cfg.ac3_passthrough && !cfg.spdif.iter().any(|c| c == codec) && channels > 2
 }
 
+/// Whether mpv sends sound of this codec on as it is, with this `audio-spdif`.
+pub fn passed_through(audio_spdif: &str, codec: &str) -> bool {
+    audio_spdif.split(',').any(|c| c == codec || (c == "dts-hd" && codec == "dts"))
+}
+
 /// `hwdec` and its picture format for `video.hardwareDecoding`: `copy` is `auto-copy`, since the
 /// decoded picture has to reach OpenGL. `own`: mpv shows the picture by itself, with what it was
 /// decoded with, and nothing has to be copied.
@@ -476,6 +481,8 @@ mod tests {
         assert!(ac3_filter_needed(&c, "eac3", 6));
         assert!(!ac3_filter_needed(&c, "ac3", 6));
         assert!(!ac3_filter_needed(&c, "aac", 2));
+        assert!(passed_through("ac3,dts", "ac3") && passed_through("ac3,dts-hd", "dts"));
+        assert!(!passed_through("ac3,dts", "eac3") && !passed_through("", "ac3"));
     }
 
     #[test]

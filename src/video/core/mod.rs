@@ -135,7 +135,7 @@ const OBSERVED: &[&str] = &[
     "video-dec-params/aspect",
     "audio-device-list",
     "audio-codec-name",
-    "audio-params/channel-count",
+    "audio-params",
     "current-vo",
     "sub-visibility",
     "sid",
@@ -244,8 +244,8 @@ struct Inner {
     muted: bool,
     audio_codec: String,
     audio_channels: i64,
-    /// mpv's names of the layout and the format: of the track as the file has it, and as it is
-    /// decoded from the first sound on.
+    /// mpv's names of the layout and the format: what the file lets expect, and as it is decoded
+    /// from the first sound on.
     audio_layout: String,
     audio_format: String,
     ac3_filter: bool,
@@ -1274,25 +1274,27 @@ fn select_stream(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, tracks: &[Track], kind: 
         && let StreamSelection::Track(nth) = sel
     {
         let id = tracks::embedded_id(tracks, TrackKind::Audio, *nth);
-        let layout = tracks.iter().find(|t| t.kind == TrackKind::Audio && t.id == id).and_then(|t| t.layout.clone());
+        let track = tracks.iter().find(|t| t.kind == TrackKind::Audio && t.id == id);
+        // (In front of sound that is passed through a filter fails, and the first of it is lost.)
+        let passed = mpv.get_string("audio-spdif").unwrap_or_default();
+        let passed = track.and_then(|t| t.codec.as_deref()).filter(|codec| config::passed_through(&passed, codec));
         {
             let mut i = inner.borrow_mut();
-            i.audio_layout = layout.unwrap_or_default();
-            i.audio_format.clear();
+            i.audio_layout = track.and_then(|t| t.layout.clone()).unwrap_or_default();
+            i.audio_format = passed.map(|codec| format!("spdif-{codec}")).unwrap_or_default();
         }
         set_sound_filter(mpv, inner);
     }
 }
 
-/// What the sound is, as decoded. (mpv tells of a change only when its output changes with it.)
-fn read_sound(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, out: &mut Vec<CoreEvent>) {
-    let Ok(now) = mpv.get_property("audio-params") else { return };
+/// What the sound is, as decoded. While there is none, what was known of it stays.
+fn sound_is(i: &mut Inner, now: &Node, out: &mut Vec<CoreEvent>) {
     let text = |key: &str| now.get(key).and_then(Node::as_str).map(str::to_owned);
-    let (Some(layout), Some(format)) = (text("channels"), text("format")) else { return };
-    let mut i = inner.borrow_mut();
-    i.audio_channels = now.get("channel-count").and_then(Node::as_i64).unwrap_or(i.audio_channels);
-    i.audio_layout = layout;
-    i.audio_format = format;
+    i.audio_channels = now.get("channel-count").and_then(Node::as_i64).unwrap_or(0);
+    if let (Some(layout), Some(format)) = (text("channels"), text("format")) {
+        i.audio_layout = layout;
+        i.audio_format = format;
+    }
     out.push(CoreEvent::AudioFormat { codec: i.audio_codec.clone(), channels: i.audio_channels });
 }
 
@@ -1622,7 +1624,10 @@ fn handle_event(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, ev: Event, out: &mut Vec<
         Event::CommandReply { reply, error, .. } => subtitle_opened(inner, mpv, reply, error, out),
         Event::PlaybackRestart => {
             inner.borrow_mut().restarted = true;
-            read_sound(inner, mpv, out);
+            // (mpv tells of other sound by itself only when its output changes with it.)
+            if let Ok(now) = mpv.get_property("audio-params") {
+                sound_is(&mut inner.borrow_mut(), &now, out);
+            }
             out.push(CoreEvent::PlaybackRestart);
         }
         Event::PropertyChange { name, value, .. } => property_changed(inner, &name, &value, out),
@@ -1805,10 +1810,7 @@ fn property_changed(inner: &Rc<RefCell<Inner>>, name: &str, v: &Node, out: &mut 
             i.audio_codec = v.as_str().unwrap_or_default().to_string();
             out.push(CoreEvent::AudioFormat { codec: i.audio_codec.clone(), channels: i.audio_channels });
         }
-        "audio-params/channel-count" => {
-            i.audio_channels = v.as_i64().unwrap_or(0);
-            out.push(CoreEvent::AudioFormat { codec: i.audio_codec.clone(), channels: i.audio_channels });
-        }
+        "audio-params" => sound_is(&mut i, v, out),
         _ => {}
     }
 }
