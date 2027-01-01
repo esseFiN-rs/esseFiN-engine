@@ -393,7 +393,10 @@ fn every_sound_device_has_a_delay_of_its_own() {
         let page = look.pages.borrow().iter().find(|p| p.tab == Tab::Audio).cloned().unwrap();
         let labels: Vec<_> = page.cards.last().unwrap().rows.iter().map(|r| r.label.clone()).collect();
         assert_eq!(labels, ["At 24 Hz", "At 25 Hz", "At 50 Hz", "At all other rates"]);
-        assert_eq!(find(&look.pages.borrow(), "lip sync").len(), 2);
+        // The one of the device, and the one of each refresh rate.
+        let found: Vec<String> = find(&look.pages.borrow(), "lip sync late").into_iter().map(|f| f.row.id).collect();
+        assert!(found.contains(&"audio.device_delay".to_owned()) && found.len() == 5, "{found:?}");
+        assert!(["normal", "24hz", "25hz", "50hz"].iter().all(|at| found.contains(&format!("video.audio_delay.{at}"))), "{found:?}");
     });
 }
 

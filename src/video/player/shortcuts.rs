@@ -51,6 +51,17 @@ pub const SHORTCUTS: &[Shortcut] = &[
     all("Ctrl+0", "MpvConfActZoomReset"),
     all("Ctrl+w", "MpvConfAppClose"),
     all("Ctrl+q", "MpvConfAppQuit"),
+    // (On the pages with cards. The player has other uses for most of them.)
+    page("LEFT", "KeyCards"),
+    page("RIGHT", "KeyCards"),
+    page("UP", "KeyCards"),
+    page("DOWN", "KeyCards"),
+    page("HOME", "KeyCardFirst"),
+    page("END", "KeyCardLast"),
+    page("PGUP", "KeyCardsUp"),
+    page("PGDWN", "KeyCardsDown"),
+    page("MENU", "KeyCardMenu"),
+    page("Shift+F10", "KeyCardMenu"),
     // (On a page of settings both search the settings; the seasons are changed on the page of a
     // season.)
     page("Ctrl+f", "MpvConfActSearch"),
@@ -159,6 +170,7 @@ pub fn shown(key: &str, os: Os) -> String {
         "END" => "End",
         "PGUP" => "Page Up",
         "PGDWN" => "Page Down",
+        "MENU" => "Menu",
         _ => "",
     };
     if !name.is_empty() {
@@ -190,7 +202,9 @@ pub struct Shows {
 impl Shows {
     pub fn has(&self, s: &Shortcut) -> bool {
         let missing = self.tv_input && !s.tv || self.tv_layout && matches!(s.text, "MiniPlayer" | "LockTouch");
-        !missing && !self.without.contains(&s.key)
+        // (The player may have another use for the same key.)
+        let of_program = matches!(s.group, Group::Everywhere | Group::Pages);
+        !missing && !(of_program && self.without.contains(&s.key))
     }
 }
 
@@ -227,7 +241,7 @@ pub fn rows(tr: &dyn Fn(&str) -> String, shows: Shows, os: Os) -> Vec<ShortcutRo
                 }
             }
             out.push(ShortcutRow { heading: false, keys: keys.join(", "), text: tr(s.text) });
-            if s.key == "HOME" {
+            if s.group == Group::Player && s.key == "HOME" {
                 out.push(ShortcutRow { heading: false, keys: "0\u{2013}9".into(), text: tr("KeyJump") });
             }
         }
@@ -336,10 +350,12 @@ mod tests {
 
     #[test]
     fn every_key_is_there_once_and_has_a_text() {
-        let mut seen = Vec::new();
+        let mut seen: Vec<&Shortcut> = Vec::new();
         for s in SHORTCUTS {
-            assert!(!seen.contains(&s.key), "{} twice", s.key);
-            seen.push(s.key);
+            // (A page and the player never hear the same key.)
+            let apart = |o: &Shortcut| matches!((o.group, s.group), (Group::Pages, Group::Player) | (Group::Player, Group::Pages));
+            assert!(!seen.iter().any(|o| o.key == s.key && !apart(o)), "{} twice", s.key);
+            seen.push(s);
             assert_ne!(english(s.text), s.text, "{} has no text", s.text);
         }
         for k in ["KeysEverywhere", "KeysPages", "KeysPlayer", "KeyJump"] {
@@ -361,6 +377,7 @@ mod tests {
             ("?", "?"),
             ("PGDWN", "Page Down"),
             ("F11", "F11"),
+            ("MENU", "Menu"),
         ] {
             assert_eq!(shown(key, Os::Other), text);
         }
@@ -384,6 +401,15 @@ mod tests {
             ("Search settings", "/"),
             ("Previous season", "Alt+Page Up"),
             ("Next season", "Alt+Page Down"),
+            ("From card to card", "\u{2190}, \u{2192}, \u{2191}, \u{2193}"),
+            ("First card", "Home"),
+            ("Last card", "End"),
+            ("One page of cards up", "Page Up"),
+            ("One page of cards down", "Page Down"),
+            ("Menu of the card", "Menu, Shift+F10"),
+            // (The player's own use of the same keys.)
+            ("Volume up", "\u{2191}"),
+            ("Next chapter", "Page Up"),
             ("Jump to 0 to 90 %", "0\u{2013}9"),
             ("Copy frame", "Ctrl+Shift+C"),
             ("Mini player", "P"),
@@ -392,6 +418,7 @@ mod tests {
             assert_eq!(keys(&desktop, text).as_deref(), Some(key), "{text}");
         }
         assert_eq!(heads(&desktop), ["Everywhere", "On some pages", "Player"]);
+        assert_eq!(desktop.iter().filter(|r| r.text == "Jump to 0 to 90 %").count(), 1);
         let japanese = list(Shows { japanese: true, ..Default::default() });
         assert_eq!((japanese.len(), &japanese[..desktop.len()]), (desktop.len() + 2, &desktop[..]));
         assert_eq!((japanese[desktop.len()].heading, keys(&japanese, "Change furigana").as_deref()), (true, Some("Shift+F")));
@@ -405,8 +432,12 @@ mod tests {
         assert!(sofa.iter().any(|r| r.text == "Play / pause"));
 
         // A program without some keys names neither them nor a group that is empty then.
-        let less = list(Shows { without: &["?", "Ctrl+q", "Ctrl+f", "/", "Alt+PGUP", "Alt+PGDWN"], ..Default::default() });
+        let without = &[
+            "?", "Ctrl+q", "Ctrl+f", "/", "Alt+PGUP", "Alt+PGDWN", "LEFT", "RIGHT", "UP", "DOWN", "HOME", "END", "PGUP", "PGDWN", "MENU", "Shift+F10",
+        ];
+        let less = list(Shows { without, ..Default::default() });
         assert_eq!((keys(&less, "Keyboard shortcuts").as_deref(), keys(&less, "Quit")), (Some("F1"), None));
+        assert_eq!(keys(&less, "Volume up").as_deref(), Some("\u{2191}"), "the player has it still");
         assert_eq!(heads(&less), ["Everywhere", "Player"]);
     }
 }
