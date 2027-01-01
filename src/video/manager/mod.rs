@@ -21,6 +21,7 @@ mod wishes;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
+use std::time::Duration;
 
 use jellyfin_api::Client;
 use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, MediaSourceInfo, MediaStream, MediaStreamType, MediaType};
@@ -55,6 +56,9 @@ pub struct PlayOptions {
     /// [`QUIET_SECS`] were really played, and nothing follows. Kept on the queue entry.
     pub quiet: bool,
 }
+
+/// What is waited for without an event of its own is looked at this often.
+const LOOK_AGAIN: Duration = Duration::from_millis(20);
 
 /// Played this long, it is no longer a look at one line: the server is told from here on.
 pub const QUIET_SECS: f64 = 300.0;

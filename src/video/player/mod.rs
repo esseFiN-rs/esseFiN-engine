@@ -65,6 +65,7 @@ use super::queue::{RepeatMode, ShuffleMode};
 use super::user_mpv::forward::{Forward, Key};
 use super::user_mpv::keys::{KeyMods, Mouse};
 use crate::dictionaries::Dictionaries;
+use crate::jellyfin::last_words;
 use crate::jellyfin::session::Session;
 use crate::preferences::Preferences;
 use crate::runtime;
@@ -123,6 +124,20 @@ impl Player {
         let kept = Memories::new(session.clone(), options.settings.clone(), options.texts, options.folder.clone());
         let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept, changes_display: options.display.is_some() };
         let (work, jobs) = channel::unbounded_channel();
+        // Somebody who signs out stops what plays: the server hears where while it still knows him.
+        let me = work.downgrade();
+        session.last_words.add(move || {
+            let (done, told) = oneshot::channel();
+            let end = move |d: &Rc<Desk>| {
+                let playback = d.ctx.playback.clone();
+                tokio::task::spawn_local(async move {
+                    playback.stop_and_report(last_words::LIMIT).await;
+                    let _ = done.send(());
+                });
+            };
+            me.upgrade()?.send(Work::Do(Box::new(end))).ok()?;
+            Some(told)
+        });
         let (s, me) = (shared.clone(), work.downgrade());
         let started = std::thread::Builder::new().name("essefin-player".into()).spawn(move || {
             let all = tokio::task::LocalSet::new();
@@ -701,6 +716,6 @@ impl Player {
     /// happened. A [`Screen`] may still be there; it draws nothing any more.
     pub fn close(&self, limit: Duration) -> bool {
         let (done, wait) = mpsc::sync_channel(1);
-        self.work.send(Work::Close(done)).is_err() || wait.recv_timeout(limit) != Err(mpsc::RecvTimeoutError::Timeout)
+        self.work.send(Work::Close(done, limit)).is_err() || wait.recv_timeout(limit) != Err(mpsc::RecvTimeoutError::Timeout)
     }
 }

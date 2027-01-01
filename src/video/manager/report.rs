@@ -9,7 +9,7 @@ use jellyfin_api::models::{PlayMethod, PlaybackOrder, PlaybackProgressInfo, Play
 use media_rules::tracks::is_own;
 
 use super::rules::server_volume_level;
-use super::{Manager, bg, mono_secs};
+use super::{LOOK_AGAIN, Manager, bg, mono_secs};
 use crate::video::core::every;
 use crate::video::queue::{RepeatMode, ShuffleMode};
 use crate::video::reporting::{secs_to_ticks, ticks_to_secs};
@@ -323,23 +323,28 @@ impl Manager {
     }
 
     /// Stops and tells the server, without the next item: the program closes (PLAY-066). Over when
-    /// the server knows; nothing else is waited for.
-    pub fn shutdown(&self) -> impl Future<Output = ()> + Send + 'static {
+    /// the server knows, also of what was stopped just before, or after `limit`.
+    pub fn shutdown(&self, limit: Duration) -> impl Future<Output = ()> + 'static {
         self.ask();
-        self.inner.borrow_mut().play_next_after_ended = false;
         let quiet = self.quiet_transcode();
         let told = (self.deps.api)().zip(self.stop_body(None));
         let reports = self.reports.clone();
-        if told.is_some() {
+        {
             let mut i = self.inner.borrow_mut();
-            i.progress_timer = None;
-            i.now = None;
+            i.play_next_after_ended = false;
+            i.start.on = false;
             i.generation += 1;
-            reports.bump();
+            i.queue.clear();
+            if told.is_some() {
+                i.start.reporting += 1;
+                i.progress_timer = None;
+                i.now = None;
+                reports.bump();
+            }
         }
         self.player.stop();
-        async move {
-            let Some((api, (body, started))) = told else { return };
+        // (It goes on beyond the limit, as long as the program does.)
+        let own = told.map(|(api, (body, started))| tokio::spawn(async move {
             let live = body.live_stream_id.clone();
             if started {
                 let _order = reports.for_stop().await;
@@ -352,6 +357,21 @@ impl Manager {
             }
             if let Some(id) = live {
                 let _ = api.close_live_stream(&id).await;
+            }
+        }));
+        let this = self.clone();
+        async move {
+            let all = async {
+                if let Some(own) = own {
+                    let _ = own.await;
+                    this.inner.borrow_mut().start.reported();
+                }
+                while this.inner.borrow().start.reporting > 0 {
+                    tokio::time::sleep(LOOK_AGAIN).await;
+                }
+            };
+            if tokio::time::timeout(limit, all).await.is_err() {
+                log::warn!("the server did not hear in time where it stopped");
             }
         }
     }

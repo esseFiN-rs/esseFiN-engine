@@ -10,6 +10,7 @@ pub mod home;
 pub mod images;
 pub mod item_menu;
 pub mod items;
+pub mod last_words;
 pub mod library;
 pub mod live;
 pub mod marks;

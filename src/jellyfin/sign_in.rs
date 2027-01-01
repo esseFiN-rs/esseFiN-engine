@@ -21,6 +21,7 @@ use tokio::time::{sleep, timeout};
 use super::home::copy;
 use super::account::Account;
 use super::connection::{self, AddError, ConnectionMode, ErrorKind, Origin, Outcome, ServerInfo, SignInError};
+use super::last_words::LastWords;
 use super::live::Live;
 use super::marks::Marks;
 use super::queued::Queued;
@@ -585,14 +586,14 @@ impl SignIn {
             let marks = Marks::new(client.clone(), client.user_id().unwrap_or_default(), live.teller(), self.0.queued.clone());
             let revealed = Revealed::new(live.teller());
             let account = Account::new(client.clone(), signed.user, settings.clone(), live.teller(), self.0.queued.clone());
-            let session = Session { server, client: client.clone(), account, public_info, settings, live, marks, revealed };
+            let session = Session { server, client: client.clone(), account, public_info, settings, live, marks, revealed, last_words: LastWords::new() };
             state.send_replace(SignInState::SignedIn(Arc::new(session)));
         })
         .is_some()
     }
 
     /// Tells the server that this token is not used any more, and takes it from the client. What
-    /// the user of the account has just set or marked is saved before.
+    /// plays is stopped and reported before, and what the user has just set or marked is saved.
     fn give_back(&self, client: &Client, session: Option<&Session>) {
         fn no_token(client: &Client) {
             client.set_token(None);
@@ -601,9 +602,11 @@ impl SignIn {
         // A client of its own for the request: this one has no token from now on.
         let own = client.base_url().and_then(|u| connection::client_for(&self.0.device, u.as_str()).ok());
         let token = client.token();
-        // Marks on their way are the only ones that still need it.
+        // Marks on their way and the report of what plays are the only ones that still need it.
         let marks = session.map(|s| s.marks.clone()).filter(Marks::is_busy);
-        if marks.is_none() || token.is_none() || own.is_none() {
+        let last_words = session.and_then(|s| s.last_words.say());
+        let waits = marks.is_some() || last_words.is_some();
+        if !waits || token.is_none() || own.is_none() {
             no_token(client);
         }
         if let Some(own) = own.filter(|_| token.is_some()) {
@@ -611,10 +614,15 @@ impl SignIn {
             let piece = self.0.queued.piece();
             let (client, account) = (client.clone(), session.map(|s| s.account.clone()));
             runtime::handle().spawn(async move {
-                if let Some(marks) = marks {
-                    if timeout(MARKS_TIMEOUT, marks.close()).await.is_err() {
-                        log::warn!("not every mark was sent before the sign-out");
-                    }
+                if let Some(last_words) = last_words {
+                    last_words.await;
+                }
+                if let Some(marks) = marks
+                    && timeout(MARKS_TIMEOUT, marks.close()).await.is_err()
+                {
+                    log::warn!("not every mark was sent before the sign-out");
+                }
+                if waits {
                     no_token(&client);
                 }
                 if let Some(account) = account {
@@ -703,7 +711,7 @@ mod tests {
         let (marks, revealed) = (Marks::new(client.clone(), "u".into(), live.teller(), s.0.queued.clone()), Revealed::new(live.teller()));
         let user = UserDto { id: Some("u".into()), ..Default::default() };
         let account = Account::new(client.clone(), user, settings.clone(), live.teller(), s.0.queued.clone());
-        SignInState::SignedIn(Arc::new(Session { server, client, account, public_info: None, settings, live, marks, revealed }))
+        SignInState::SignedIn(Arc::new(Session { server, client, account, public_info: None, settings, live, marks, revealed, last_words: LastWords::new() }))
     }
 
     fn login_page() -> SignInState {

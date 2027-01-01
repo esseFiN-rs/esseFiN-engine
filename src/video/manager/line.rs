@@ -11,7 +11,7 @@ use tokio::time::sleep;
 
 use super::expand::{around, expand_items};
 use super::rules::matching_source_id;
-use super::{Carried, Manager, NowPlaying, PlayOptions, PlaybackEvent, Removed, bg};
+use super::{Carried, LOOK_AGAIN, Manager, NowPlaying, PlayOptions, PlaybackEvent, Removed, bg};
 use crate::video::queue::{RepeatMode, ShuffleMode};
 use crate::video::track_rules;
 
@@ -19,7 +19,6 @@ use crate::video::track_rules;
 const OTHERS_COME: Duration = Duration::from_secs(10);
 /// A stop is over by then.
 const STOPS_WITHIN: Duration = Duration::from_secs(10);
-const LOOK_AGAIN: Duration = Duration::from_millis(20);
 
 impl Manager {
     /// Queue items next or last (PLAY-031). They play where nothing does and nothing is about to.

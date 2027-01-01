@@ -16,6 +16,7 @@ use super::screen::Place;
 use super::snapshot::PlayerEvent;
 use super::{Keys, Options, lines, missing};
 use crate::jellyfin::events::parse_user_data;
+use crate::jellyfin::last_words;
 use crate::jellyfin::live::News;
 use crate::jellyfin::session::Session;
 use crate::settings::desktop::{DesktopSettings, detect_cert_bundle_path};
@@ -37,8 +38,9 @@ pub enum Work {
     Do(Does),
     /// The same, when it is to play something: without mpv the user hears why nothing comes.
     Play(Does),
-    /// The player ends, and says when it has.
-    Close(SyncSender<()>),
+    /// The player ends, and says when it has. The server gets so long to hear of it, at most
+    /// [`last_words::LIMIT`].
+    Close(SyncSender<()>, Duration),
 }
 
 /// What the thread shares with the handle.
@@ -69,19 +71,19 @@ pub async fn run(session: Arc<Session>, options: Options, shared: Shared, mut wo
             return nothing_plays(&shared.out, &text, work).await;
         }
     };
-    let mut done = None;
+    let (mut done, mut limit) = (None, last_words::LIMIT);
     while let Some(w) = work.recv().await {
         match w {
             Work::Do(f) | Work::Play(f) => f(&desk),
-            Work::Close(d) => {
-                done = Some(d);
+            Work::Close(d, so_long) => {
+                (done, limit) = (Some(d), so_long.min(limit));
                 break;
             }
         }
     }
     drop(tasks);
     desk.restore_display();
-    desk.shut_down().await;
+    desk.shut_down(limit).await;
     // (Whoever still looks sees a player with nothing in it.)
     shared.out.clear();
     shared.keys.set(None);
@@ -101,7 +103,7 @@ async fn nothing_plays(out: &Out, why: &str, mut work: mpsc::UnboundedReceiver<W
             Work::Play(_) => {
                 let _ = out.events.send(PlayerEvent::Failed(why.to_owned()));
             }
-            Work::Close(done) => {
+            Work::Close(done, _) => {
                 let _ = done.try_send(());
                 return;
             }
@@ -323,7 +325,7 @@ mod tests {
             until("the third", || starts() == 3).await;
             assert!(asked().is_none());
 
-            desk.shut_down().await;
+            desk.shut_down(last_words::LIMIT).await;
             shared.keys.set(None);
             shared.place.close();
             desk.ctx.core.clone().quit().await;

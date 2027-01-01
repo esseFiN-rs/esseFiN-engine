@@ -1111,10 +1111,11 @@ impl Desk {
         }
     }
 
-    /// The program ends, or this user leaves: the server is told where it stopped. Over when it is.
-    pub fn shut_down(&self) -> impl Future<Output = ()> + 'static {
+    /// The program ends, or this user leaves: the server is told where it stopped. Over when it is,
+    /// or after `limit`.
+    pub fn shut_down(&self, limit: Duration) -> impl Future<Output = ()> + 'static {
         self.ctx.kept.flush();
-        self.ctx.playback.shutdown()
+        self.ctx.playback.shutdown(limit)
     }
 }
 

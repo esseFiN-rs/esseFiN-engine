@@ -26,6 +26,7 @@ use tokio::time::sleep;
 
 pub struct Stage {
     pub fake: Fake,
+    pub sign_in: SignIn,
     pub session: Arc<Session>,
     pub settings: DesktopSettings,
     pub player: Player,
@@ -57,7 +58,7 @@ impl Drop for Folder {
     }
 }
 
-async fn signed_in(fake: &Fake) -> Arc<Session> {
+async fn signed_in(fake: &Fake) -> (SignIn, Arc<Session>) {
     let (storage, tokens) = (Storage::in_memory(), Arc::new(MemoryTokens::default()));
     save_server(&storage, ServerInfo {
         id: SERVER_ID.into(),
@@ -74,7 +75,7 @@ async fn signed_in(fake: &Fake) -> Arc<Session> {
     s.start();
     let state = tokio::time::timeout(Duration::from_secs(5), watch.wait_for(|s| matches!(s, SignInState::SignedIn(_)))).await.expect("signed in in time").unwrap().clone();
     let SignInState::SignedIn(session) = state else { unreachable!() };
-    session
+    (s, session)
 }
 
 pub fn options(settings: &DesktopSettings, folder: &Folder, drawn: bool) -> Options {
@@ -100,7 +101,7 @@ pub fn options(settings: &DesktopSettings, folder: &Folder, drawn: bool) -> Opti
 fn tell_all(drawn: bool, before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&Stage)) {
     runtime::handle().block_on(async {
         let fake = fake_server::start(0).await;
-        let session = signed_in(&fake).await;
+        let (sign_in, session) = signed_in(&fake).await;
         let folder = Folder::new();
         before(&folder);
         let settings = DesktopSettings::in_memory();
@@ -129,7 +130,7 @@ fn tell_all(drawn: bool, before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&
             return;
         }
         assert!(version.as_str().is_some_and(|v| v.starts_with("mpv")));
-        let stage = Stage { fake, session, settings, position: player.position(), state, player, events, folder, dictionaries, delay: Cell::default() };
+        let stage = Stage { fake, sign_in, session, settings, position: player.position(), state, player, events, folder, dictionaries, delay: Cell::default() };
         story(&stage).await;
         assert!(tokio::task::block_in_place(|| stage.player.close(Duration::from_secs(10))), "it ended in time");
     });

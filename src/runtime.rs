@@ -19,6 +19,42 @@ pub fn handle() -> &'static Handle {
         .handle()
 }
 
+/// Over when the system asks the program to end (SIGTERM), or somebody does with Ctrl+C in its
+/// terminal: then it can end as it does by itself. A second time ends it at once. Windows has
+/// nothing like that, and there it never is.
+pub fn asked_to_end() -> impl Future<Output = ()> + Send + 'static {
+    let asked = handle().spawn(signal());
+    async move {
+        if !matches!(asked.await, Ok(Ok(()))) {
+            std::future::pending().await
+        }
+    }
+}
+
+#[cfg(unix)]
+async fn signal() -> std::io::Result<()> {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    let (mut end, mut interrupt) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
+    let mut next = async move || {
+        tokio::select! {
+            _ = end.recv() => SignalKind::terminate(),
+            _ = interrupt.recv() => SignalKind::interrupt(),
+        }
+    };
+    next().await;
+    handle().spawn(async move {
+        let again = next().await;
+        std::process::exit(128 + again.as_raw_value());
+    });
+    Ok(())
+}
+
+#[cfg(not(unix))]
+async fn signal() -> std::io::Result<()> {
+    std::future::pending().await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

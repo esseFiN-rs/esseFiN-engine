@@ -9,7 +9,7 @@ use tokio::time::sleep;
 
 use super::report::stop_active_encodings;
 use super::rules::{fade_evenly, fade_steps, next_chapter_time, previous_chapter_time};
-use super::{ChapterJump, Manager, StreamChange, bg};
+use super::{ChapterJump, LOOK_AGAIN, Manager, StreamChange, bg};
 use crate::video::core::{Core, StreamSelection, TrackKind, tracks};
 use crate::video::reporting::{secs_to_ticks, ticks_to_secs};
 use crate::video::{bitrate, track_rules};
@@ -70,7 +70,7 @@ impl Manager {
             i.now.is_some() || i.start.reporting > 0
         };
         while busy() && std::time::Instant::now() < end {
-            sleep(Duration::from_millis(20)).await;
+            sleep(LOOK_AGAIN).await;
         }
     }
 

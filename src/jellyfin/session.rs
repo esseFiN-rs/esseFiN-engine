@@ -8,6 +8,7 @@ use jellyfin_api::{Client, DeviceInfo};
 
 use super::account::{self, Account};
 use super::connection::{self, Credentials, ServerInfo};
+use super::last_words::LastWords;
 use super::live::Live;
 use super::marks::Marks;
 use super::spoilers::Revealed;
@@ -117,6 +118,8 @@ pub struct Session {
     pub marks: Marks,
     /// Hidden episodes that the user wants to see all the same.
     pub revealed: Revealed,
+    /// What ends before the user is signed out.
+    pub last_words: LastWords,
 }
 
 impl Session {

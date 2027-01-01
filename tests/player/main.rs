@@ -5,6 +5,7 @@
 mod config;
 #[cfg(target_os = "linux")]
 mod drawing;
+mod endings;
 mod finder;
 #[cfg(target_os = "linux")]
 mod gl;
