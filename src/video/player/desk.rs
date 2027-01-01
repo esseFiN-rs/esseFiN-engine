@@ -1029,8 +1029,9 @@ impl Desk {
     /// Subtitles at the lower edge make room for the controls.
     pub(super) fn lift_subtitles(&self) {
         let (clearance, height) = if self.unlifted.get() { (0.0, 0.0) } else { self.around.get().clearance };
-        let options = crate::video::core::config::subtitle_options(&self.setting());
-        let base = options.iter().find(|(k, _)| k == "sub-pos").and_then(|(_, v)| v.parse().ok()).unwrap_or(100.0);
+        let get = self.setting();
+        let set = || crate::video::core::config::subtitle_options(&get).into_iter().find(|(k, _)| k == "sub-pos").map(|(_, v)| v);
+        let base = self.ctx.core.own_option(&get, "sub-pos").or_else(set).and_then(|v| v.parse().ok()).unwrap_or(100.0);
         let mpv = self.ctx.core.mpv();
         let margin = mpv.get_string("sub-margin-y").ok().and_then(|v| v.parse().ok()).unwrap_or(22.0);
         let bottom = mpv.get_string("sub-align-y").map(|v| v != "top").unwrap_or(true);

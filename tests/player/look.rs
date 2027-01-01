@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use essefin_engine::video::player::PlayOptions;
+use essefin_engine::video::player::{Around, PlayOptions};
 use mpv::Node;
 use serde_json::{Map, Value, json};
 
@@ -183,5 +183,34 @@ fn size_and_height_are_chosen_while_it_plays() {
         s.settings.set("other", "other_conf", json!("sub-scale=1.5"));
         becomes(s, "sub-scale", "1.5").await;
         s.until("that it is set elsewhere", |p| p.subtitle_size.note == "The size is set in your own mpv options.").await;
+    });
+}
+
+/// Also after the controls, for which the program moves subtitles itself.
+#[test]
+fn a_height_in_the_users_own_options_stays() {
+    let before = |f: &crate::stage::Folder| std::fs::write(f.0.join("mpv/mpv.conf"), "sub-pos=90\n").unwrap();
+    tell_with(before, async |s| {
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        s.player.set_subtitle(3);
+        let works = |p: &essefin_engine::video::player::PlayerState| p.subtitle_size.rows.iter().filter(|r| !r.disabled).map(|r| r.id.clone()).collect::<Vec<_>>();
+        s.until("that it is set elsewhere", |p| p.subtitle_size.note == "The height is set in your own mpv options." && works(p) == ["smaller", "larger"]).await;
+        becomes(s, "sub-pos", "90").await;
+        let controls = |high: f64| Around { controls: high > 0.0, clearance: (high, 720.0), ..Default::default() };
+        s.player.around(controls(360.0));
+        for _ in 0..200 {
+            if option(s, "sub-pos").await.parse::<f64>().unwrap() < 60.0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(option(s, "sub-pos").await.parse::<f64>().unwrap() < 60.0);
+        s.player.around(controls(0.0));
+        becomes(s, "sub-pos", "90").await;
+        // "Extra options" stand higher.
+        s.settings.set("other", "other_conf", json!("sub-pos=80"));
+        becomes(s, "sub-pos", "80").await;
     });
 }

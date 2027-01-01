@@ -17,9 +17,20 @@ struct Can {
     note: &'static str,
 }
 
-/// `over`: mpv's `sub-ass-override`. `top`: they stand at the upper edge.
-fn can(track: Option<&MediaStream>, over: &str, top: bool) -> Can {
+/// Where subtitles stand at the upper edge.
+#[derive(Clone, Copy, Default)]
+struct Top {
+    /// The settings of the player put all of them there.
+    all: bool,
+    /// The appearance does, which is for text without a style of its own.
+    plain: bool,
+}
+
+/// `over`: mpv's `sub-ass-override`.
+fn can(track: Option<&MediaStream>, over: &str, top: Top) -> Can {
     let styled = track.and_then(|s| s.codec.as_deref()).is_some_and(|c| ["ass", "ssa"].iter().any(|a| c.eq_ignore_ascii_case(a)));
+    let plain = track.is_some_and(is_text) && (!styled || over == "strip");
+    let top = top.all || top.plain && plain;
     let (size, height, note) = match over {
         "no" if styled => (false, false, "SubSizeOwnBoth"),
         "yes" if styled => (false, !top, "SubSizeOwn"),
@@ -28,6 +39,19 @@ fn can(track: Option<&MediaStream>, over: &str, top: bool) -> Can {
         _ => (true, true, ""),
     };
     Can { size, height, note }
+}
+
+impl Can {
+    /// What the user's own mpv options say is not changed here.
+    fn without(self, size: bool, height: bool) -> Self {
+        let note = match (self.size && size, self.height && height) {
+            (true, true) => "SubSizeOwnOptions",
+            (true, false) => "SubSizeOwnOption",
+            (false, true) => "SubHeightOwnOption",
+            (false, false) => self.note,
+        };
+        Can { size: self.size && !size, height: self.height && !height, note }
+    }
 }
 
 fn level(tr: &dyn Fn(&str, &[&str]) -> String, (scale, height): (f64, f64), can: &Can) -> SubtitleSize {
@@ -66,13 +90,9 @@ impl Desk {
         let (core, get) = (&self.ctx.core, self.setting());
         let text = |name: &str| core.mpv().get_string(name).unwrap_or_default();
         let track = n.subtitle_index.and_then(|i| stream_of(&n.source, i));
-        let at_top = subtitle_options(&get).iter().any(|(k, v)| k == "sub-pos" && v == "10");
-        // (Where the text stands says nothing of pictures.)
-        let top = at_top || track.is_some_and(is_text) && text("sub-align-y") == "top";
-        let mut can = can(track, &text("sub-ass-override"), top);
-        if can.size && core.is_own_option(&get, "sub-scale") {
-            (can.size, can.note) = (false, "SubSizeOwnOption");
-        }
+        let top = Top { all: subtitle_options(&get).iter().any(|(k, v)| k == "sub-pos" && v == "10"), plain: text("sub-align-y") == "top" };
+        let own = |name: &str| core.own_option(&get, name).is_some();
+        let can = can(track, &text("sub-ass-override"), top).without(own("sub-scale"), own("sub-pos"));
         level(&|k, a| if a.is_empty() { self.tr(k) } else { self.tr_args(k, a) }, self.size_and_height(), &can)
     }
 
@@ -114,8 +134,8 @@ mod tests {
 
     #[test]
     fn it_depends_on_the_kind_of_subtitle() {
-        let can = |codec: &str, over: &str, top: bool| {
-            let c = can(Some(&track(codec)), over, top);
+        let can = |codec: &str, over: &str, all: bool| {
+            let c = can(Some(&track(codec)), over, Top { all, ..Default::default() });
             (c.size, c.height, c.note)
         };
         assert_eq!(can("subrip", "yes", false), (true, true, ""));
@@ -127,6 +147,34 @@ mod tests {
         for over in ["scale", "force", "strip"] {
             assert_eq!(can("ass", over, false), (true, true, ""), "{over}");
         }
+    }
+
+    /// mpv leaves pictures and those with a style of their own where they are, and moves them.
+    #[test]
+    fn the_appearance_puts_plain_text_at_the_top() {
+        let can = |codec: &str, over: &str| {
+            let c = can(Some(&track(codec)), over, Top { plain: true, ..Default::default() });
+            (c.size, c.height, c.note)
+        };
+        for (codec, over) in [("subrip", "yes"), ("subrip", "scale"), ("ass", "strip")] {
+            assert_eq!(can(codec, over), (true, false, "SubSizeTop"), "{codec} {over}");
+        }
+        assert_eq!(can("ass", "yes"), (false, true, "SubSizeOwn"));
+        assert_eq!((can("ass", "scale"), can("ass", "force")), ((true, true, ""), (true, true, "")));
+        assert_eq!(can("PGSSUB", "yes"), (true, true, "SubSizePictures"));
+    }
+
+    #[test]
+    fn what_mpv_is_told_by_the_user_is_not_changed_here() {
+        let after = |size: bool, height: bool, own: (bool, bool)| {
+            let c = Can { size, height, note: "SubSizeOwn" }.without(own.0, own.1);
+            (c.size, c.height, c.note)
+        };
+        assert_eq!(after(true, true, (false, false)), (true, true, "SubSizeOwn"));
+        assert_eq!(after(true, true, (true, false)), (false, true, "SubSizeOwnOption"));
+        assert_eq!(after(true, true, (false, true)), (true, false, "SubHeightOwnOption"));
+        assert_eq!(after(true, true, (true, true)), (false, false, "SubSizeOwnOptions"));
+        assert_eq!(after(false, true, (true, false)), (false, true, "SubSizeOwn"), "it keeps its size anyway");
     }
 
     #[test]
@@ -144,7 +192,7 @@ mod tests {
         assert_eq!(shown(50.0, 0.0, &all), ("50%".into(), "larger higher normal".into(), String::new()));
         let own = Can { size: false, height: true, note: "SubSizeOwn" };
         assert_eq!(shown(100.0, 0.0, &own), ("Normal".into(), "higher".into(), english("SubSizeOwn")));
-        for key in ["SubSize", "SubSizeOwn", "SubSizeOwnBoth", "SubSizeOwnOption", "SubSizePictures", "SubSizeTop", "SubSizeNormal"] {
+        for key in ["SubSize", "SubSizeOwn", "SubSizeOwnBoth", "SubSizeOwnOption", "SubSizeOwnOptions", "SubHeightOwnOption", "SubSizePictures", "SubSizeTop", "SubSizeNormal"] {
             assert_ne!(english(key), key);
         }
     }

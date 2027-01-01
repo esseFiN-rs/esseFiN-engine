@@ -1037,10 +1037,10 @@ impl Core {
     pub fn subtitle_delay_secs(&self) -> f64 {
         self.mpv.get_f64("sub-delay").unwrap_or(0.0)
     }
-    /// The user's own mpv options set this one, whatever the settings say.
-    pub fn is_own_option(&self, get: config::Get, name: &str) -> bool {
+    /// What the user's own mpv options have for this one, whatever the settings say.
+    pub fn own_option(&self, get: config::Get, name: &str) -> Option<String> {
         let extra = get("other", "other_conf").as_str().map(config::parse_other_conf).unwrap_or_default();
-        self.inner.borrow().user_opts.iter().chain(&extra).any(|(k, _)| k == name)
+        self.inner.borrow().user_opts.iter().chain(&extra).rev().find(|(k, _)| k == name).map(|(_, v)| v.clone())
     }
     /// The sound device that the user's own mpv options name. It plays, whatever the settings say.
     pub fn own_device(&self) -> Option<String> {
