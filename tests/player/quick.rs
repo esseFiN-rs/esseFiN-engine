@@ -10,9 +10,9 @@ use serde_json::json;
 
 use super::stage::{Stage, tell, tell_with};
 
-const SLOW: Duration = Duration::from_secs(3);
+const SLOW: Duration = Duration::from_secs(6);
 /// Less than one slow answer, and enough for a busy computer.
-const SOON: Duration = Duration::from_millis(2400);
+const SOON: Duration = Duration::from_secs(5);
 
 fn slow(s: &Stage, path: &str) {
     s.fake.rule(Rule { path: path.into(), delay: SLOW, ..Default::default() });

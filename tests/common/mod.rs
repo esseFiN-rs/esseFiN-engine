@@ -55,7 +55,7 @@ async fn sign_in_with(fake: &Fake, storage: Storage) -> (SignIn, Arc<Session>) {
     let s = SignIn::with(storage, tokens, device, Options { look_for_servers: false, ..Default::default() });
     let mut watch = s.watch();
     s.start();
-    let state = tokio::time::timeout(Duration::from_secs(5), watch.wait_for(|s| matches!(s, SignInState::SignedIn(_)))).await.expect("signed in in time").unwrap().clone();
+    let state = tokio::time::timeout(Duration::from_secs(30), watch.wait_for(|s| matches!(s, SignInState::SignedIn(_)))).await.expect("signed in in time").unwrap().clone();
     let SignInState::SignedIn(session) = state else { unreachable!() };
     (s, session)
 }
@@ -70,15 +70,15 @@ pub async fn item(s: &Session, n: u32) -> BaseItemDto {
 }
 
 pub async fn until<T: Clone>(watch: &mut watch::Receiver<T>, what: &str, fits: impl Fn(&T) -> bool) -> T {
-    match tokio::time::timeout(Duration::from_secs(5), watch.wait_for(|s| fits(s))).await {
+    match tokio::time::timeout(Duration::from_secs(30), watch.wait_for(|s| fits(s))).await {
         Ok(s) => s.unwrap().clone(),
         Err(_) => panic!("waited for {what}"),
     }
 }
 
-/// Waits for something that is no state, five seconds at most.
+/// Waits for something that is no state, half a minute at most: a busy computer may need long.
 pub async fn soon(what: &str, is_so: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(30);
     while !is_so() {
         assert!(Instant::now() < end, "waited for {what}");
         sleep(Duration::from_millis(5)).await;

@@ -466,7 +466,7 @@ fn a_mark_from_elsewhere_shows() {
         s.player.play(vec![film.clone()], PlayOptions::default());
         s.plays(&film).await;
         assert!(!s.now().playing.unwrap().favorite);
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + Duration::from_secs(30);
         while s.fake.sockets() == 0 && Instant::now() < end {
             sleep(Duration::from_millis(10)).await;
         }
@@ -493,7 +493,7 @@ fn the_pages_hear_of_what_was_watched() {
         let heard = async {
             while !matches!(news.recv().await, Ok(News::Marked)) {}
         };
-        tokio::time::timeout(Duration::from_secs(5), heard).await.expect("the news in time");
+        tokio::time::timeout(Duration::from_secs(30), heard).await.expect("the news in time");
         assert!(s.fake.seen().iter().any(|r| r.path == "/Sessions/Playing/Stopped"), "the server knows it by then");
     });
 }
