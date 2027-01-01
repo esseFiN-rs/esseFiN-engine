@@ -30,6 +30,7 @@ pub enum PlayerKey {
     SubLater,
     Slower,
     Faster,
+    NormalSpeed,
     /// One frame back or on, while paused.
     FrameBack,
     FrameForward,
@@ -70,7 +71,7 @@ impl PlayerKey {
             P::SeekBack | P::SeekForward | P::SeekBack60 | P::SeekForward60 => true,
             P::VolumeUp | P::VolumeDown | P::SubEarlier | P::SubLater | P::Slower | P::Faster | P::FrameBack | P::FrameForward => true,
             P::Leave | P::PlayPause | P::Jump(_) | P::Start | P::End | P::ChapterNext | P::ChapterPrevious | P::Next | P::Previous => false,
-            P::Mute | P::Fullscreen | P::Subtitles | P::Audio | P::LockTouch | P::SaveFrame | P::SaveFramePlain | P::CopyFrame => false,
+            P::Mute | P::Fullscreen | P::Subtitles | P::Audio | P::LockTouch | P::SaveFrame | P::SaveFramePlain | P::CopyFrame | P::NormalSpeed => false,
             P::Info | P::InfoSize | P::InfoPage(_) | P::Reset | P::Controls | P::Taken | P::English | P::Furigana | P::PauseAtEnd => false,
             P::ReplayLine | P::SubtitleList | P::FindSubtitles | P::SearchWindow | P::AlignPrevious | P::AlignNext | P::SaveWordOrLine | P::MiniPlayer => false,
         }
@@ -151,6 +152,7 @@ pub fn player_key(k: &str, shift: bool, japanese: bool, tv_input: bool) -> Optio
                 P::FrameForward
             }
         }
+        "=" => P::NormalSpeed,
         "u" | "U" if !shift => P::FindSubtitles,
         "g" | "G" => P::SubEarlier,
         "h" | "H" => P::SubLater,
@@ -229,6 +231,16 @@ mod tests {
             assert_eq!(player_key("u", false, japanese, tv), Some(PlayerKey::FindSubtitles));
             assert_eq!(player_key("U", true, japanese, tv), None);
         }
+    }
+
+    #[test]
+    fn the_speed_has_its_keys() {
+        let key = |k: &str, shift: bool| player_key(k, shift, false, false);
+        // (Where = is typed with Shift, some systems say so.)
+        assert_eq!([key("=", false), key("=", true)], [Some(PlayerKey::NormalSpeed); 2]);
+        assert_eq!([key("<", true), key(">", true)], [Some(PlayerKey::Slower), Some(PlayerKey::Faster)]);
+        assert_eq!([key("+", false), key("-", false)], [None; 2]);
+        assert!(!PlayerKey::NormalSpeed.repeats());
     }
 
     #[test]

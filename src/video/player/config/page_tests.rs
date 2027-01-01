@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use super::page::{Page, quoted, script_source, split_list};
 use super::*;
+use crate::settings::app::{PlayerRightClick, PlayerWheel};
 use crate::text::Texts;
 use crate::video::player::shortcuts::Shows;
 use crate::video::user_mpv::catalog::tests::fake;
@@ -326,6 +327,18 @@ fn key_bindings_and_what_they_replace() {
     keys.sort();
     keys.dedup();
     assert_eq!(keys.len(), all, "each key once");
+
+    // The mouse does what the user chose.
+    let of = |d: &Desk, k: &str| d.state.app_keys.iter().find(|a| a.key == k).map(|a| a.text.clone());
+    assert_eq!(of(&d, "MBTN_RIGHT"), None);
+    let keys = |mouse| move |p: &mut Page| {
+        p.mouse = mouse;
+        p.set_keys(Shows::default(), Vec::new());
+    };
+    d.does(keys((PlayerRightClick::Menu, PlayerWheel::Skip)));
+    assert_eq!(["MBTN_RIGHT", "WHEEL_UP"].map(|k| of(&d, k).unwrap()), ["Open the menu", "Seek forward"]);
+    d.does(keys((PlayerRightClick::PlayPause, PlayerWheel::Nothing)));
+    assert_eq!(["MBTN_RIGHT", "WHEEL_UP"].map(|k| of(&d, k)), [Some("Play / pause".into()), None]);
 
     // Without the keys the program does not have, with those only it knows.
     d.does(|p| p.set_keys(Shows { tv_input: true, without: &["F11"], ..Default::default() }, vec![("x".into(), "Stop".into())]));

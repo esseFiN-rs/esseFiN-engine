@@ -23,6 +23,31 @@ pub enum PlayerControls {
     Minimal,
 }
 
+/// What a right click on a video does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlayerRightClick {
+    #[default]
+    Nothing,
+    /// Opens the menu of the gear at the pointer.
+    Menu,
+    PlayPause,
+}
+
+/// What the mouse wheel does over a video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlayerWheel {
+    #[default]
+    Volume,
+    /// A notch up skips on and one down back, as far as the arrow keys do.
+    Skip,
+    Nothing,
+}
+
+/// The controls over a video can go after so many seconds.
+pub const CONTROLS_STAY: [u64; 4] = [2, 3, 5, 10];
+
 /// JS `parseInt(value, 10)`: optional leading whitespace and sign, then leading digits.
 pub fn parse_int_js(value: &str) -> Option<i64> {
     let s = value.trim_start();
@@ -142,6 +167,35 @@ impl AppSettings {
     pub fn set_player_controls(&self, v: PlayerControls) {
         let v = serde_json::to_value(v).ok();
         self.set("essefin-player-controls", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-player-controls-stay`: one of [`CONTROLS_STAY`] (default 3).
+    pub fn player_controls_stay_secs(&self) -> u64 {
+        self.get("essefin-player-controls-stay", None).and_then(|v| v.parse().ok()).filter(|v| CONTROLS_STAY.contains(v)).unwrap_or(3)
+    }
+    /// Set `essefin-player-controls-stay`.
+    pub fn set_player_controls_stay_secs(&self, v: u64) {
+        self.set("essefin-player-controls-stay", Some(&v.to_string()), None);
+    }
+
+    /// `essefin-player-right-click`: `nothing` (default), `menu` or `play-pause`.
+    pub fn player_right_click(&self) -> PlayerRightClick {
+        self.get("essefin-player-right-click", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or_default()
+    }
+    /// Set `essefin-player-right-click`.
+    pub fn set_player_right_click(&self, v: PlayerRightClick) {
+        let v = serde_json::to_value(v).ok();
+        self.set("essefin-player-right-click", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-player-wheel`: `volume` (default), `skip` or `nothing`.
+    pub fn player_wheel(&self) -> PlayerWheel {
+        self.get("essefin-player-wheel", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or_default()
+    }
+    /// Set `essefin-player-wheel`.
+    pub fn set_player_wheel(&self, v: PlayerWheel) {
+        let v = serde_json::to_value(v).ok();
+        self.set("essefin-player-wheel", v.as_ref().and_then(|v| v.as_str()), None);
     }
 
     /// `essefin-color-style`: `mono` (default), `faithful`, `tonal`, `vibrant` or `expressive`.
@@ -456,6 +510,28 @@ mod tests {
         assert_eq!(s.get("essefin-player-controls", None).as_deref(), Some("minimal"));
         s.set("essefin-player-controls", Some("tiny"), None);
         assert_eq!(s.player_controls(), PlayerControls::Material);
+    }
+
+    #[test]
+    fn the_pointer_in_the_player_does_what_it_did_unless_chosen() {
+        let s = AppSettings::new(Storage::in_memory());
+        assert_eq!((s.player_right_click(), s.player_wheel(), s.player_controls_stay_secs()), (PlayerRightClick::Nothing, PlayerWheel::Volume, 3));
+        for (v, name) in [(PlayerRightClick::Menu, "menu"), (PlayerRightClick::PlayPause, "play-pause"), (PlayerRightClick::Nothing, "nothing")] {
+            s.set_player_right_click(v);
+            assert_eq!((s.player_right_click(), s.get("essefin-player-right-click", None).as_deref()), (v, Some(name)));
+        }
+        for (v, name) in [(PlayerWheel::Skip, "skip"), (PlayerWheel::Nothing, "nothing"), (PlayerWheel::Volume, "volume")] {
+            s.set_player_wheel(v);
+            assert_eq!((s.player_wheel(), s.get("essefin-player-wheel", None).as_deref()), (v, Some(name)));
+        }
+        for secs in CONTROLS_STAY {
+            s.set_player_controls_stay_secs(secs);
+            assert_eq!(s.player_controls_stay_secs(), secs);
+        }
+        for (key, value) in [("right-click", "dance"), ("wheel", "dance"), ("controls-stay", "0")] {
+            s.set(&format!("essefin-player-{key}"), Some(value), None);
+        }
+        assert_eq!((s.player_right_click(), s.player_wheel(), s.player_controls_stay_secs()), (PlayerRightClick::Nothing, PlayerWheel::Volume, 3));
     }
 
     #[test]

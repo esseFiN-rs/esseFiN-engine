@@ -183,6 +183,9 @@ pub fn brightness_icon(v: f64) -> &'static str {
 /// The darkest level: the picture never vanishes (the web client's floor too).
 pub const MIN_BRIGHTNESS: f64 = 20.0;
 
+/// The levels of the menu, in percent of the picture.
+pub const BRIGHTNESS: [f64; 5] = [100.0, 80.0, 60.0, 40.0, MIN_BRIGHTNESS];
+
 /// How long "Undo" stays after the choices for a show were forgotten.
 pub const UNDO: std::time::Duration = std::time::Duration::from_secs(8);
 
@@ -192,10 +195,11 @@ pub fn dim_of(v: f64) -> f64 {
     1.0 - v.clamp(MIN_BRIGHTNESS, 100.0) / 100.0
 }
 
-/// The next supported rate in a direction, clamped (PLAY-086).
+/// The next supported rate in a direction; beyond the last one it stays (PLAY-086).
 pub fn next_rate(cur: f64, dir: i32) -> f64 {
-    let idx = RATES.iter().position(|r| (r - cur).abs() < 1e-6).unwrap_or(2) as i32;
-    RATES[(idx + dir).clamp(0, RATES.len() as i32 - 1) as usize]
+    // (One that is not in the list is of mpv.conf, or of another client.)
+    let next = if dir > 0 { RATES.iter().find(|r| **r > cur + 1e-6) } else { RATES.iter().rev().find(|r| **r < cur - 1e-6) };
+    next.copied().unwrap_or(cur)
 }
 
 /// A track's menu name: the server's display title with codec ids in their usual spelling
@@ -336,7 +340,12 @@ mod tests {
         assert_eq!(next_rate(1.0, 1), 1.25);
         assert_eq!(next_rate(4.0, 1), 4.0);
         assert_eq!(next_rate(0.5, -1), 0.5);
-        assert_eq!(next_rate(1.1, -1), 0.75, "one from elsewhere counts as the normal speed");
+        assert_eq!((next_rate(1.25, 1), next_rate(1.25, -1)), (1.5, 1.0));
+        // One from elsewhere.
+        assert_eq!((next_rate(1.1, 1), next_rate(1.1, -1)), (1.25, 1.0));
+        assert_eq!((next_rate(3.2, 1), next_rate(3.2, -1)), (3.5, 3.0));
+        assert_eq!((next_rate(5.0, 1), next_rate(5.0, -1)), (5.0, 4.0));
+        assert_eq!((next_rate(0.3, 1), next_rate(0.3, -1)), (0.5, 0.3));
     }
 
     #[test]

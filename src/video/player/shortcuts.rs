@@ -84,6 +84,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     player("H", "MpvConfAppSubLater"),
     player("<", "MpvConfAppSlower"),
     player(">", "MpvConfAppFaster"),
+    player("=", "MpvConfAppNormalSpeed"),
     player(",", "MpvConfAppFrameBack"),
     player(".", "MpvConfAppFrameFwd"),
     // (In the TV input mode T is "Always on top".)

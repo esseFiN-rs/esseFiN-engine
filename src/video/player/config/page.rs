@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::{Argument, BindingField, ConfigTab, Jump, Pick, Place, Pressed, Scope};
+use crate::settings::app::{PlayerRightClick, PlayerWheel};
 use crate::text::Texts;
 use crate::video::core::Task;
 use crate::video::player::shortcuts::Shows;
@@ -136,6 +137,8 @@ pub struct Page {
     pub shows: Shows,
     /// The program's keys that are in no table of the engine.
     pub more_keys: Vec<(String, String)>,
+    /// What the user chose for the mouse over a video.
+    pub mouse: (PlayerRightClick, PlayerWheel),
 
     pub open: bool,
     pub tab: ConfigTab,
@@ -209,6 +212,7 @@ impl Page {
             cat: Rc::default(),
             shows: Shows::default(),
             more_keys: Vec::new(),
+            mouse: Default::default(),
             open: false,
             tab: ConfigTab::default(),
             as_text: [false; 4],
@@ -245,6 +249,7 @@ impl Page {
         self.cat = old.cat;
         self.shows = old.shows;
         self.more_keys = old.more_keys;
+        self.mouse = old.mouse;
         // (What was unfolded stays so, and no text field takes an older text for the new one.)
         self.groups = old.groups;
         self.shown.version = old.shown.version;

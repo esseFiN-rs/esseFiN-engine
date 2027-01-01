@@ -52,6 +52,7 @@ pub fn open(d: &Rc<Desk>, tab: ConfigTab) {
         log::warn!("mpv folder {}: {e}", dir.root.display());
     }
     let (off, modes) = (disabled_scripts(&d.setting()), modes(d));
+    let mouse = (d.ctx.app().player_right_click(), d.ctx.app().player_wheel());
     act(d, |p| {
         if p.open {
             // (What was changed stays.)
@@ -61,6 +62,7 @@ pub fn open(d: &Rc<Desk>, tab: ConfigTab) {
         if p.cat.is_empty() {
             p.cat = Rc::new(d.own.catalog(&d.ctx.core));
         }
+        p.mouse = mouse;
         p.load(dir, off, tab, NAMES.map(|n| modes.get(n).and_then(Value::as_str) == Some("text")));
     });
 }

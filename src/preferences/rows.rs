@@ -9,7 +9,7 @@ use super::desktop::{self, Desktop};
 use super::home::{self, Libraries};
 use super::{Ask, Choice, Kind, Row, Tab, same};
 use crate::jellyfin::session::Session;
-use crate::settings::app::{AppSettings, PlayerControls};
+use crate::settings::app::{AppSettings, CONTROLS_STAY, PlayerControls, PlayerRightClick, PlayerWheel};
 use crate::settings::desktop::DesktopSettings;
 use crate::settings::user::UserSettings;
 use crate::settings::{ColorStyle, ThemeChoice};
@@ -270,10 +270,18 @@ fn playback(h: &Have) -> Vec<Group> {
     let (user, c) = (h.user(), h.session.configuration());
     let on = play_settings::switches(Some(&c));
     let controls = [(PlayerControls::Material, "PlayerControlsMaterial"), (PlayerControls::Minimal, "PlayerControlsMinimal")];
+    let right = [(PlayerRightClick::Nothing, "PlayerRightClickNothing"), (PlayerRightClick::Menu, "PlayerRightClickMenu"), (PlayerRightClick::PlayPause, "PlayerRightClickPlayPause")];
+    let wheel = [(PlayerWheel::Volume, "PlayerWheelVolume"), (PlayerWheel::Skip, "PlayerWheelSkip"), (PlayerWheel::Nothing, "PlayerWheelNothing")];
+    let stay = CONTROLS_STAY.map(|s| (s.to_string(), seconds(h.texts, s as i64 * 1000))).to_vec();
+    let set_stay = h.on_app(AppSettings::set_player_controls_stay_secs);
     let resume = RESUME_BACK.map(|s| (s.to_string(), if s == 0 { h.tr("Off") } else { seconds(h.texts, s * 1000) })).to_vec();
     let set_resume = h.on_user(UserSettings::set_resume_back_secs);
     let mut first = vec![
         named(h.texts, ("playerControls", "LabelPlayerControls"), &controls, h.app().player_controls(), h.on_app(AppSettings::set_player_controls)),
+        pick("playerControlsStay", h.tr("LabelPlayerControlsStay"), stay, &h.app().player_controls_stay_secs().to_string(), move |v| drop(v.parse().map(&set_stay)))
+            .help(h.tr("LabelPlayerControlsStayHelp")),
+        named(h.texts, ("playerRightClick", "LabelPlayerRightClick"), &right, h.app().player_right_click(), h.on_app(AppSettings::set_player_right_click)),
+        named(h.texts, ("playerWheel", "LabelPlayerWheel"), &wheel, h.app().player_wheel(), h.on_app(AppSettings::set_player_wheel)),
         h.skip_length("skipBackLength", "LabelSkipBackLength", user.skip_back_length(), UserSettings::set_skip_back_length),
         h.skip_length("skipForwardLength", "LabelSkipForwardLength", user.skip_forward_length(), UserSettings::set_skip_forward_length)
             .help(h.tr("SkipLengthsHelp")),

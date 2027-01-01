@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use super::page::{Asks, Choosing, EXAMPLES, File, Page, profile_of};
 use super::*;
+use crate::settings::app::{PlayerRightClick, PlayerWheel};
 use crate::video::player::shortcuts::{Group, SHORTCUTS};
 use crate::video::user_mpv::catalog::{self, Check, OptionInfo, check_option, docs};
 use crate::video::user_mpv::diagnostics::{self, Diag};
@@ -374,10 +375,22 @@ impl Page {
         };
         let of = |groups: &'static [Group]| SHORTCUTS.iter().filter(move |s| groups.contains(&s.group) && self.shows.has(s));
         let name = |key: &str| crate::video::user_mpv::keys::normalize_key(key, &|n| self.knows_key(n));
+        let (right, wheel) = self.mouse;
         for s in of(&[Group::Player]) {
+            let text = match (s.key, wheel) {
+                ("WHEEL_UP" | "WHEEL_DOWN", PlayerWheel::Nothing) => continue,
+                ("WHEEL_UP", PlayerWheel::Skip) => "MpvConfAppSeekFwd",
+                ("WHEEL_DOWN", PlayerWheel::Skip) => "MpvConfAppSeekBack",
+                _ => s.text,
+            };
             if let Some(k) = name(s.key) {
-                add(k, self.tr(s.text));
+                add(k, self.tr(text));
             }
+        }
+        match right {
+            PlayerRightClick::Nothing => {}
+            PlayerRightClick::Menu => add("MBTN_RIGHT".into(), self.tr("MpvConfAppMenu")),
+            PlayerRightClick::PlayPause => add("MBTN_RIGHT".into(), self.tr("MpvConfAppPlayPause")),
         }
         for d in 0..10 {
             add(d.to_string(), self.tr_args("MpvConfAppJump", &[&(d * 10).to_string()]));

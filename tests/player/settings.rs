@@ -5,7 +5,7 @@ use std::sync::Arc;
 use essefin_engine::jellyfin::account::Saving;
 use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
 use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find, updates};
-use essefin_engine::settings::app::PlayerControls;
+use essefin_engine::settings::app::{PlayerControls, PlayerRightClick, PlayerWheel};
 use essefin_engine::settings::desktop::DesktopSettings;
 use essefin_engine::text::Texts;
 use essefin_engine::updates::{Program, State, Updates};
@@ -96,6 +96,12 @@ fn a_choice_is_in_force_and_shown_at_once() {
         assert!(app.enable_automatic_bitrate_detection(true, "Video"));
         look.set("playerControls", json!("minimal"));
         assert_eq!(app.player_controls(), PlayerControls::Minimal);
+        assert_eq!(["playerControlsStay", "playerRightClick", "playerWheel"].map(|id| look.shows(id)), [json!("3"), json!("nothing"), json!("volume")]);
+        look.set("playerControlsStay", json!("10"));
+        look.set("playerRightClick", json!("play-pause"));
+        look.set("playerWheel", json!("skip"));
+        assert_eq!((app.player_controls_stay_secs(), app.player_right_click(), app.player_wheel()), (10, PlayerRightClick::PlayPause, PlayerWheel::Skip));
+        assert_eq!(look.labels("playerControlsStay"), ["2 seconds", "3 seconds", "5 seconds", "10 seconds"]);
 
         // Of the desktop settings, each with the type the player reads.
         look.set("video.cache", json!(150));
@@ -352,6 +358,7 @@ fn settings_are_found_by_other_words() {
         assert_eq!(ids("skip back")[0], "skipBackLength");
         assert_eq!(ids("rewind"), ["skipBackLength", "resumeBack"]);
         assert_eq!(ids("gpu"), ["video.hardwareDecoding"]);
+        assert_eq!((ids("context menu"), ids("scroll wheel"), ids("hide overlay")), (vec!["playerRightClick".to_owned()], vec!["playerWheel".to_owned()], vec!["playerControlsStay".to_owned()]));
         assert_eq!(ids("hold keyboard"), ["main.enableInputRepeat"]);
         assert_eq!(ids("downmix"), ["audio.normalize"]);
         assert_eq!((ids("quiet")[..1].to_vec(), ids("dialogue")), (vec!["audio.night".to_owned()], vec!["audio.voices".to_owned()]));

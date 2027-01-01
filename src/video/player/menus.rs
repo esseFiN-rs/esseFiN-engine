@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::desk::{Desk, can_reset};
 use super::info;
-use super::rules::{self, RATES, chapter_index, quality_aside};
+use super::rules::{self, BRIGHTNESS, RATES, brightness_icon, chapter_index, quality_aside};
 use super::seeks::rate_name;
 use super::snapshot::{PlayerEvent, Row, Wants, time};
 use crate::preferences::{Choice, sound_devices};
@@ -164,6 +164,17 @@ impl Desk {
         rows
     }
 
+    /// Until the player closes, and never brighter than the video is.
+    fn brightness_rows(&self) -> Vec<Row> {
+        let now = self.shown(|s| s.brightness);
+        let mut rows = vec![
+            Row::group("brightness", self.tr("Brightness"), brightness_icon(now), format!("{now}%")),
+            Row { disabled: true, ..Row::choice("brightness", "", self.tr("BrightnessNote"), false) },
+        ];
+        rows.extend(BRIGHTNESS.iter().map(|v| Row::choice("brightness", &v.to_string(), format!("{v}%"), *v == now)));
+        rows
+    }
+
     /// Night mode and voices: they hold for every video, as in the settings.
     fn sound_rows(&self) -> Vec<Row> {
         let why = self.ctx.core.no_sound_filter();
@@ -252,6 +263,7 @@ impl Desk {
         }
         if video {
             rows.extend(self.aspect_rows());
+            rows.extend(self.brightness_rows());
             let (settings, own) = (&self.ctx.settings, self.ctx.core.own_device());
             rows.extend(device_rows(tr, sound_devices(settings, self.ctx.texts), &settings.get("audio", "device"), own.as_deref()));
             rows.extend(delay_rows(tr, audio_delay::now(&self.ctx)));
@@ -307,6 +319,11 @@ impl Desk {
                 self.settings_changed();
             }
             "aspect" => self.set_aspect(value),
+            "brightness" => {
+                if let Ok(percent) = value.parse() {
+                    self.set_brightness(percent);
+                }
+            }
             "device" if !value.is_empty() && self.ctx.core.own_device().is_none() => self.ctx.settings.set("audio", "device", value.into()),
             DELAY => {
                 let now = audio_delay::now(&self.ctx);

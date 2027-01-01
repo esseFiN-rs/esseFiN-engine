@@ -53,6 +53,7 @@ impl Desk {
             P::SubLater => self.nudge_subtitles(0.1),
             P::Slower => self.step_speed(-1),
             P::Faster => self.step_speed(1),
+            P::NormalSpeed => self.set_speed(1.0),
             P::FrameBack => self.frame_step(true),
             P::FrameForward => self.frame_step(false),
             P::Reset => self.reset(),
