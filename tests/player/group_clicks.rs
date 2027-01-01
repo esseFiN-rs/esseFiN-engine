@@ -322,6 +322,36 @@ fn what_is_for_one_alone_says_so() {
     });
 }
 
+/// The group has not got the player yet, and the queue would still be one of its own beside it.
+#[test]
+fn nothing_is_queued_for_one_alone_in_a_group() {
+    tell(async |s| {
+        let (own, added) = (film(s, 1, 60), film(s, 2, 60));
+        let refused = async || {
+            s.event("a word", |e| *e == PlayerEvent::Say("Not available in a group".into())).await;
+            s.events.lock().unwrap().clear();
+        };
+        click(s, &own);
+        s.plays(&own).await;
+        s.player.together().create("Evening".into()).await.unwrap();
+        until("a group", || group(s).group.is_some()).await;
+        for next in [false, true] {
+            s.player.queue(vec![added.clone()], next);
+            refused().await;
+        }
+        sleep(LATE).await;
+        assert_eq!((s.now().queue.items.len(), s.now().group), (1, None), "what was started alone goes on alone");
+
+        s.player.stop();
+        gone(s).await;
+        s.player.queue(vec![added.clone()], false);
+        refused().await;
+        sleep(LATE).await;
+        nothing_came(s);
+        assert_eq!((negotiated(s, 2), queues(s).len()), (0, 0));
+    });
+}
+
 #[test]
 fn who_signs_out_leaves_the_group_before() {
     tell(async |s| {
