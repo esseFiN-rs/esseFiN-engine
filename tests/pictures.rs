@@ -1,6 +1,7 @@
 //! Fetching pictures, against the pretend server.
 
 use std::path::PathBuf;
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,8 +9,10 @@ use essefin_engine::jellyfin::connection::client_for;
 use essefin_engine::jellyfin::pictures::{MemCache, Pictures, cache_key, prune};
 use essefin_engine::runtime;
 use fake_server::{Answer, Fake, Rule, TOKEN};
+use futures_util::FutureExt as _;
 use jellyfin_api::{Client, DeviceInfo};
 use serde_json::json;
+use tokio::sync::Semaphore;
 
 fn run(test: impl Future<Output = ()>) {
     runtime::handle().block_on(test);
@@ -85,14 +88,22 @@ fn a_picture_is_there_as_a_file_for_others() {
 fn ten_loads_at_once_make_one_request() {
     run(async {
         let (fake, dir) = (fake_server::start(0).await, Dir::new("ten"));
-        fake.rule(Rule { path: "/Items/".into(), delay: Duration::from_millis(100), ..Default::default() });
-        let pictures = Pictures::new(dir.0.clone());
+        fake.rule(Rule { path: "/Items/".into(), answer: Answer::Held, ..Default::default() });
+        let (pictures, begun) = (Pictures::new(dir.0.clone()), Arc::new(Semaphore::new(0)));
         let loads: Vec<_> = (0..10)
             .map(|_| {
-                let (p, c, url) = (pictures.clone(), client(&fake), poster(&fake, TOKEN));
-                tokio::spawn(async move { p.load(c, url, 100).await })
+                let (p, c, url, begun) = (pictures.clone(), client(&fake), poster(&fake, TOKEN), begun.clone());
+                tokio::spawn(async move {
+                    let mut load = pin!(p.load(c, url, 100));
+                    assert!(load.as_mut().now_or_never().is_none(), "the server has not answered yet");
+                    begun.add_permits(1);
+                    load.await
+                })
             })
             .collect();
+        // However busy the computer is: all ten wait before there is an answer.
+        let _all = tokio::time::timeout(Duration::from_secs(10), begun.acquire_many(10)).await.expect("all have begun").unwrap();
+        fake.let_go();
         let mut got = Vec::new();
         for l in loads {
             got.push(l.await.unwrap().expect("a picture"));
