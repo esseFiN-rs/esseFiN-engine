@@ -308,6 +308,57 @@ mod tests {
         session
     }
 
+    /// The server plays item `n` from `film`.
+    fn item(fake: &fake_server::Fake, film: &Film, n: u32, kind: BaseItemKind, ticks: i64) -> BaseItemDto {
+        let id = format!("{n:032x}");
+        let source = json!({ "Id": id, "Protocol": "Http", "IsRemote": true, "Path": film.url, "SupportsDirectPlay": true, "MediaStreams": [{ "Index": 0, "Type": "Video" }] });
+        let info = json!({ "MediaSources": [source], "PlaySessionId": "s" });
+        fake.rule(Rule { path: format!("/Items/{id}/PlaybackInfo"), answer: Answer::Json(info), ..Default::default() });
+        BaseItemDto { id: Some(id), r#type: Some(kind), media_type: Some(MediaType::Video), run_time_ticks: Some(ticks), ..Default::default() }
+    }
+
+    async fn with_desk(session: Arc<Session>, story: impl AsyncFnOnce(&Rc<Desk>, &Shared)) {
+        static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("essefin-asks-{}-{n}", std::process::id()));
+        let mpv = [("vo", "null"), ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec();
+        let texts: &'static Texts = Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))));
+        let options = Options { settings: DesktopSettings::in_memory(), cache: folder.join("cache"), folder: folder.clone(), pictures: None, texts, drawn: false, display: None, name: "test".into(), mpv, dictionaries: None };
+        let kept = Memories::new(session, options.settings.clone(), options.texts, options.folder.clone());
+        let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept, changes_display: false };
+        let desk = open(options, &shared).unwrap();
+        story(&desk, &shared).await;
+        desk.shut_down(last_words::LIMIT).await;
+        shared.keys.set(None);
+        shared.place.close();
+        desk.ctx.core.clone().quit().await;
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn it_pauses_when_the_chosen_sound_device_goes() {
+        tell(async || {
+            let fake = fake_server::start(0).await;
+            let film = item(&fake, &Film::new(60), 1, BaseItemKind::Movie, 600_000_000);
+            with_desk(signed_in(fake.addr).await, async |desk, shared| {
+                let mut said = shared.out.events.subscribe();
+                let mut note = || std::iter::from_fn(|| said.try_recv().ok()).filter(|e| *e == PlayerEvent::Say("Paused, because the sound output is gone".into())).count();
+                let paused = || desk.ctx.core.mpv().get_bool("pause").unwrap();
+                desk.play(vec![film], Default::default());
+                until("the film", || desk.ctx.core.has_restarted() && desk.now().is_some_and(|n| n.position > 0.2)).await;
+                desk.sound_device_gone();
+                assert!(!paused() && note() == 0, "only for who wants that");
+                desk.ctx.settings.set("audio", "pause_when_gone", true.into());
+                desk.sound_device_gone();
+                assert!(paused() && note() == 1);
+                until("the pause", || desk.now().is_some_and(|n| n.paused)).await;
+                desk.sound_device_gone();
+                assert_eq!(note(), 0, "once, and not in a pause");
+            })
+            .await;
+        });
+    }
+
     /// Here and not with the other stories, because it takes an hour of watching.
     #[test]
     fn somebody_who_sleeps_is_asked() {
@@ -320,43 +371,24 @@ mod tests {
             let session = signed_in(fake.addr).await;
             session.settings.set_still_watching_prompt("short");
             let film = Film::new(1);
-            let episodes: Vec<_> = (1..=4)
-                .map(|n: u32| {
-                    let id = format!("{n:032x}");
-                    let source = json!({ "Id": id, "Protocol": "Http", "IsRemote": true, "Path": film.url, "SupportsDirectPlay": true, "MediaStreams": [{ "Index": 0, "Type": "Video" }] });
-                    let info = json!({ "MediaSources": [source], "PlaySessionId": "s" });
-                    fake.rule(Rule { path: format!("/Items/{id}/PlaybackInfo"), answer: Answer::Json(info), ..Default::default() });
-                    let kind = (Some(BaseItemKind::Episode), Some(MediaType::Video));
-                    BaseItemDto { id: Some(id), r#type: kind.0, media_type: kind.1, run_time_ticks: Some(10_000_000), ..Default::default() }
-                })
-                .collect();
-            let folder = std::env::temp_dir().join(format!("essefin-asks-{}", std::process::id()));
-            let mpv = [("vo", "null"), ("ao", "null")].map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec();
-            let texts: &'static Texts = Box::leak(Box::new(Texts::with_os_locale(Some("en-us"), Some("en-US"))));
-            let options = Options { settings: DesktopSettings::in_memory(), cache: folder.join("cache"), folder: folder.clone(), pictures: None, texts, drawn: false, display: None, name: "test".into(), mpv, dictionaries: None };
-            let kept = Memories::new(session.clone(), options.settings.clone(), options.texts, options.folder.clone());
-            let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept, changes_display: false };
-            let desk = open(options, &shared).unwrap();
-            let starts = || fake.seen().iter().filter(|r| r.path == "/Sessions/Playing").count();
-            let asked = || desk.shown(|s| s.question.clone()).filter(|q| q.asks == Asks::StillWatching);
+            let episodes: Vec<_> = (1..=4).map(|n| item(&fake, &film, n, BaseItemKind::Episode, 10_000_000)).collect();
+            with_desk(session, async |desk, _| {
+                let starts = || fake.seen().iter().filter(|r| r.path == "/Sessions/Playing").count();
+                let asked = || desk.shown(|s| s.question.clone()).filter(|q| q.asks == Asks::StillWatching);
 
-            desk.play(episodes, Default::default());
-            until("the first", || starts() == 1).await;
-            assert!(asked().is_none());
-            desk.ctx.playback.watching_since(an_hour_ago);
-            until("the question", || asked().is_some()).await;
-            assert_eq!(starts(), 2, "two ran by themselves, the third waits");
-            let q = asked().unwrap();
-            assert_eq!((q.text.as_str(), q.yes.as_str(), q.no.as_deref()), ("Are you still watching?", "Continue watching", Some("Stop watching")));
-            desk.answer(q.id, true);
-            until("the third", || starts() == 3).await;
-            assert!(asked().is_none());
-
-            desk.shut_down(last_words::LIMIT).await;
-            shared.keys.set(None);
-            shared.place.close();
-            desk.ctx.core.clone().quit().await;
-            let _ = std::fs::remove_dir_all(folder);
+                desk.play(episodes, Default::default());
+                until("the first", || starts() == 1).await;
+                assert!(asked().is_none());
+                desk.ctx.playback.watching_since(an_hour_ago);
+                until("the question", || asked().is_some()).await;
+                assert_eq!(starts(), 2, "two ran by themselves, the third waits");
+                let q = asked().unwrap();
+                assert_eq!((q.text.as_str(), q.yes.as_str(), q.no.as_deref()), ("Are you still watching?", "Continue watching", Some("Stop watching")));
+                desk.answer(q.id, true);
+                until("the third", || starts() == 3).await;
+                assert!(asked().is_none());
+            })
+            .await;
         });
     }
 }

@@ -394,6 +394,8 @@ impl Desk {
             }
             CoreEvent::AudioDevices(list) => self.ctx.settings.update_possible_values("audio", "device", device_choices(list)),
             CoreEvent::SoundLost => self.tell(PlayerEvent::Say(self.tr("PlayerSoundLost"))),
+            CoreEvent::SoundShared => self.tell(PlayerEvent::Say(self.tr("SoundNotAlone"))),
+            CoreEvent::DeviceGone => self.sound_device_gone(),
             CoreEvent::SoundGone(gone) => self.show(|s| s.sound_gone = *gone),
             // The file ended: until the next one presents (or the page closes) the picture would be
             // black while the stop is reported and the next item is asked for: the next video's
@@ -410,6 +412,16 @@ impl Desk {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Headphones that were pulled out, for one: nobody else is to hear the rest. It stays paused when
+    /// the device comes back.
+    pub(super) fn sound_device_gone(&self) {
+        let plays = self.now().is_some_and(|n| !n.paused) && self.ctx.core.has_restarted();
+        if plays && self.ctx.settings.get_bool("audio", "pause_when_gone") {
+            self.set_paused(true);
+            self.tell(PlayerEvent::Say(self.tr("PausedSoundGone")));
         }
     }
 

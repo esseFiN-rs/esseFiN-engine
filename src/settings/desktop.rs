@@ -1392,7 +1392,7 @@ mod tests {
         let dir = test_dir("platform");
         let mac = DesktopSettings::load_with_platform(&dir, Platform::OSX).unwrap();
         assert_eq!(mac.get("audio", "channels"), Value::from("auto"));
-        // `exclusive` is osx/windows only; the e-ac3/dts-hd/truehd toggles are not on macOS.
+        // The e-ac3/dts-hd/truehd toggles are not on macOS.
         let _ = fs::remove_dir_all(&dir);
         let dir = test_dir("platform-win");
         let win = DesktopSettings::load_with_platform(&dir, Platform::WINDOWS).unwrap();
@@ -1409,7 +1409,8 @@ mod tests {
         assert!(visible(&linux, "main", "autodetectCertBundle"));
         assert!(!visible(&win, "main", "autodetectCertBundle"));
         assert!(visible(&win, "audio", "exclusive"));
-        assert!(!visible(&linux, "audio", "exclusive"));
+        assert!(visible(&linux, "audio", "exclusive"));
+        assert_eq!(linux.get("audio", "exclusive"), Value::Bool(false));
         // Visible sections in order: main, audio, video, subtitles, japanese, translation, touch, other.
         let order: Vec<String> = win.sections().into_iter().map(|s| s.key).collect();
         assert_eq!(order, ["main", "audio", "video", "subtitles", "japanese", "translation", "touch", "other"]);

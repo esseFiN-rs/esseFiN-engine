@@ -253,7 +253,13 @@
         "display_name": "Exclusive",
         "help": "Takes exclusive control of audio device. This is off by default.",
         "default": false,
-        "platforms": [ "osx", "windows" ]
+        "platforms": [ "osx", "windows", "linux" ]
+      },
+      {
+        "value": "pause_when_gone",
+        "display_name": "Pause When The Output Disappears",
+        "help": "Pauses when the chosen device goes, in place of playing on through another one. This is off by default.",
+        "default": false
       },
       {
         "value": "volume_max",
@@ -545,6 +551,18 @@
           [ 75, "Default (75 MB)" ],
           [ 150, "Large (150 MB)", { "platforms_excluded": "oe_rpi" } ],
           [ 500, "Very Large (500 MB)", { "platforms_excluded": "oe_rpi" } ]
+        ]
+      },
+      {
+        "value": "cache_back",
+        "display_name": "Cache For Jumps Back",
+        "help": "How much of what was seen is kept, as a part of the cache size. The default is as much as the cache size.",
+        "default": "same",
+        "possible_values": [
+          [ "same", "As much as the cache" ],
+          [ "half", "Half of it" ],
+          [ "10", "10 % of it" ],
+          [ "0", "Nothing" ]
         ]
       },
       {

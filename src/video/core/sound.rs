@@ -117,6 +117,11 @@ impl Gone {
     }
 }
 
+/// From this attempt on an output that could not be taken for this program alone is opened as one of
+/// many. (Elsewhere another program often lets go of it in time, and the sound that is passed
+/// through needs it.)
+pub const SHARED_FROM: u32 = if cfg!(target_os = "linux") { 2 } else { BACK_OFF_MS.len() as u32 };
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Step {
     /// The sound is there: nothing more to do.

@@ -1,6 +1,6 @@
 //! The core with a real mpv, without picture and sound.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use fake_server::film::Film;
@@ -229,6 +229,58 @@ fn another_output_brings_its_own_delay_while_a_film_plays() {
         assert_eq!(now(), -40.0, "and went");
         core.apply_settings(&chosen("alsa/gone"), None);
         assert_eq!(now(), -40.0);
+    });
+}
+
+/// What the desk may pause for: not the first look at the list, and not a device that comes back.
+#[test]
+fn a_device_that_goes_is_told_once() {
+    tell(async || {
+        let core = core();
+        let gone = Rc::new(Cell::new(0));
+        let g = gone.clone();
+        core.subscribe(move |e| g.set(g.get() + u32::from(*e == CoreEvent::DeviceGone)));
+        core.inner.borrow_mut().wanted_device = "alsa/phones".into();
+        core.inner.borrow_mut().device_present = None;
+        let list = |names: &[&str]| {
+            let all = names.iter().map(|n| AudioDevice { name: (*n).into(), description: (*n).into() });
+            after_batch(&core.inner, core.mpv(), &[CoreEvent::AudioDevices(all.collect())]);
+            gone.get()
+        };
+        assert_eq!([list(&["auto"]), list(&["auto", "alsa/phones"]), list(&["auto", "alsa/phones", "alsa/tv"])], [0, 0, 0]);
+        assert_eq!([list(&["auto", "alsa/tv"]), list(&["auto"]), list(&["auto", "alsa/phones"])], [1, 1, 1]);
+    });
+}
+
+/// The box of the tests has no sound device: every output fails, also one for this program alone.
+#[test]
+fn an_output_that_cannot_be_had_alone_is_shared() {
+    tell(async || {
+        let options = [("vo", "null"), ("ao", "alsa")].map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec();
+        let core = Core::new("test", Start { options, ..Default::default() }).unwrap();
+        let shared = Rc::new(Cell::new(0));
+        let s = shared.clone();
+        core.subscribe(move |e| s.set(s.get() + u32::from(*e == CoreEvent::SoundShared)));
+        let get = |section: &str, key: &str| match (section, key) {
+            ("audio", "exclusive") => json!(true),
+            ("audio", "device") => json!("alsa/nothing-of-this-name"),
+            _ => Value::Null,
+        };
+        core.apply_settings(&get, None);
+        let alone = || core.mpv().get_bool("audio-exclusive").unwrap();
+        assert!(alone());
+        core.load(&Film::with_sound(60).url, LoadOptions { autoplay: true, audio: Some(StreamSelection::Track(1)), ..Default::default() }).unwrap();
+        until("the film", || core.has_restarted()).await;
+        if core.mpv().get_string("current-ao").unwrap_or_default() != "null" {
+            return eprintln!("skipped, this computer has sound");
+        }
+        // (As on a computer that has a device and cannot open it.)
+        core.inner.borrow_mut().devices = vec!["alsa/nothing-of-this-name".into()];
+        until("the other way", || shared.get() == 1).await;
+        until("the option", || !alone()).await;
+        // "Reset player" tries it again.
+        core.rebuild_sound(&get);
+        assert!(alone());
     });
 }
 

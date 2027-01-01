@@ -85,6 +85,10 @@ pub enum CoreEvent {
     SubDelay(f64),
     /// The sound output was lost and every attempt to open it again failed.
     SoundLost,
+    /// The output could not be had for this program alone: it is opened beside the others.
+    SoundShared,
+    /// The chosen sound device went while it was in use.
+    DeviceGone,
     /// The sound output is missing (true), or there again.
     SoundGone(bool),
     /// The chosen sound device came back (its name), or is gone and the standard device plays ("").
@@ -901,6 +905,7 @@ impl Core {
             i.applied.remove("af");
             i.applied.remove(&format!("af{LIST_GROUP}"));
             i.applied.remove("audio-device");
+            i.applied.remove("audio-exclusive");
             i.recovery.restart();
             i.sound_timer += 1;
         }
@@ -1477,6 +1482,10 @@ fn sound_due(inner: &Rc<RefCell<Inner>>, mpv: &Mpv) {
     match step {
         sound::Step::Try { number, restart_track, next } => {
             log::warn!("sound: no output, attempt {number} to open it ({})", sound::device_kind(&device));
+            if number >= sound::SHARED_FROM && mpv.get_bool("audio-exclusive").unwrap_or(false) {
+                let _ = mpv.command_async(0, &["set", "audio-exclusive", "no"]);
+                emit(inner, CoreEvent::SoundShared);
+            }
             open_output(inner, mpv, &device, restart_track);
             start_sound_timer(inner, mpv, next);
         }
@@ -1734,6 +1743,9 @@ fn after_batch(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, out: &[CoreEvent]) {
                 if switched {
                     // Re-open the output on the chosen device (or auto).
                     log::info!("the chosen audio device {}", if present { "reappeared" } else { "disappeared; using auto" });
+                    if !present {
+                        emit(inner, CoreEvent::DeviceGone);
+                    }
                     let name = list.iter().find(|d| present && d.name == wanted).map(|d| d.description.clone());
                     emit(inner, CoreEvent::SoundMoved(name.unwrap_or_default()));
                     send_audio_delay(inner, mpv);

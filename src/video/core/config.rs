@@ -185,9 +185,7 @@ pub fn audio_config(get: Get, available_devices: Option<&[String]>) -> AudioConf
     // (An older settings file says nothing.)
     push(&mut o, "audio-pitch-correction", if get("audio", "keep_pitch") == Value::Bool(false) { "no" } else { "yes" });
     push(&mut o, "audio-swresample-o", "surround_mix_level=1");
-    if cfg!(any(windows, target_os = "macos")) {
-        push(&mut o, "audio-exclusive", if b(get, "audio", "exclusive") { "yes" } else { "no" });
-    }
+    push(&mut o, "audio-exclusive", if b(get, "audio", "exclusive") { "yes" } else { "no" });
     // "Maximum volume": how far the player volume goes (mpv `volume-max`). A `volume-max` in the
     // user's mpv.conf comes after the app's options and wins.
     push(&mut o, "volume-max", format!("{}", volume_max(get)));
@@ -250,11 +248,19 @@ pub fn video_options(get: Get, display_fps: Option<f64>) -> Opts {
     let sync = s(get, "video", "sync_mode");
     push(&mut o, "video-sync", if sync.is_empty() { "audio".to_string() } else { sync });
     let cache_mb: u64 = s(get, "video", "cache").parse().unwrap_or(75);
-    // As much behind as ahead (PLAY-102: 10 MB, four seconds of a large film): skips back find
-    // what they need without the server.
-    for k in ["demuxer-max-bytes", "demuxer-max-back-bytes"] {
-        push(&mut o, k, (cache_mb * 1024 * 1024).to_string());
-    }
+    let cache = cache_mb * 1024 * 1024;
+    push(&mut o, "demuxer-max-bytes", cache.to_string());
+    // As much behind as ahead (PLAY-102: 10 MB, four seconds of a large film), unless somebody wants
+    // less: skips back find what they need without the server.
+    let (back, as_ahead) = match s(get, "video", "cache_back").as_str() {
+        "half" => (cache / 2, false),
+        "10" => (cache / 10, false),
+        "0" => (0, false),
+        _ => (cache, true),
+    };
+    push(&mut o, "demuxer-max-back-bytes", back.to_string());
+    // (Else it takes what is free of the part ahead as well.)
+    push(&mut o, "demuxer-donate-buffer", if as_ahead { "yes" } else { "no" });
     if let Some(fps) = display_fps.filter(|f| *f > 0.0) {
         push(&mut o, "display-fps-override", format!("{fps}"));
     }
@@ -523,6 +529,13 @@ mod tests {
     }
 
     #[test]
+    fn the_output_is_taken_alone_when_somebody_wants_that() {
+        let of = |all: &[(&str, &str, Value)]| get(&audio_config(&getter(all), None).options, "audio-exclusive").map(str::to_owned);
+        assert_eq!(of(&[]).as_deref(), Some("no"));
+        assert_eq!(of(&[("audio", "exclusive", json!(true))]).as_deref(), Some("yes"));
+    }
+
+    #[test]
     fn missing_audio_device_falls_back_to_auto() {
         let g = getter(&[("audio", "device", json!("wasapi/{gone}"))]);
         let c = audio_config(&g, Some(&["auto".to_string(), "wasapi/{x}".to_string()]));
@@ -538,6 +551,15 @@ mod tests {
         assert_eq!(get(&o, "demuxer-max-bytes"), Some("157286400"));
         // As much behind as ahead: a skip back asks nobody.
         assert_eq!(get(&o, "demuxer-max-back-bytes"), Some("157286400"));
+        assert_eq!(get(&o, "demuxer-donate-buffer"), Some("yes"));
+        let back = |kept: &str| {
+            let o = video_options(&getter(&[("video", "cache", json!(150)), ("video", "cache_back", json!(kept))]), None);
+            ["demuxer-max-bytes", "demuxer-max-back-bytes", "demuxer-donate-buffer"].map(|k| get(&o, k).unwrap().to_owned())
+        };
+        assert_eq!(back("same"), ["157286400", "157286400", "yes"]);
+        assert_eq!(back("half"), ["157286400", "78643200", "no"]);
+        assert_eq!(back("10"), ["157286400", "15728640", "no"]);
+        assert_eq!(back("0"), ["157286400", "0", "no"]);
         assert_eq!(get(&o, "display-fps-override"), Some("59.94"));
         let o = video_options(&getter(&[]), None);
         assert_eq!(get(&o, "hwdec"), Some("auto-copy"));

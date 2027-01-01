@@ -210,6 +210,26 @@ fn the_equaliser_shows_its_bands_while_it_is_on() {
 }
 
 #[test]
+fn the_cache_and_the_output_can_be_chosen() {
+    tell(async |s| {
+        let look = Look::new(s);
+        let now = async |name: &str| s.player.ask(name).await;
+        assert_eq!((look.shows("video.cache_back"), look.shows("audio.pause_when_gone"), look.shows("audio.exclusive")), (json!("same"), json!(false), json!(false)));
+        assert_eq!((now("demuxer-max-back-bytes").await, now("audio-exclusive").await), (Node::Int(75 << 20), Node::Flag(false)));
+        look.set("video.cache_back", json!("half"));
+        look.set("audio.exclusive", json!(true));
+        look.set("audio.pause_when_gone", json!(true));
+        assert_eq!((now("demuxer-max-back-bytes").await, now("audio-exclusive").await), (Node::Int((75 << 20) / 2), Node::Flag(true)));
+        look.set("video.cache_back", json!("same"));
+        assert_eq!(now("demuxer-max-back-bytes").await, Node::Int(75 << 20));
+        assert!(s.settings.get_bool("audio", "pause_when_gone"));
+        for (words, id) in [("seek memory", "video.cache_back"), ("unplug", "audio.pause_when_gone"), ("only program", "audio.exclusive")] {
+            assert!(find(&look.pages.borrow(), words).iter().any(|f| f.row.id == id), "{words}");
+        }
+    });
+}
+
+#[test]
 fn what_belongs_to_the_account_reaches_the_server() {
     tell(async |s| {
         let look = Look::new(s);
