@@ -2070,6 +2070,8 @@
   "MessageForgotPasswordPinReset": "Enter PIN here to finish password reset",
   "MessageForgotPasswordRedirect": "You have been redirected to an external provider for the password reset.",
   "MessageGetInstalledPluginsError": "An error occurred while getting the list of currently installed plugins.",
+  "MessageHomeEmpty": "Whoever runs the server can give you access to its libraries.",
+  "MessageHomeEmptyAdmin": "Add a library in the dashboard of your server.",
   "MessageImageFileTypeAllowed": "Only JPEG and PNG files are supported.",
   "MessageImageTypeNotSelected": "Please select an image type from the drop-down menu.",
   "MessageInvalidForgotPasswordPin": "An invalid or expired PIN code was entered. Please try again.",
