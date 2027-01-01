@@ -134,14 +134,15 @@ fn is_navigation_key(name: &str) -> bool {
 
 /// The `down` entry a key release belongs to. The release can differ from the press: it may follow
 /// the modifiers at release time, so Shift+A released after Shift arrives as `a` and Shift+1 (`!`)
-/// as `1`.
+/// as `1`. Of a sign Linux does not say that Shift was down, so each may have been typed with it.
 fn released_entry(down: &[(String, String, KeyMods)], name: &str, m: KeyMods) -> Option<usize> {
     let one = |t: &str| t.chars().count() == 1;
+    let sign = |t: &str| t.to_lowercase() == t.to_uppercase();
     down.iter()
         .rposition(|(t, _, _)| t == name)
         .or_else(|| down.iter().rposition(|(t, _, _)| t.to_lowercase() == name.to_lowercase()))
         // A printable key pressed with Shift, released after Shift.
-        .or_else(|| (one(name) && !m.shift).then(|| down.iter().rposition(|(t, _, dm)| dm.shift && one(t))).flatten())
+        .or_else(|| (one(name) && !m.shift).then(|| down.iter().rposition(|(t, _, dm)| one(t) && (dm.shift || sign(t)))).flatten())
 }
 
 #[cfg(test)]
@@ -160,6 +161,13 @@ mod tests {
         assert_eq!(released_entry(&down, "a", NONE), Some(1));
         assert_eq!(released_entry(&down, "1", NONE), Some(2));
         assert_eq!(released_entry(&down[..1], "x", NONE), None);
+        // As Linux has them: a sign comes without its Shift.
+        for (sign, key) in [("!", "1"), ("}", "]"), ("?", "/"), ("2", "é")] {
+            let down = [entry("right", "RIGHT", NONE), entry(sign, sign, NONE), entry("x", "x", NONE)];
+            assert_eq!(released_entry(&down, sign, NONE), Some(1));
+            assert_eq!(released_entry(&down, key, NONE), Some(1), "{sign}");
+            assert_eq!(released_entry(&down[2..], key, NONE), None, "a letter is no sign");
+        }
         assert!(is_navigation_key("DOWN") && !is_navigation_key("Ctrl+DOWN") && !is_navigation_key("q"));
     }
 }
