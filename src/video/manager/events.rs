@@ -166,7 +166,9 @@ impl Manager {
                 }
             }
             CoreEvent::Ended(reason) => {
-                if self.inner.borrow().changing_stream {
+                // (Nothing plays: it is the end of what was stopped before, and by the time that
+                // `on_stopped` runs the next one may be there.)
+                if self.inner.borrow().changing_stream || self.inner.borrow().now.is_none() {
                     return;
                 }
                 let eof = matches!(reason, mpv::EndFileReason::Eof);

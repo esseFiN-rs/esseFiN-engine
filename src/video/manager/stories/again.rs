@@ -11,6 +11,7 @@ use media_rules::retry::Cause;
 use serde_json::json;
 
 use super::{Stage, item, tell};
+use crate::video::core::CoreEvent;
 use crate::video::manager::*;
 use crate::video::stage::pause;
 
@@ -37,6 +38,11 @@ fn giving_up() {
 #[test]
 fn stopping_after_this() {
     tell(stop_after);
+}
+
+#[test]
+fn a_late_word_of_the_film_before() {
+    tell(late_end);
 }
 
 #[test]
@@ -182,6 +188,19 @@ async fn back(s: &Stage) {
     s.pm.next_track();
     s.until("the other film", |s| s.position() > 0.2).await;
     assert_eq!((s.pm.last_failure(), s.queue()), (None, (Some(1), 2)));
+}
+
+/// mpv tells of the end of a film that was stopped, and the next one is there a moment later.
+async fn late_end(s: &Stage) {
+    s.film(900, &Film::new(60).url);
+    s.pm.play(vec![item(900, 60)], PlayOptions { fullscreen: true, ..Default::default() });
+    s.until("the start", |s| s.position() > 0.2).await;
+    let now = s.pm.inner.borrow_mut().now.take();
+    s.pm.on_core_event(&CoreEvent::Ended(mpv::EndFileReason::Stop));
+    s.pm.inner.borrow_mut().now = now;
+    pause(300).await;
+    assert!(s.pm.is_playing(), "{:?}", s.events.borrow());
+    assert_eq!((s.stopped(), s.queue()), (0, (Some(0), 1)));
 }
 
 async fn stop_after(s: &Stage) {
