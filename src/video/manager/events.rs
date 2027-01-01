@@ -231,8 +231,13 @@ impl Manager {
         if self.inner.borrow().now.is_none() {
             return;
         }
-        if self.inner.borrow().failure.is_some() {
-            // The item may go on: only the server hears that it stopped.
+        let goes_on = {
+            let i = self.inner.borrow();
+            i.failure.is_some() || i.start.on
+        };
+        if goes_on {
+            // The item may be tried again, or what follows is on its way already, and would be
+            // ended with this one: only the server hears that it stopped.
             self.report_stopped(None).await;
             return;
         }

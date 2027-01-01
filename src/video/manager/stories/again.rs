@@ -469,3 +469,26 @@ fn music_goes_on_when_a_click_is_taken_back() {
         s.pm.stop();
     });
 }
+
+/// In a group nobody is asked: a file that cannot be read is asked for again at once, and the server
+/// may hear of the end of the first before that start has begun.
+#[test]
+fn the_end_of_a_film_that_failed_leaves_the_next_try_alone() {
+    tell(async |s| {
+        s.film(1, &Film::new(60).url);
+        s.pm.play(vec![item(1, 60)], PlayOptions { fullscreen: true, group: true, ..Default::default() });
+        s.until("the film", |s| s.pm.now_playing().is_some_and(|n| n.started)).await;
+        s.pm.failed("PlaybackError.MEDIA_DECODE_ERROR", Cause::File);
+        s.pm.try_converted(s.pm.last_failure().unwrap());
+        // (Without a report nothing is waited for: the end is over before the start gets its turn.)
+        s.pm.inner.borrow_mut().now.as_mut().unwrap().started = false;
+        s.pm.on_stopped(false).await;
+        assert!(s.pm.is_starting() && s.pm.now_playing().is_none());
+        s.until("the converted one", |s| s.pm.now_playing().is_some_and(|n| n.started)).await;
+        let asked = s.fake.seen().into_iter().rfind(|r| r.path.ends_with("PlaybackInfo")).unwrap();
+        assert!(asked.body.contains("\"EnableDirectPlay\":false"), "{}", asked.body);
+        assert_eq!((s.stopped(), s.queue()), (0, (Some(0), 1)));
+        s.pm.stop();
+        s.until("the end", |s| s.stopped() == 1).await;
+    });
+}
