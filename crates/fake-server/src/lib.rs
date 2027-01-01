@@ -10,7 +10,8 @@
 //! (`study.rs`). What a user sets is kept too (`settings.rs`). Signing in,
 //! Quick Connect and refused tokens are in `signin.rs`. Each area has a file with its routes.
 //! [`Fake::more`] and [`Fake::live_tv`] add a long season, a playlist and other things, and Live TV;
-//! [`Fake::many`] thousands of films and [`Fake::harbor`] a film with extras (`browse.rs`).
+//! [`Fake::many`] thousands of films and [`Fake::harbor`] a film with extras (`browse.rs`). Groups
+//! that watch together are in `groups.rs`.
 //!
 //! The binary takes the same orders over HTTP (`control.rs`), for tests of the running app.
 
@@ -18,6 +19,7 @@ mod browse;
 mod control;
 mod data;
 pub mod film;
+mod groups;
 mod livetv;
 mod more;
 mod scenes;
@@ -37,6 +39,7 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
+pub use groups::Together;
 pub use script::{Answer, Fake, Rule, Seen, State};
 pub use study::Track;
 
@@ -256,6 +259,7 @@ fn router(state: State) -> Router {
         .merge(study::routes())
         .merge(more::routes())
         .merge(livetv::routes())
+        .merge(groups::routes())
         .merge(control::routes())
         .merge(signin::routes())
         .route("/System/Info/Public", get(public_info))
