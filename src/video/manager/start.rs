@@ -274,6 +274,9 @@ impl Manager {
             let mut i = self.inner.borrow_mut();
             let intros = i.intros.take();
             i.start.on = true;
+            // (A player that was left while a report was under way is there again: a stop of this
+            // one ends it like any other.)
+            i.start.left = false;
             i.generation += 1;
             i.prefetch = None;
             i.prefetching = false;

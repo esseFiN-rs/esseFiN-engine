@@ -105,3 +105,22 @@ fn a_server_that_says_nothing_does_not_hold_up_a_sign_out() {
         assert!(s.session.client.token().is_none());
     });
 }
+
+/// The player is left while the next film is asked for and the server is told of the one before.
+#[test]
+fn a_player_that_was_left_and_is_back_can_be_stopped() {
+    tell(async |s| {
+        let films: Vec<_> = (1..=3).map(|n| s.film(n, 60).0).collect();
+        s.fake.rule(Rule { path: STOPPED.into(), delay: Duration::from_millis(1500), ..Default::default() });
+        s.fake.rule(Rule { path: "/Items/00000000000000000000000000000002/PlaybackInfo".into(), answer: Answer::Never, ..Default::default() });
+        s.player.play(films[..2].to_vec(), PlayOptions::default());
+        s.plays(&films[0]).await;
+        s.player.next_track();
+        s.until("the report", |_| !s.told(STOPPED).is_empty()).await;
+        s.player.leave();
+        s.player.play(vec![films[2].clone()], PlayOptions::default());
+        s.plays(&films[2]).await;
+        s.player.stop();
+        s.until("nothing", |p| !p.open && p.playing.is_none() && p.queue.items.is_empty()).await;
+    });
+}
