@@ -97,7 +97,7 @@ async fn heard(folder: &Folder, file: &str, channels: usize, list: &[(&'static s
 
 fn read(file: &Path, channels: usize) -> Vec<Vec<f64>> {
     let bytes = std::fs::read(file).unwrap();
-    let all: Vec<f64> = bytes.chunks_exact(4).map(|b| f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))).collect();
+    let all: Vec<f64> = bytes.as_chunks::<4>().0.iter().map(|b| f64::from(f32::from_le_bytes(*b))).collect();
     (0..channels).map(|c| all.iter().skip(c).step_by(channels).copied().collect()).collect()
 }
 
