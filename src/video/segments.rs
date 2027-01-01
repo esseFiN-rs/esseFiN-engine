@@ -284,6 +284,13 @@ pub fn skip_button_target(segment: &MediaSegmentDto, now_ticks: i64) -> Option<i
     (end - now_ticks > TICKS_PER_SECOND).then_some(end)
 }
 
+/// How long it takes to play the rest of a segment, or of the item when nobody knows where it ends.
+pub fn time_left(segment: &MediaSegmentDto, position: f64, duration: f64, rate: f64) -> std::time::Duration {
+    let end = segment.end_ticks.map_or(duration, |e| e as f64 / TICKS_PER_SECOND as f64);
+    let rate = if rate > 0.0 { rate } else { 1.0 };
+    std::time::Duration::try_from_secs_f64((end - position).max(1.0) / rate).unwrap_or(std::time::Duration::MAX)
+}
+
 /// An outro that runs to the end of the item triggers Up Next instead of the button (PLAY-152).
 pub fn is_outro_to_end(segment: &MediaSegmentDto, duration_ticks: i64) -> bool {
     duration_ticks > 0 && segment.end_ticks.is_some_and(|e| e >= duration_ticks)
@@ -416,6 +423,13 @@ mod tests {
         assert_eq!(credits(SegmentAction::Skip, vec![outro]), None, "they are skipped, and nothing asks");
         assert_eq!(credits(SegmentAction::AskToSkip, vec![scene]), None, "a scene comes after them");
         assert_eq!(credits(SegmentAction::AskToSkip, vec![seg(MediaSegmentType::Outro, 198, Some(200))]), None, "nobody is asked there");
+    }
+
+    #[test]
+    fn the_rest_of_a_segment_takes_so_long() {
+        let left = |end, at, rate| time_left(&seg(MediaSegmentType::Intro, 10, end), at, 200.0, rate).as_secs_f64();
+        assert_eq!((left(Some(40), 10.0, 1.0), left(Some(40), 20.0, 2.0)), (30.0, 10.0));
+        assert_eq!((left(None, 150.0, 1.0), left(Some(40), 40.0, 1.0), left(Some(40), 10.0, 0.0)), (50.0, 1.0, 30.0));
     }
 
     #[test]

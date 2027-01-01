@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use essefin_engine::jellyfin::live::News;
 use essefin_engine::video::player::keys::PlayerKey;
-use essefin_engine::video::player::{Around, Asks, Frame, FrameTarget, Menu, PlayOptions, Player, PlayerEvent, PlayerState, Wants};
+use essefin_engine::video::player::{Around, Asks, Frame, FrameTarget, Menu, PlayOptions, Player, PlayerEvent, PlayerState, SkipOffer, Wants};
 use essefin_engine::video::queue::RepeatMode;
 use essefin_engine::video::user_mpv::forward::Key;
 use essefin_engine::video::user_mpv::keys::KeyMods;
@@ -208,7 +208,9 @@ fn the_skip_button_can_stay_as_long_as_its_segment() {
 
         app.set_skip_shown_secs(None);
         s.player.play(vec![film.clone()], PlayOptions::default());
-        s.until("the button", |p| p.skip.as_ref().is_some_and(|o| o.for_time.is_none())).await;
+        // (None would be a button that comes only with the controls.)
+        let whole = |o: &SkipOffer| o.for_time.is_some_and(|t| t > Duration::from_secs(20) && t <= Duration::from_secs(30));
+        s.until("the button", |p| p.skip.as_ref().is_some_and(whole)).await;
         for controls in [true, false] {
             s.player.around(Around { controls, ..Default::default() });
             tokio::time::sleep(Duration::from_millis(100)).await;

@@ -307,7 +307,7 @@ pub struct SkipOffer {
     pub text: String,
     /// Another number: another offer, or the same once more.
     pub serial: u64,
-    /// It goes by itself after this time; none: with the controls, or with its segment.
+    /// It goes by itself after this time; none: with the controls.
     pub for_time: Option<Duration>,
 }
 

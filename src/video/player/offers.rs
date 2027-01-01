@@ -145,7 +145,7 @@ impl Desk {
         self.show(|s| s.skipped = None);
         // How long it stays without the controls. None: until its segment is over.
         let for_time = self.ctx.session.settings.app().skip_shown_secs().map(Duration::from_secs);
-        self.show_skip(for_time);
+        self.show_skip(Some(for_time.unwrap_or_else(|| segments::time_left(segment, n.position, runtime(&n), n.rate))));
         self.offers.skip_runs.set(true);
         let timer = for_time.map(|t| {
             self.later(t, |d| {
