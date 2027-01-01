@@ -122,6 +122,8 @@ pub struct Player {
 
 impl Player {
     pub fn new(session: Arc<Session>, options: Options) -> Self {
+        // Dates stand in the form that this user chose, not in the one of who was here before.
+        options.texts.set_datetime_locale(&session.settings.date_time_locale().unwrap_or_default());
         let kept = Memories::new(session.clone(), options.settings.clone(), options.texts, options.folder.clone());
         let shared = Shared { out: Out::new(), place: Arc::default(), keys: Arc::default(), log: Arc::default(), kept, changes_display: options.display.is_some() };
         let (work, jobs) = channel::unbounded_channel();

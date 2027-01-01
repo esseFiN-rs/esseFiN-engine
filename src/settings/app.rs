@@ -242,6 +242,15 @@ impl AppSettings {
         self.set("essefin-picture-size", v.as_ref().and_then(|v| v.as_str()), None);
     }
 
+    /// `essefin-wide-home` (default false): the home page takes the whole width of the window.
+    pub fn wide_home(&self) -> bool {
+        self.get_bool("essefin-wide-home", false)
+    }
+    /// Set `essefin-wide-home`.
+    pub fn set_wide_home(&self, v: bool) {
+        self.set_bool("essefin-wide-home", v);
+    }
+
     /// `essefin-welcomed`: the questions of the first start were answered (default false).
     pub fn welcomed(&self) -> bool {
         self.get_bool("essefin-welcomed", false)
@@ -581,6 +590,14 @@ mod tests {
             s.set(&format!("essefin-player-{key}"), Some(value), None);
         }
         assert_eq!((s.player_right_click(), s.player_wheel(), s.player_controls_stay_secs()), (PlayerRightClick::Nothing, PlayerWheel::Volume, 3));
+    }
+
+    #[test]
+    fn the_home_page_stays_in_the_middle_unless_chosen() {
+        let s = AppSettings::default();
+        assert!(!s.wide_home());
+        s.set_wide_home(true);
+        assert_eq!((s.wide_home(), s.get("essefin-wide-home", None).as_deref()), (true, Some("true")));
     }
 
     #[test]

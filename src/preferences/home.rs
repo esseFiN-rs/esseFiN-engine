@@ -1,15 +1,19 @@
 //! The home page and the libraries (PREF-047…PREF-091): what stands there, and in which order.
 
+use chrono::Local;
 use jellyfin_api::generated::api::{GetGroupingOptionsParams, GetUserViewsParams};
 use jellyfin_api::models::{BaseItemDto, UserConfiguration};
 use serde_json::Value;
 
-use super::rows::{Group, Have, Item, Options, item, pick, switch};
+use super::rows::{Group, Have, Item, Options, item, named, pick, switch};
 use super::{Choice, Kind, Tab};
 use crate::jellyfin::library::views::tab_label;
 use crate::jellyfin::route::{LibraryKind, Route, route_for_item};
 use crate::jellyfin::session::Session;
-use crate::settings::user::{DEFAULT_HOME_SECTIONS, UserSettings};
+use crate::settings::app::AppSettings;
+use crate::settings::user::{DEFAULT_HOME_SECTIONS, HomeBanner, UserSettings};
+use crate::text::format::format_short_date;
+use crate::text::normalize_locale;
 
 /// A value and the key of its name.
 const SECTIONS: [(&str, &str); 10] = [
@@ -102,11 +106,14 @@ pub fn home(h: &Have) -> Vec<Group> {
         let set = h.on_user(move |u, v: String| u.set_home_section(n, &v));
         pick(&format!("homesection{n}"), label, options, &kept(&h.user().home_section(n)), move |v| set(v.to_owned()))
     });
-    let mut first: Vec<Item> = sections.collect();
+    let banners = [(HomeBanner::Continue, "HeaderContinueWatching"), (HomeBanner::Newest, "HomeBannerNewest"), (HomeBanner::Off, "Off")];
+    let banner = named(h.texts, ("homeBanner", "LabelHomeBanner"), &banners, h.user().home_banner(), h.on_user(UserSettings::set_home_banner));
+    let mut first: Vec<Item> = std::iter::once(banner).chain(sections).collect();
     let account = h.session.account.clone();
     first.push(switch("hidePlayedInLatest", h.tr("HideWatchedContentFromLatestMedia"), c.hide_played_in_latest.unwrap_or(false), move |v| {
         account.arrange("hide watched", move |c| c.hide_played_in_latest = Some(v));
     }));
+    first.push(switch("wideHome", h.tr("LabelWideHome"), h.app().wide_home(), h.on_app(AppSettings::set_wide_home)).help(h.tr("LabelWideHomeHelp")));
     let mut all = vec![h.group(Tab::Home, "Home", first)];
     let Some(libraries) = &h.libraries else { return all };
 
@@ -165,6 +172,25 @@ fn count(h: &Have, (id, label): (&str, &str), few: &[i64], now: i64, name: impl 
     pick(id, h.tr(label), options, &now.to_string(), move |v| drop(v.parse().map(&set)))
 }
 
+/// In which form dates and times stand everywhere, each with today as the example.
+fn dates(h: &Have) -> Item {
+    let today = Local::now().date_naive();
+    let like = |name: &str, locale: &str| format!("{name}, {}", format_short_date(today, locale));
+    let mut options: Options = vec![(String::new(), like(&h.tr("DatesAsLanguage"), &h.texts.language()))];
+    options.extend(h.texts.datetime_locales().into_iter().map(|(code, name)| {
+        let label = like(&name, &normalize_locale(&code));
+        (code, label)
+    }));
+    let now = h.user().date_time_locale().unwrap_or_default();
+    let (texts, set) = (h.texts, h.on_user(|u, v: String| u.set_date_time_locale(&v)));
+    // (The pages are drawn again when the setting is kept: the texts have it before.)
+    let item = pick("datetimelocale", h.tr("DatesAndTimes"), options, &now, move |v| {
+        texts.set_datetime_locale(v);
+        set(v.to_owned());
+    });
+    item.help(h.tr("DatesAndTimesHelp"))
+}
+
 pub fn library(h: &Have) -> Vec<Group> {
     let (user, c) = (h.user(), h.session.configuration());
     // Without a choice a library is one long list, whatever the web client would do.
@@ -179,6 +205,7 @@ pub fn library(h: &Have) -> Vec<Group> {
             account.arrange("missing episodes", move |c| c.display_missing_episodes = Some(v));
         })
         .help(h.tr("DisplayMissingEpisodesWithinSeasonsHelp")),
+        dates(h),
     ];
     let pictures = vec![
         switch("blurhash", h.tr("EnableBlurHash"), user.enable_blurhash(), h.on_user(UserSettings::set_enable_blurhash)).help(h.tr("EnableBlurHashHelp")),

@@ -27,6 +27,7 @@ use crate::jellyfin::live::News;
 use crate::jellyfin::session::Session;
 use crate::runtime;
 use crate::settings::Shared;
+use crate::settings::user::HomeBanner;
 
 /// Belongs to one session. What it does ends with its last copy.
 #[derive(Clone)]
@@ -167,7 +168,7 @@ impl Home {
         }
         self.0.state.send_modify(|s| {
             s.libraries = Arc::new(copy.libraries);
-            s.spotlight = copy.top.map(|(item, from)| Arc::new(Spotlight { item, from }));
+            s.spotlight = copy.top.filter(|_| self.has_banner()).map(|(item, from)| Arc::new(Spotlight { item, from }));
             s.spotlight_pending = false;
             s.rows = Arc::new(rows);
         });
@@ -175,7 +176,8 @@ impl Home {
 
     fn make(session: Arc<Session>, timing: Timing, file: Option<PathBuf>) -> Self {
         let news = session.live.listen();
-        let state = watch::channel(HomeState { loading: true, spotlight_pending: true, ..Default::default() }).0;
+        let spotlight_pending = session.settings.home_banner() != HomeBanner::Off;
+        let state = watch::channel(HomeState { loading: true, spotlight_pending, ..Default::default() }).0;
         let home = Self(Arc::new(Inner { session, timing, state, tasks: Shared::new(Tasks::default()), file }));
         let listen = runtime::handle().spawn(listen(Arc::downgrade(&home.0), news));
         home.0.tasks.lock().listen = Some(listen.abort_handle());
@@ -203,8 +205,9 @@ impl Home {
             "TimerCreated" | "TimerCancelled" | "SeriesTimerCancelled" => self.mark(message),
             "LibraryChanged" => {
                 let (data, rows) = (&message["Data"], self.0.state.borrow().rows.clone());
-                let first = rows.is_empty() && events::library_change_affects(&events::parse_library_changed(data), None);
-                if first || rows.iter().any(|r| sections::library_change_affects(r, data)) {
+                let any = rows.is_empty() || self.0.session.settings.home_banner() == HomeBanner::Newest;
+                let any = any && events::library_change_affects(&events::parse_library_changed(data), None);
+                if any || rows.iter().any(|r| sections::library_change_affects(r, data)) {
                     self.load_in(self.0.timing.settle, 0);
                 }
             }
@@ -241,6 +244,10 @@ impl Home {
         }));
     }
 
+    fn has_banner(&self) -> bool {
+        self.0.session.settings.home_banner() != HomeBanner::Off
+    }
+
     fn kinds(&self) -> Vec<SectionKind> {
         sections::sections_from_settings(&self.0.session.settings.home_sections(false))
     }
@@ -268,6 +275,7 @@ impl Home {
             live_tv_access: s.policy().and_then(|p| p.enable_live_tv_access).unwrap_or(false),
             latest_excludes: s.configuration().latest_items_excludes.unwrap_or_default(),
             user_id: s.user_id(),
+            banner: s.settings.home_banner(),
         }
     }
 
@@ -278,7 +286,12 @@ impl Home {
         tasks.turn += 1;
         // The server may answer before it has taken a mark that is on its way to it.
         tasks.meanwhile = s.marks.under_way().into_iter().collect();
-        self.0.state.send_modify(|s| s.loading = true);
+        self.0.state.send_modify(|s| {
+            s.loading = true;
+            if settings.banner == HomeBanner::Off {
+                (s.spotlight, s.spotlight_pending) = (None, false);
+            }
+        });
         let first = self.0.state.borrow().rows.is_empty();
         let load = Load { home: Arc::downgrade(&self.0), turn: tasks.turn, session: s.clone(), late: self.0.timing.late, settings, kinds, first, tries };
         let load = runtime::handle().spawn(load.run());
@@ -375,12 +388,15 @@ impl Load {
         };
         let steps: FuturesUnordered<BoxFuture<'_, Step>> = FuturesUnordered::new();
         steps.push(sleep(self.late).map(|()| Step::Late).boxed());
-        steps.push(self.spotlight().boxed());
         steps.push(self.libraries().boxed());
+        let banner = self.settings.banner != HomeBanner::Off;
+        if banner {
+            steps.push(self.spotlight().boxed());
+        }
         tokio::pin!(steps);
         let (mut parts, mut answers, mut queue): (Vec<Part>, Vec<Answer>, VecDeque<(usize, Part)>) = Default::default();
-        // The spotlight and the libraries, then the parts.
-        let (mut waiting, mut late, mut top) = (2, false, false);
+        // The libraries and the spotlight, if there is to be one, then the parts.
+        let (mut waiting, mut late, mut top) = (1 + usize::from(banner), false, !banner);
         while waiting > 0 {
             let Some(step) = steps.next().await else { break };
             waiting -= usize::from(!matches!(step, Step::Late));

@@ -15,6 +15,7 @@ use crate::jellyfin::cards::{CardOptions, PreferThumb};
 use crate::jellyfin::images::CardShape;
 use crate::jellyfin::route::Route;
 use crate::jellyfin::{events, mediainfo, route};
+use crate::settings::user::HomeBanner;
 use crate::text;
 
 /// A home section slot value (SHELL-071).
@@ -98,6 +99,7 @@ pub struct HomeSettings {
     pub live_tv_access: bool,
     pub latest_excludes: Vec<String>,
     pub user_id: String,
+    pub banner: HomeBanner,
 }
 
 /// (Every card's menu needs `CanDelete` and `CanDownload`.)
@@ -657,12 +659,18 @@ fn spotlight_images() -> Option<Vec<ImageType>> {
 }
 
 /// The spotlight item: the first resumable video, else the first Next up episode (each only when
-/// its section is on the page), else the newest movie or series that has a backdrop. The flag says
-/// whether a request before the answer failed: what is shown already is then as good.
+/// its section is on the page), else the newest movie or series that has a backdrop; or what the
+/// user wants there instead. The flag says whether a request before the answer failed: what is shown
+/// already is then as good.
 pub async fn load_spotlight(api: &Client, user_id: &str, kinds: &[SectionKind], s: &HomeSettings) -> (Option<(BaseItemDto, From)>, bool) {
     use jellyfin_api::generated::api::GetItemsParams;
     use jellyfin_api::models::{BaseItemKind, ItemSortBy, SortOrder};
     let uid = Some(user_id.to_string());
+    match s.banner {
+        HomeBanner::Continue => {}
+        HomeBanner::Newest => return newest(api, uid).await,
+        HomeBanner::Off => return (None, false),
+    }
     let mut failed = false;
     if kinds.contains(&SectionKind::Resume("Video")) {
         let r = api
@@ -725,6 +733,31 @@ pub async fn load_spotlight(api: &Client, user_id: &str, kinds: &[SectionKind], 
         Ok(r) => (r.items.and_then(|v| v.into_iter().next()).map(|i| (i, From::Newest)), failed),
         Err(e) => {
             log::warn!("home spotlight (latest): {e}");
+            (None, true)
+        }
+    }
+}
+
+/// The newest film or series that has a backdrop, asked for as the rows with what is new are: what
+/// the user left out of those is not here either.
+async fn newest(api: &Client, user_id: Option<String>) -> (Option<(BaseItemDto, From)>, bool) {
+    use jellyfin_api::models::BaseItemKind;
+    let params = GetLatestMediaParams {
+        user_id,
+        include_item_types: Some(vec![BaseItemKind::Movie, BaseItemKind::Series]),
+        limit: Some(16),
+        fields: spotlight_fields(),
+        image_type_limit: Some(1),
+        enable_image_types: spotlight_images(),
+        ..Default::default()
+    };
+    match api.get_latest_media(&params).await {
+        Ok(items) => {
+            let wide = |i: &BaseItemDto| i.backdrop_image_tags.as_ref().is_some_and(|tags| !tags.is_empty());
+            (items.into_iter().find(wide).map(|i| (i, From::Newest)), false)
+        }
+        Err(e) => {
+            log::warn!("home spotlight (newest): {e}");
             (None, true)
         }
     }

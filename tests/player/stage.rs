@@ -58,7 +58,7 @@ impl Drop for Folder {
     }
 }
 
-async fn signed_in(fake: &Fake) -> (SignIn, Arc<Session>) {
+pub async fn signed_in(fake: &Fake) -> (SignIn, Arc<Session>) {
     let (storage, tokens) = (Storage::in_memory(), Arc::new(MemoryTokens::default()));
     save_server(&storage, ServerInfo {
         id: SERVER_ID.into(),

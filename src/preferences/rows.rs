@@ -116,7 +116,7 @@ pub fn written(id: &str, label: String, kind: Kind, set: impl Fn(&Value) + 'stat
 }
 
 /// One of a few names of the program itself, as it is kept.
-fn named<T: serde::Serialize + serde::de::DeserializeOwned + Copy + 'static>(
+pub(super) fn named<T: serde::Serialize + serde::de::DeserializeOwned + Copy + 'static>(
     texts: &Texts,
     (id, label): (&str, &str),
     options: &[(T, &str)],
@@ -180,7 +180,7 @@ impl Have {
         &self.session.settings
     }
 
-    fn app(&self) -> &AppSettings {
+    pub(super) fn app(&self) -> &AppSettings {
         self.session.settings.app()
     }
 
@@ -200,7 +200,7 @@ impl Have {
         move |v| set(&user, v)
     }
 
-    fn on_app<T>(&self, set: impl Fn(&AppSettings, T) + 'static) -> impl Fn(T) + 'static {
+    pub(super) fn on_app<T>(&self, set: impl Fn(&AppSettings, T) + 'static) -> impl Fn(T) + 'static {
         let app = self.app().clone();
         move |v| set(&app, v)
     }

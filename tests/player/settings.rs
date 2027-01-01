@@ -3,18 +3,22 @@
 use std::sync::Arc;
 
 use essefin_engine::jellyfin::account::Saving;
+use essefin_engine::jellyfin::home::sections::From;
 use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
 use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find, updates};
 use essefin_engine::settings::app::{AppSettings, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
 use essefin_engine::settings::desktop::DesktopSettings;
+use essefin_engine::settings::user::HomeBanner;
 use essefin_engine::text::Texts;
+use essefin_engine::text::format::format_short_date;
 use essefin_engine::updates::{Program, State, Updates};
-use fake_server::USER_ID;
+use essefin_engine::video::player::{Options, Player};
+use fake_server::{Answer, Rule, USER_ID};
 use mpv::Node;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use super::stage::{Stage, tell};
+use super::stage::{Folder, Stage, options, signed_in, tell};
 
 struct Look {
     preferences: Preferences,
@@ -23,7 +27,11 @@ struct Look {
 
 impl Look {
     fn new(s: &Stage) -> Self {
-        let preferences = s.player.preferences();
+        Self::of(&s.player)
+    }
+
+    fn of(player: &Player) -> Self {
+        let preferences = player.preferences();
         Self { pages: preferences.watch(), preferences }
     }
 
@@ -457,6 +465,68 @@ fn the_parts_of_the_home_page_can_be_chosen() {
 }
 
 #[test]
+fn the_home_page_has_the_banner_and_the_width_that_were_chosen() {
+    tell(async |s| {
+        let look = Look::new(s);
+        let (_home, mut watch) = at_home(s).await;
+        assert!(watch.borrow().spotlight.is_some());
+        assert_eq!((look.shows("homeBanner"), look.labels("homeBanner")), (json!("continue"), ["Continue watching", "Newest", "Off"].map(String::from).to_vec()));
+        look.set("homeBanner", json!("off"));
+        assert_eq!((look.shows("homeBanner"), s.session.settings.home_banner()), (json!("off"), HomeBanner::Off));
+        until(&mut watch, "the banner to go", |h| h.spotlight.is_none() && !h.loading).await;
+        look.set("homeBanner", json!("newest"));
+        until(&mut watch, "the newest", |h| h.spotlight.as_ref().is_some_and(|t| t.from == From::Newest)).await;
+
+        // How wide the page is belongs to this device.
+        assert_eq!(look.shows("wideHome"), json!(false));
+        look.set("wideHome", json!(true));
+        assert_eq!((look.shows("wideHome"), s.session.settings.app().wide_home()), (json!(true), true));
+        for (words, id) in [("spotlight", "homeBanner"), ("full width", "wideHome"), ("24 hours", "datetimelocale")] {
+            assert_eq!(find(&look.pages.borrow(), words)[0].row.id, id, "{words}");
+        }
+    });
+}
+
+#[test]
+fn dates_have_the_form_that_everybody_chose_for_themselves() {
+    tell(async |s| {
+        let (texts, folder) = (texts(), Folder::new());
+        let player = |session| Player::new(session, Options { texts, ..options(&s.settings, &folder, false) });
+        let first = player(s.session.clone());
+        let look = Look::of(&first);
+        let today = |locale: &str| format_short_date(chrono::Local::now().date_naive(), locale);
+        let labels = look.labels("datetimelocale");
+        assert_eq!((labels.len(), look.shows("datetimelocale")), (71, json!("")));
+        assert_eq!(labels[0], format!("As the language, {}", today("en-us")));
+        for (name, locale) in [("Deutsch", "de"), ("日本語", "ja"), ("English (United Kingdom)", "en-gb")] {
+            assert!(labels.contains(&format!("{name}, {}", today(locale))), "{name}");
+        }
+        assert_ne!(today("de"), today("ja"));
+
+        look.set("datetimelocale", json!("de"));
+        assert_eq!((look.shows("datetimelocale"), texts.datetime_locale().as_str()), (json!("de"), "de"));
+        assert_eq!(texts.language(), "en-us");
+        look.set("datetimelocale", json!("en-GB"));
+        assert_eq!(texts.datetime_locale(), "en-gb");
+
+        // Somebody else signs in.
+        s.fake.rule(Rule { path: "/Users/Me".into(), answer: Answer::Json(json!({ "Id": id(2), "Name": "other" })), ..Default::default() });
+        let (_sign_in, other) = signed_in(&s.fake).await;
+        assert_eq!(other.user_id(), id(2));
+        let second = player(other.clone());
+        assert_eq!(texts.datetime_locale(), "en-us", "who chose nothing has the one of the language");
+        other.settings.set_date_time_locale("fr");
+        let third = player(other);
+        assert_eq!(texts.datetime_locale(), "fr");
+        let again = player(s.session.clone());
+        assert_eq!(texts.datetime_locale(), "en-gb");
+        for player in [first, second, third, again] {
+            player.close(std::time::Duration::from_secs(10));
+        }
+    });
+}
+
+#[test]
 fn libraries_stand_in_the_order_somebody_gave_them() {
     tell(async |s| {
         s.fake.more(1);
@@ -561,6 +631,8 @@ fn pages_follow_what_is_set_for_them() {
         look.set("hideSpoilers", json!(true));
         heard("Look").await;
         look.set("enableBackdrops", json!(true));
+        heard("Look").await;
+        look.set("datetimelocale", json!("de"));
         heard("Look").await;
         look.set("maxDaysForNextUp", json!("30"));
         heard("Arranged").await;

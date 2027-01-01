@@ -30,6 +30,18 @@ pub const DISPLAY_PREFERENCES_ID: &str = "usersettings";
 /// DisplayPreferences client used for user settings (must stay `emby`, PREF-004).
 pub const CLIENT_ID: &str = "emby";
 
+/// What the large picture at the top of the home page is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HomeBanner {
+    /// What can be gone on with, or the newest without such a thing.
+    #[default]
+    Continue,
+    /// The newest film or series.
+    Newest,
+    Off,
+}
+
 /// Home section types (`constants/homeSectionType.ts`).
 pub const HOME_SECTION_TYPES: [&str; 10] = [
     "none",
@@ -791,6 +803,16 @@ impl UserSettings {
             return out;
         }
         sections
+    }
+
+    /// `homeBanner` (server): `continue` (default), `newest` or `off`.
+    pub fn home_banner(&self) -> HomeBanner {
+        self.get("homeBanner", true).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or_default()
+    }
+    /// Set `homeBanner`.
+    pub fn set_home_banner(&self, v: HomeBanner) {
+        let v = serde_json::to_value(v).ok();
+        self.set("homeBanner", v.as_ref().and_then(|v| v.as_str()), true);
     }
 
     /// `tvhome` (server).

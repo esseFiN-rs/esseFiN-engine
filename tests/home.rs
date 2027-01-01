@@ -4,12 +4,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use essefin_engine::jellyfin::connection::{ConnectionMode, ServerInfo};
+use essefin_engine::jellyfin::home::sections::From;
 use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
 use essefin_engine::jellyfin::session::{Session, save_server};
 use essefin_engine::jellyfin::sign_in::{Options, SignIn, SignInState};
 use essefin_engine::jellyfin::tokens::{MemoryTokens, TokenStore};
 use essefin_engine::runtime;
 use essefin_engine::settings::storage::Storage;
+use essefin_engine::settings::user::HomeBanner;
 use fake_server::{Answer, Fake, Rule, SERVER_ID, TOKEN, USER_ID};
 use jellyfin_api::DeviceInfo;
 use media_rules::problem::LoadProblem;
@@ -103,6 +105,102 @@ fn the_rows_come_in_the_users_order() {
         session.settings.set("homesection1", Some("smalllibrarytiles"), true);
         home.refresh();
         until(&mut home.watch(), "the new order", |s| ids(s).starts_with(&["nextup", "smalllibrarytiles"])).await;
+    });
+}
+
+/// What was asked for the banner: one thing to go on with, one next episode, the newest with a wide
+/// picture, and what is new in all libraries.
+fn asked_for_the_banner(fake: &Fake) -> [usize; 4] {
+    let all = fake.seen();
+    let count = |path: &str, words: &[&str]| all.iter().filter(|r| r.path == path && words.iter().all(|w| r.query.contains(w))).count();
+    let in_all = count("/Items/Latest", &["includeItemTypes=Movie,Series"]) + count("/Items/Latest", &["includeItemTypes=Movie%2CSeries"]);
+    [count("/UserItems/Resume", &["limit=1&"]), count("/Shows/NextUp", &["limit=1&"]), count("/Items", &["imageTypes=Backdrop"]), in_all]
+}
+
+#[test]
+fn the_banner_is_what_the_user_wants_there() {
+    run(async {
+        let fake = fake_server::start(0).await;
+        let session = signed_in(&fake).await;
+        let top = |s: &HomeState| s.spotlight.as_ref().map(|t| (t.from, t.item.id.clone().unwrap()));
+        let load = async || {
+            fake.clear();
+            loaded(&mut Home::with(session.clone(), QUIET).watch()).await
+        };
+        assert_eq!(session.settings.home_banner(), HomeBanner::Continue);
+        let usual = load().await;
+        assert_eq!((top(&usual).unwrap().0, asked_for_the_banner(&fake)), (From::Resume, [1, 0, 0, 0]));
+        // A word of another program.
+        session.settings.set("homeBanner", Some("everything"), true);
+        assert_eq!((top(&load().await), asked_for_the_banner(&fake)), (top(&usual), [1, 0, 0, 0]));
+
+        session.settings.set_home_banner(HomeBanner::Newest);
+        let newest = load().await;
+        assert_eq!((top(&newest).unwrap().0, asked_for_the_banner(&fake)), (From::Newest, [0, 0, 0, 1]));
+        let asked = fake.seen().into_iter().find(|r| r.path == "/Items/Latest" && r.query.contains("includeItemTypes")).unwrap();
+        assert!(asked.query.contains(USER_ID) && !asked.query.contains("parentId"), "{}", asked.query);
+
+        session.settings.set_home_banner(HomeBanner::Off);
+        fake.clear();
+        let home = Home::with(session.clone(), QUIET);
+        assert!(!home.watch().borrow().spotlight_pending, "no place is kept for it");
+        let none = loaded(&mut home.watch()).await;
+        assert_eq!((top(&none), none.spotlight_pending, asked_for_the_banner(&fake)), (None, false, [0; 4]));
+        assert_eq!(ids(&none), ids(&usual));
+        assert_eq!(session.settings.get("homeBanner", true).as_deref(), Some("off"));
+    });
+}
+
+#[test]
+fn the_newest_without_a_wide_picture_is_passed_over() {
+    run(async {
+        let fake = fake_server::start(0).await;
+        let session = signed_in(&fake).await;
+        session.settings.set_home_banner(HomeBanner::Newest);
+        let film = |id: &str, wide: &[&str]| json!({ "Id": id, "Name": id, "Type": "Movie", "BackdropImageTags": wide });
+        let of_all = Rule { path: "/Items/Latest?includeItemTypes".into(), ..Default::default() };
+        fake.rule(Rule { answer: Answer::Json(json!([film("a", &[]), film("b", &["tag"]), film("c", &["tag"])])), ..of_all.clone() });
+        let home = Home::with(session, QUIET);
+        let s = loaded(&mut home.watch()).await;
+        assert_eq!(s.spotlight.unwrap().item.id.as_deref(), Some("b"));
+        // None at all: no banner, and nothing is wrong.
+        fake.rule(Rule { answer: Answer::Json(json!([film("a", &[])])), ..of_all.clone() });
+        home.refresh();
+        let s = until(&mut home.watch(), "the banner to go", |s| s.spotlight.is_none() && !s.loading).await;
+        assert!(!s.spotlight_pending && s.problem.is_none() && !s.rows.is_empty());
+    });
+}
+
+#[test]
+fn the_banner_goes_and_comes_back_as_it_is_set() {
+    run(async {
+        let folder = folder("banner");
+        let fake = fake_server::start(0).await;
+        let session = signed_in(&fake).await;
+        let home = Home::kept(session.clone(), QUIET, folder.clone());
+        let mut watch = home.watch();
+        assert!(loaded(&mut watch).await.spotlight.is_some());
+        soon("the copy", || copies(&folder) == 1).await;
+        session.settings.set_home_banner(HomeBanner::Off);
+        until(&mut watch, "the banner to go", |s| s.spotlight.is_none()).await;
+        session.settings.set_home_banner(HomeBanner::Newest);
+        until(&mut watch, "the newest", |s| s.spotlight.as_ref().is_some_and(|t| t.from == From::Newest)).await;
+        loaded(&mut watch).await;
+        home.forget();
+        soon("nothing", || copies(&folder) == 0).await;
+
+        // Switched off elsewhere since the last start: the copy still has one.
+        session.settings.set_home_banner(HomeBanner::Continue);
+        let home = Home::kept(session.clone(), QUIET, folder.clone());
+        loaded(&mut home.watch()).await;
+        soon("the copy", || copies(&folder) == 1).await;
+        drop(home);
+        session.settings.set_home_banner(HomeBanner::Off);
+        fake.rule(Rule { path: "/UserViews".into(), answer: Answer::Never, ..Default::default() });
+        let home = Home::kept(session, QUIET, folder.clone());
+        let s = until(&mut home.watch(), "the copy", |s| !s.rows.is_empty()).await;
+        assert!(s.spotlight.is_none() && !s.spotlight_pending);
+        let _ = std::fs::remove_dir_all(&folder);
     });
 }
 

@@ -84,8 +84,8 @@ fn changed(user: UserDto, changes: &[Change]) -> UserDto {
 /// What the pages have to do when this setting is another one.
 fn follows(name: &str) -> Option<News> {
     match name {
-        "hideSpoilers" | "enableBackdrops" | "detailsBanner" => Some(News::Look),
-        "libraryPageSize" | "maxDaysForNextUp" | "enableRewatchingInNextUp" | "useEpisodeImagesInNextUpAndResume" => Some(News::Arranged),
+        "hideSpoilers" | "enableBackdrops" | "detailsBanner" | "datetimelocale" => Some(News::Look),
+        "homeBanner" | "libraryPageSize" | "maxDaysForNextUp" | "enableRewatchingInNextUp" | "useEpisodeImagesInNextUpAndResume" => Some(News::Arranged),
         _ => name.starts_with("homesection").then_some(News::Arranged),
     }
 }
