@@ -9,6 +9,7 @@ mod endings;
 mod finder;
 #[cfg(target_os = "linux")]
 mod gl;
+mod group_clicks;
 mod info;
 mod lines;
 mod look;
