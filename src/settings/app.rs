@@ -45,6 +45,19 @@ pub enum PlayerWheel {
     Nothing,
 }
 
+/// The colours that the program can be in: the name that is kept, and the one colour that all others
+/// are made from. The first one is the usual one.
+pub const PALETTES: [(&str, u32); 8] = [
+    ("Purple", 0x6750A4),
+    ("Blue", 0x0B57D0),
+    ("Teal", 0x006A6A),
+    ("Green", 0x386A20),
+    ("Yellow", 0x7C5800),
+    ("Orange", 0x9C4323),
+    ("Red", 0xB3261E),
+    ("Pink", 0x984061),
+];
+
 /// How large the pictures of cards are, in lists and in rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -230,6 +243,26 @@ impl AppSettings {
     pub fn set_color_style(&self, v: ColorStyle) {
         let v = serde_json::to_value(v).ok();
         self.set("essefin-color-style", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-palette`: a name of [`PALETTES`] and its colour.
+    pub fn palette(&self) -> (&'static str, u32) {
+        let name = self.get("essefin-palette", None);
+        PALETTES.into_iter().find(|(n, _)| name.as_deref() == Some(n)).unwrap_or(PALETTES[0])
+    }
+    /// Set `essefin-palette`.
+    pub fn set_palette(&self, name: &str) {
+        self.set("essefin-palette", Some(name), None);
+    }
+
+    /// `essefin-picture-colours` (default true): a page with a large picture has the colour of that
+    /// instead.
+    pub fn picture_colours(&self) -> bool {
+        self.get_bool("essefin-picture-colours", true)
+    }
+    /// Set `essefin-picture-colours`.
+    pub fn set_picture_colours(&self, v: bool) {
+        self.set_bool("essefin-picture-colours", v);
     }
 
     /// `essefin-picture-size`: `small`, `normal` (default), `large` or `very-large`.
@@ -542,6 +575,20 @@ mod tests {
         }
         s.set("essefin-color-style", Some("purple"), None);
         assert_eq!(s.color_style(), ColorStyle::Mono);
+    }
+
+    #[test]
+    fn the_colours_are_the_usual_ones_unless_chosen() {
+        let s = AppSettings::default();
+        assert_eq!((s.palette(), s.picture_colours()), (("Purple", 0x6750A4), true));
+        for palette in PALETTES {
+            s.set_palette(palette.0);
+            assert_eq!((s.palette(), s.get("essefin-palette", None).as_deref()), (palette, Some(palette.0)));
+        }
+        s.set_palette("Beige");
+        assert_eq!(s.palette(), PALETTES[0]);
+        s.set_picture_colours(false);
+        assert_eq!((s.picture_colours(), s.get("essefin-picture-colours", None).as_deref()), (false, Some("false")));
     }
 
     #[test]

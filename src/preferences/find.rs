@@ -11,6 +11,8 @@ const WORDS: &[(&str, &str)] = &[
     ("main.fullscreen", "fullscreen whole screen window start"),
     ("theme", "dark light colour color appearance"),
     ("colorStyle", "colour color palette"),
+    ("palette", "colours palette accent theme"),
+    ("pictureColours", "colours artwork poster background accent dynamic"),
     ("pictureSize", "posters covers cards bigger larger smaller zoom grid columns"),
     ("homeBanner", "spotlight large big picture top hero"),
     ("wideHome", "margins whole full screen stretch broad"),

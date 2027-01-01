@@ -6,7 +6,7 @@ use essefin_engine::jellyfin::account::Saving;
 use essefin_engine::jellyfin::home::sections::From;
 use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
 use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find, updates};
-use essefin_engine::settings::app::{AppSettings, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
+use essefin_engine::settings::app::{AppSettings, PALETTES, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
 use essefin_engine::settings::desktop::DesktopSettings;
 use essefin_engine::settings::user::HomeBanner;
 use essefin_engine::text::Texts;
@@ -250,6 +250,24 @@ fn looks(app: &AppSettings, id: &str) -> (Value, Vec<String>) {
 
 fn is_found(app: &AppSettings, words: &str, id: &str) {
     assert!(find(&[preferences::appearance(app, texts())], words).iter().any(|f| f.row.id == id), "{words}");
+}
+
+#[test]
+fn the_colours_of_the_program_can_be_chosen() {
+    let app = AppSettings::default();
+    let (now, names) = looks(&app, "palette");
+    assert_eq!((now, names), (json!("Purple"), PALETTES.map(|(name, _)| name.to_owned()).to_vec()));
+    assert_eq!(looks(&app, "pictureColours").0, json!(true));
+    preferences::set_appearance(&app, texts(), "palette", &json!("Teal"));
+    preferences::set_appearance(&app, texts(), "pictureColours", &json!(false));
+    assert_eq!((app.palette(), looks(&app, "palette").0), (("Teal", 0x006A6A), json!("Teal")));
+    assert!(!app.picture_colours() && looks(&app, "pictureColours").0 == json!(false));
+    // Not one of them.
+    preferences::set_appearance(&app, texts(), "palette", &json!("Beige"));
+    assert_eq!(app.palette().0, "Teal");
+    is_found(&app, "accent colour", "palette");
+    is_found(&app, "orange", "palette");
+    is_found(&app, "artwork colours", "pictureColours");
 }
 
 #[test]
