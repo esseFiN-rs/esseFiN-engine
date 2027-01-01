@@ -24,6 +24,7 @@ mod subtitle_match;
 pub mod subtitle_offset;
 pub mod subtitle_look;
 pub mod subtitle_style;
+pub mod together;
 pub mod track_rules;
 pub mod trailers;
 pub mod trickplay;

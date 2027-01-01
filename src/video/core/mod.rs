@@ -181,6 +181,10 @@ impl Task {
         Self(Some(tokio::task::spawn_local(work).abort_handle()))
     }
 
+    pub fn is_over(&self) -> bool {
+        self.0.as_ref().is_none_or(|t| t.is_finished())
+    }
+
     /// It is done even when nobody keeps it.
     pub fn let_go(mut self) {
         self.0 = None;
