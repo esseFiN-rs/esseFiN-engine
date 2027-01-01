@@ -134,15 +134,17 @@ fn is_navigation_key(name: &str) -> bool {
 
 /// The `down` entry a key release belongs to. The release can differ from the press: it may follow
 /// the modifiers at release time, so Shift+A released after Shift arrives as `a` and Shift+1 (`!`)
-/// as `1`. Of a sign Linux does not say that Shift was down, so each may have been typed with it.
+/// as `1`. Of a sign Linux does not say that Shift was down, so each may have been typed with it;
+/// but not on a key that types a plain letter.
 fn released_entry(down: &[(String, String, KeyMods)], name: &str, m: KeyMods) -> Option<usize> {
     let one = |t: &str| t.chars().count() == 1;
     let sign = |t: &str| t.to_lowercase() == t.to_uppercase();
+    let letter = name.chars().all(|c| c.is_ascii_alphabetic());
     down.iter()
         .rposition(|(t, _, _)| t == name)
         .or_else(|| down.iter().rposition(|(t, _, _)| t.to_lowercase() == name.to_lowercase()))
         // A printable key pressed with Shift, released after Shift.
-        .or_else(|| (one(name) && !m.shift).then(|| down.iter().rposition(|(t, _, dm)| one(t) && (dm.shift || sign(t)))).flatten())
+        .or_else(|| (one(name) && !m.shift).then(|| down.iter().rposition(|(t, _, dm)| one(t) && (dm.shift || sign(t) && !letter))).flatten())
 }
 
 #[cfg(test)]
@@ -168,6 +170,9 @@ mod tests {
             assert_eq!(released_entry(&down, key, NONE), Some(1), "{sign}");
             assert_eq!(released_entry(&down[2..], key, NONE), None, "a letter is no sign");
         }
+        // Another key is tapped while that of a sign is held.
+        let down = [entry(".", ".", NONE)];
+        assert_eq!(released_entry(&down, "m", NONE), None);
         assert!(is_navigation_key("DOWN") && !is_navigation_key("Ctrl+DOWN") && !is_navigation_key("q"));
     }
 }
