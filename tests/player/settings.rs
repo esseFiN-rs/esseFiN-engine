@@ -239,7 +239,7 @@ fn the_window_can_start_in_full_screen() {
 
 /// What the card "Appearance" has chosen in a row, and how its choices are called.
 fn looks(app: &AppSettings, id: &str) -> (Value, Vec<String>) {
-    let row = rows(&[preferences::appearance(app, texts())]).into_iter().find(|r| r.id == id).unwrap();
+    let row = rows(&[preferences::whole_appearance(app, texts())]).into_iter().find(|r| r.id == id).unwrap();
     assert!(!row.help.is_empty() && row.help != format!("{}Help", row.label), "{id} has no help");
     match row.kind {
         Kind::Choice { options, now } => (now.map_or(Value::Null, |n| options[n].value.clone()), options.into_iter().map(|o| o.label).collect()),
@@ -249,7 +249,15 @@ fn looks(app: &AppSettings, id: &str) -> (Value, Vec<String>) {
 }
 
 fn is_found(app: &AppSettings, words: &str, id: &str) {
-    assert!(find(&[preferences::appearance(app, texts())], words).iter().any(|f| f.row.id == id), "{words}");
+    assert!(find(&[preferences::whole_appearance(app, texts())], words).iter().any(|f| f.row.id == id), "{words}");
+}
+
+#[test]
+fn the_first_start_asks_for_little() {
+    let app = AppSettings::default();
+    let ids = |page: Page| rows(&[page]).into_iter().map(|r| r.id).collect::<Vec<_>>();
+    assert_eq!(ids(preferences::appearance(&app, texts())), ["theme", "colorStyle"]);
+    assert_eq!(ids(preferences::whole_appearance(&app, texts())), ["theme", "colorStyle", "palette", "pictureColours", "pictureSize"]);
 }
 
 #[test]

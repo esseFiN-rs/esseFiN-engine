@@ -194,11 +194,18 @@ impl Drop for Inner {
 }
 
 /// How the program looks: also for somebody who is not signed in.
-pub fn appearance(app: &AppSettings, texts: &Texts) -> Page {
+pub fn whole_appearance(app: &AppSettings, texts: &Texts) -> Page {
     pages(vec![rows::appearance(app, texts)], texts).remove(0)
 }
 
-/// Sets a value of [`appearance`].
+/// What the first start asks of [`whole_appearance`].
+pub fn appearance(app: &AppSettings, texts: &Texts) -> Page {
+    let mut page = whole_appearance(app, texts);
+    page.cards.iter_mut().for_each(|card| card.rows.retain(|row| matches!(row.id.as_str(), "theme" | "colorStyle")));
+    page
+}
+
+/// Sets a value of [`whole_appearance`].
 pub fn set_appearance(app: &AppSettings, texts: &Texts, id: &str, value: &Value) {
     put(vec![rows::appearance(app, texts)], id, value);
 }
