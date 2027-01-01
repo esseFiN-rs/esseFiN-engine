@@ -30,7 +30,7 @@ impl LastWords {
     /// Everything ends now. None: nobody has anything to tell.
     pub(super) fn say(&self) -> Option<impl Future<Output = ()> + Send + use<>> {
         let told: Vec<_> = std::mem::take(&mut *self.0.lock()).iter().filter_map(|end| end()).collect();
-        (!told.is_empty()).then(|| async move {
+        (!told.is_empty()).then_some(async move {
             let all = async {
                 for one in told {
                     let _ = one.await;
