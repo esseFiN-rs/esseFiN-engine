@@ -1,12 +1,16 @@
 //! What the server hears of what plays: start, progress and stop, each in its order
 //! (PLAY-061…PLAY-066).
 
+use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use jellyfin_api::Client;
 use jellyfin_api::models::{PlayMethod, PlaybackOrder, PlaybackProgressInfo, PlaybackStopInfo, QueueItem, RepeatMode as ApiRepeat};
 use media_rules::tracks::is_own;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use super::rules::server_volume_level;
 use super::{LOOK_AGAIN, Manager, bg, mono_secs};
@@ -32,8 +36,11 @@ pub async fn bounded<T, E: std::fmt::Display>(limit: Duration, fut: impl std::fu
 /// Orders the session reports. Progress reports are fire-and-forget, so one sent just before a
 /// Stopped report (mpv flips `pause` off while unloading a paused file) could reach the server
 /// after it and re-create a ghost "now playing" session that keeps counting. Every report posts
-/// while holding the queue's lock; a Stopped report raises the epoch first, and a progress
-/// report from an older epoch that has not been sent yet is dropped.
+/// when it is its turn; a Stopped report raises the epoch first, and a progress report from an
+/// older epoch that has not been sent yet is dropped.
+///
+/// A report gets its [`Place`] on the player's thread, where the order is known: the tasks that
+/// send them run on several threads, and the one of the next Start may run first.
 ///
 /// The Stopped report never waits behind a progress report: it cancels the ones in flight (a
 /// progress report is worth nothing once playback has stopped, and one stuck on a dead connection
@@ -41,7 +48,7 @@ pub async fn bounded<T, E: std::fmt::Display>(limit: Duration, fut: impl std::fu
 /// session still playing, its position advancing).
 #[derive(Default)]
 pub struct ReportQueue {
-    lock: tokio::sync::Mutex<()>,
+    lock: Arc<Mutex<()>>,
     in_flight: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
     epoch: AtomicU64,
 }
@@ -59,9 +66,15 @@ impl ReportQueue {
         self.epoch.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// Take the queue in order (Start and Progress reports).
-    pub async fn ordered(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.lock.lock().await
+    /// The next place in the queue (Start and Progress reports).
+    pub fn place(&self) -> Place {
+        // (A task that has done much already would not be let into the line.)
+        let mut turn: Turn = Box::pin(tokio::task::unconstrained(self.lock.clone().lock_owned()));
+        // Asked for once, it stands in the line.
+        match turn.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(held) => Place::Here { _held: held },
+            Poll::Pending => Place::Waits(turn),
+        }
     }
 
     /// A progress report task: cancelled when a Stopped report is queued.
@@ -71,14 +84,37 @@ impl ReportQueue {
         v.push(task);
     }
 
-    /// Take the queue for a Stopped report: progress reports in flight are cancelled (which
-    /// releases the queue at once); anything else is waited for at most [`STOP_QUEUE_WAIT`].
-    pub async fn for_stop(&self) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+    /// The same for a Stopped report: progress reports in flight are cancelled, which lets it go
+    /// out at once. Anything else is waited for with [`Place::comes_soon`].
+    pub fn place_for_stop(&self) -> Place {
         let tasks: Vec<_> = std::mem::take(&mut *self.in_flight.lock().unwrap_or_else(|e| e.into_inner()));
         for t in &tasks {
             t.abort();
         }
-        tokio::time::timeout(STOP_QUEUE_WAIT, self.lock.lock()).await.ok()
+        self.place()
+    }
+}
+
+type Turn = Pin<Box<dyn Future<Output = OwnedMutexGuard<()>> + Send>>;
+
+/// A place in the [`ReportQueue`]. Those behind it wait until it is dropped.
+pub enum Place {
+    Waits(Turn),
+    Here { _held: OwnedMutexGuard<()> },
+}
+
+impl Place {
+    /// It is the turn of this one.
+    pub async fn comes(&mut self) {
+        if let Place::Waits(turn) = self {
+            let held = turn.await;
+            *self = Place::Here { _held: held };
+        }
+    }
+
+    /// The same, or [`STOP_QUEUE_WAIT`] is over (false). The place stays.
+    pub async fn comes_soon(&mut self) -> bool {
+        tokio::time::timeout(STOP_QUEUE_WAIT, self.comes()).await.is_ok()
     }
 }
 
@@ -178,9 +214,9 @@ impl Manager {
         }
         log::info!("report start: item {} at {:.1} s", p.item_id.as_deref().unwrap_or("?"), ticks_to_secs(p.position_ticks.unwrap_or(0)));
         let reports = self.reports.clone();
-        let epoch = reports.epoch();
+        let (epoch, mut place) = (reports.epoch(), reports.place());
         let sent = bg(async move {
-            let _order = reports.ordered().await;
+            place.comes().await;
             if reports.epoch() != epoch {
                 return Ok(());
             }
@@ -210,9 +246,9 @@ impl Manager {
         }
         let body = self.report_body(&p, Some(event), with_queue);
         let reports = self.reports.clone();
-        let epoch = reports.epoch();
+        let (epoch, mut place) = (reports.epoch(), reports.place());
         let task = tokio::spawn(async move {
-            let _order = reports.ordered().await;
+            place.comes().await;
             if reports.epoch() != epoch {
                 return;
             }
@@ -256,7 +292,7 @@ impl Manager {
     }
 
     /// Nothing is playing any more when this returns; what it gives is over when the server knows.
-    /// Reports that come later wait for it by themselves ([`ReportQueue`]).
+    /// Reports that come later wait for it by themselves ([`ReportQueue`]), whenever it is sent.
     pub(super) fn begin_stop(&self, next_media_type: Option<String>, close_live: bool) -> Option<impl Future<Output = bool> + use<>> {
         let api = (self.deps.api)()?;
         let (body, ok) = self.stop_body(next_media_type)?;
@@ -272,18 +308,18 @@ impl Manager {
             i.now = None;
         }
         self.reports.bump();
+        let place = ok.then(|| self.reports.place_for_stop());
         let live = body.live_stream_id.clone().filter(|_| close_live);
         log::info!("report stopped: {:.1} s{}", ticks_to_secs(body.position_ticks.unwrap_or(0)), if ok { "" } else { " (never started; not sent)" });
         let this = self.clone();
-        Some(async move { this.send_stop(api, body, ok, live).await })
+        Some(async move { this.send_stop(api, body, place, live).await })
     }
 
-    async fn send_stop(&self, api: Client, body: PlaybackStopInfo, ok: bool, live: Option<String>) -> bool {
-        if ok {
-            let (api2, reports) = (api.clone(), self.reports.clone());
+    async fn send_stop(&self, api: Client, body: PlaybackStopInfo, place: Option<Place>, live: Option<String>) -> bool {
+        if let Some(mut place) = place {
+            let api2 = api.clone();
             let sent = bg(async move {
-                // Progress reports in flight are cancelled: the Stopped report goes out now.
-                let _order = reports.for_stop().await;
+                place.comes_soon().await;
                 let mut r = bounded(REPORT_TIMEOUT, api2.report_playback_stopped(&body)).await;
                 if r.is_err() {
                     // One retry: the first attempt may have hit a connection that just died.
@@ -328,7 +364,7 @@ impl Manager {
         self.ask();
         let quiet = self.quiet_transcode();
         let told = (self.deps.api)().zip(self.stop_body(None));
-        let reports = self.reports.clone();
+        let started = told.as_ref().is_some_and(|(_, (_, started))| *started);
         {
             let mut i = self.inner.borrow_mut();
             i.play_next_after_ended = false;
@@ -339,15 +375,16 @@ impl Manager {
                 i.start.reporting += 1;
                 i.progress_timer = None;
                 i.now = None;
-                reports.bump();
+                self.reports.bump();
             }
         }
+        let place = started.then(|| self.reports.place_for_stop());
         self.player.stop();
         // (It goes on beyond the limit, as long as the program does.)
-        let own = told.map(|(api, (body, started))| tokio::spawn(async move {
+        let own = told.map(|(api, (body, _))| tokio::spawn(async move {
             let live = body.live_stream_id.clone();
-            if started {
-                let _order = reports.for_stop().await;
+            if let Some(mut place) = place {
+                place.comes_soon().await;
                 if let Err(e) = bounded(REPORT_TIMEOUT, api.report_playback_stopped(&body)).await {
                     log::warn!("report stopped on exit: {e}");
                 }
@@ -427,6 +464,8 @@ async fn post_json(api: &Client, path: &str, body: &serde_json::Value) -> anyhow
 mod tests {
     use std::time::Instant;
 
+    use futures_util::FutureExt;
+
     use super::*;
 
     /// A server that accepts the connection and never answers (a connection that died silently).
@@ -479,16 +518,16 @@ mod tests {
             let queue: &'static ReportQueue = Box::leak(Box::new(ReportQueue::default()));
             let http = reqwest::Client::new();
             // A progress report on a dead connection holds the queue (bounded at 12 s in the app).
+            let mut place = queue.place();
             let progress = tokio::spawn(async move {
-                let _order = queue.ordered().await;
+                place.comes().await;
                 bounded(Duration::from_secs(12), http.post(format!("http://{addr}/Sessions/Playing/Progress")).body("{}").send()).await
             });
             queue.track(progress.abort_handle());
             tokio::time::sleep(Duration::from_millis(50)).await;
             let started = Instant::now();
-            let order = queue.for_stop().await;
             // The Stopped report has the queue at once (not after the hung report times out).
-            assert!(order.is_some());
+            assert!(queue.place_for_stop().comes_soon().await);
             assert!(started.elapsed() < Duration::from_millis(500), "{:?}", started.elapsed());
             assert!(progress.await.unwrap_err().is_cancelled());
             server.abort();
@@ -502,20 +541,47 @@ mod tests {
         rt.block_on(async {
             let queue: &'static ReportQueue = Box::leak(Box::new(ReportQueue::default()));
             // The Start report (not cancellable) holds the queue for 300 ms: Stopped follows it.
+            let mut place = queue.place();
             let start = tokio::spawn(async move {
-                let _order = queue.ordered().await;
+                place.comes().await;
                 tokio::time::sleep(Duration::from_millis(300)).await;
             });
             tokio::task::yield_now().await;
             let t = Instant::now();
-            assert!(queue.for_stop().await.is_some());
+            assert!(queue.place_for_stop().comes_soon().await);
             assert!(t.elapsed() >= Duration::from_millis(250), "{:?}", t.elapsed());
             start.await.unwrap();
             // One that never ends: Stopped goes out after STOP_QUEUE_WAIT anyway.
-            let _held = queue.ordered().await;
+            let held = queue.place();
             let t = Instant::now();
-            assert!(queue.for_stop().await.is_none());
+            let mut stop = queue.place_for_stop();
+            assert!(!stop.comes_soon().await);
             assert!(t.elapsed() >= STOP_QUEUE_WAIT && t.elapsed() < STOP_QUEUE_WAIT + Duration::from_secs(1), "{:?}", t.elapsed());
+            // While it does, the next Start still waits for it, and no longer.
+            let mut next = queue.place();
+            drop(held);
+            assert!(next.comes().now_or_never().is_none());
+            drop(stop);
+            next.comes().await;
+        });
+    }
+
+    /// The task of the later one runs first.
+    #[test]
+    fn reports_go_out_in_the_order_they_were_made() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let queue = ReportQueue::default();
+            let (mut stop, mut start) = (queue.place_for_stop(), queue.place());
+            assert!(start.comes().now_or_never().is_none(), "the one before has not been sent");
+            assert!(stop.comes_soon().await);
+            assert!(start.comes().now_or_never().is_none(), "it is being sent");
+            drop(stop);
+            start.comes().await;
+            // One that is never sent holds nobody up.
+            let (given_up, mut last) = (queue.place(), queue.place());
+            drop((start, given_up));
+            last.comes().await;
         });
     }
 

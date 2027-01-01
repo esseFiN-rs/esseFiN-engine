@@ -142,7 +142,7 @@ fn who_closes_the_player_can_come_back() {
 
         s.player.leave();
         s.until("closed", |p| !p.open && p.group.is_none()).await;
-        assert!(!group(s).following && group(s).group.is_some());
+        until("the group to go on without", || !group(s).following && group(s).group.is_some()).await;
         sleep(Duration::from_millis(1500)).await;
         assert!(!ben.now().paused && ben.now().open, "the others play on");
 

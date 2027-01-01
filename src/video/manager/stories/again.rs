@@ -427,3 +427,23 @@ fn a_film_of_a_group_ends_once_for_who_leaves_then() {
         assert_eq!((s.stopped(), s.count(|e| matches!(e, PlaybackEvent::Stopped { next: false })), s.queue().1), (1, 1, 0));
     });
 }
+
+/// The task that tells the stop runs late, as on a busy computer: the next start waits for it.
+#[test]
+fn the_next_start_is_told_after_the_stop_however_late_that_is() {
+    tell(async |s| {
+        let url = Film::new(60).url;
+        (1..=2).for_each(|n| s.film(n, &url));
+        let order = || s.told().into_iter().filter(|t| t != "POST Playing/Progress").collect::<Vec<_>>();
+        s.pm.play(vec![item(1, 60)], PlayOptions::default());
+        s.until("the first report", |_| order().len() == 1).await;
+        let stop = s.pm.begin_stop(None, true).unwrap();
+        s.pm.play(vec![item(2, 60)], PlayOptions::default());
+        s.until("the second film", |s| s.pm.now_playing().is_some_and(|n| n.started) && s.position() > 0.5).await;
+        assert_eq!(order(), ["POST Playing"], "the stop has not been told");
+        stop.await;
+        s.until("the second report", |_| order().len() == 3).await;
+        assert_eq!(order(), ["POST Playing", "POST Playing/Stopped", "POST Playing"]);
+        s.pm.stop();
+    });
+}
