@@ -9,7 +9,7 @@ use super::desktop::{self, Desktop};
 use super::home::{self, Libraries};
 use super::{Ask, Choice, Kind, Row, Tab, same};
 use crate::jellyfin::session::Session;
-use crate::settings::app::{AppSettings, CONTROLS_STAY, PlayerControls, PlayerRightClick, PlayerWheel};
+use crate::settings::app::{AppSettings, CONTROLS_STAY, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
 use crate::settings::desktop::DesktopSettings;
 use crate::settings::user::UserSettings;
 use crate::settings::{ColorStyle, ThemeChoice};
@@ -141,10 +141,12 @@ pub fn appearance(app: &AppSettings, texts: &Texts) -> Group {
         (C::Vibrant, "ColorStyleVibrant"),
         (C::Expressive, "ColorStyleExpressive"),
     ];
-    let (a, b) = (app.clone(), app.clone());
+    let sizes = [(PictureSize::Small, "Small"), (PictureSize::Normal, "Normal"), (PictureSize::Large, "Large"), (PictureSize::VeryLarge, "VeryLarge")];
+    let (a, b, c) = (app.clone(), app.clone(), app.clone());
     let items = vec![
         named(texts, ("theme", "LabelTheme"), &themes, app.theme(), move |v| a.set_theme(v)),
         named(texts, ("colorStyle", "LabelColorStyle"), &styles, app.color_style(), move |v| b.set_color_style(v)),
+        named(texts, ("pictureSize", "LabelPictureSize"), &sizes, app.picture_size(), move |v| c.set_picture_size(v)),
     ];
     Group { tab: Tab::Appearance, title: texts.tr("HeaderAppearance"), note: String::new(), items }
 }

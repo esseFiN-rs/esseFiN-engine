@@ -5,7 +5,7 @@ use std::sync::Arc;
 use essefin_engine::jellyfin::account::Saving;
 use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
 use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find, updates};
-use essefin_engine::settings::app::{PlayerControls, PlayerRightClick, PlayerWheel};
+use essefin_engine::settings::app::{AppSettings, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
 use essefin_engine::settings::desktop::DesktopSettings;
 use essefin_engine::text::Texts;
 use essefin_engine::updates::{Program, State, Updates};
@@ -227,6 +227,31 @@ fn the_window_can_start_in_full_screen() {
     preferences::set_window(&settings, texts, "main.fullscreen", &json!(true));
     assert!(settings.get_bool("main", "fullscreen"));
     assert_eq!(row().kind, Kind::Switch(true));
+}
+
+/// What the card "Appearance" has chosen in a row, and how its choices are called.
+fn looks(app: &AppSettings, id: &str) -> (Value, Vec<String>) {
+    let row = rows(&[preferences::appearance(app, texts())]).into_iter().find(|r| r.id == id).unwrap();
+    assert!(!row.help.is_empty() && row.help != format!("{}Help", row.label), "{id} has no help");
+    match row.kind {
+        Kind::Choice { options, now } => (now.map_or(Value::Null, |n| options[n].value.clone()), options.into_iter().map(|o| o.label).collect()),
+        Kind::Switch(on) => (json!(on), Vec::new()),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn is_found(app: &AppSettings, words: &str, id: &str) {
+    assert!(find(&[preferences::appearance(app, texts())], words).iter().any(|f| f.row.id == id), "{words}");
+}
+
+#[test]
+fn how_large_pictures_are_can_be_chosen() {
+    let app = AppSettings::default();
+    assert_eq!(looks(&app, "pictureSize"), (json!("normal"), ["Small", "Normal", "Large", "Very large"].map(String::from).to_vec()));
+    preferences::set_appearance(&app, texts(), "pictureSize", &json!("very-large"));
+    assert_eq!((app.picture_size(), looks(&app, "pictureSize").0), (PictureSize::VeryLarge, json!("very-large")));
+    is_found(&app, "larger posters", "pictureSize");
+    is_found(&app, "bigger covers", "pictureSize");
 }
 
 #[test]

@@ -45,6 +45,30 @@ pub enum PlayerWheel {
     Nothing,
 }
 
+/// How large the pictures of cards are, in lists and in rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PictureSize {
+    Small,
+    #[default]
+    Normal,
+    Large,
+    VeryLarge,
+}
+
+impl PictureSize {
+    /// A length of a card in this size, in whole pixels. `normal`: how long it is otherwise.
+    pub fn of(self, normal: f32) -> f32 {
+        let factor = match self {
+            PictureSize::Small => 0.8,
+            PictureSize::Normal => 1.0,
+            PictureSize::Large => 1.25,
+            PictureSize::VeryLarge => 1.5,
+        };
+        (normal * factor).round()
+    }
+}
+
 /// The controls over a video can go after so many seconds.
 pub const CONTROLS_STAY: [u64; 4] = [2, 3, 5, 10];
 
@@ -206,6 +230,16 @@ impl AppSettings {
     pub fn set_color_style(&self, v: ColorStyle) {
         let v = serde_json::to_value(v).ok();
         self.set("essefin-color-style", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-picture-size`: `small`, `normal` (default), `large` or `very-large`.
+    pub fn picture_size(&self) -> PictureSize {
+        self.get("essefin-picture-size", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or_default()
+    }
+    /// Set `essefin-picture-size`.
+    pub fn set_picture_size(&self, v: PictureSize) {
+        let v = serde_json::to_value(v).ok();
+        self.set("essefin-picture-size", v.as_ref().and_then(|v| v.as_str()), None);
     }
 
     /// `essefin-welcomed`: the questions of the first start were answered (default false).
@@ -499,6 +533,21 @@ mod tests {
         }
         s.set("essefin-color-style", Some("purple"), None);
         assert_eq!(s.color_style(), ColorStyle::Mono);
+    }
+
+    #[test]
+    fn pictures_are_as_large_as_ever_unless_chosen() {
+        let s = AppSettings::default();
+        assert_eq!(s.picture_size(), PictureSize::Normal);
+        // The widths of the cards.
+        let widths = [376.0, 264.0, 240.0, 184.0, 168.0, 152.0, 128.0];
+        assert_eq!(widths.map(|w| PictureSize::Normal.of(w)), widths);
+        for (v, name, of_152) in [(PictureSize::Small, "small", 122.0), (PictureSize::Large, "large", 190.0), (PictureSize::VeryLarge, "very-large", 228.0)] {
+            s.set_picture_size(v);
+            assert_eq!((s.picture_size(), s.get("essefin-picture-size", None).as_deref(), v.of(152.0)), (v, Some(name), of_152));
+        }
+        s.set("essefin-picture-size", Some("huge"), None);
+        assert_eq!(s.picture_size(), PictureSize::Normal);
     }
 
     #[test]

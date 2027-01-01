@@ -11,6 +11,7 @@ const WORDS: &[(&str, &str)] = &[
     ("main.fullscreen", "fullscreen whole screen window start"),
     ("theme", "dark light colour color appearance"),
     ("colorStyle", "colour color palette"),
+    ("pictureSize", "posters covers cards bigger larger smaller zoom grid columns"),
     ("viewOrder", "arrange sort libraries move"),
     ("hidePlayedInLatest", "watched recently added"),
     ("libraryPageSize", "pagination pages endless scroll"),
