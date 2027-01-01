@@ -14,7 +14,8 @@ use essefin_engine::jellyfin::route::{DetailsTarget, Route};
 use essefin_engine::jellyfin::search::{Scope, Search};
 use essefin_engine::jellyfin::session::Session;
 use essefin_engine::jellyfin::start::{self, Trailers};
-use fake_server::{Answer, Fake, Rule, USER_ID};
+use essefin_engine::text::is_known;
+use fake_server::{Answer, Fake, Rule, TOKEN, USER_ID};
 use jellyfin_api::models::{BaseItemDto, BaseItemKind as K, MediaUrl};
 use serde_json::{Value, json};
 
@@ -134,6 +135,22 @@ fn ways_and_starts() {
         assert!(matches!(m.choose(Action::Reveal).await, Chosen::Done));
         assert!(!session.is_hidden(&m.item));
         assert!(!offers(&menu(&session, m.item.clone(), Options::default()).await, Action::Reveal));
+    });
+}
+
+/// Whoever copies the address of the stream gives away their sign-in with it, and is told so.
+#[test]
+fn a_copied_address_says_whether_it_holds_the_sign_in() {
+    run(async {
+        let fake = server().await;
+        let session = signed_in(&fake).await;
+        let env = Env { sharing: true, ..Default::default() };
+        let m = item_menu::open_within(session, card(100, K::Movie), Options::details(None), &env, Duration::from_secs(5)).await;
+        let Chosen::Copy { text, secret } = m.choose(Action::CopyStream).await else { panic!("nothing to copy") };
+        assert!(secret && text.contains(TOKEN));
+        let Chosen::Copy { text, secret } = m.choose(Action::Share).await else { panic!("nothing to share") };
+        assert!(!secret && !text.contains(TOKEN) && text.contains(&format!("details?id={}", id(100))), "{text}");
+        assert!(["CopyStreamURLHoldsSignIn", "LinkCopied"].iter().all(|key| is_known(key)));
     });
 }
 

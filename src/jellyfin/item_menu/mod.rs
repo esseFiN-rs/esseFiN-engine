@@ -67,8 +67,13 @@ pub enum Chosen {
     ForgetShow,
     Select,
     Open(Route),
-    /// Into the clipboard; say "CopyStreamURLSuccess" then. Where that fails, show it.
-    Copy(String),
+    /// Into the clipboard; say "LinkCopied" then, or "CopyStreamURLHoldsSignIn" for a secret one.
+    /// Where that fails, show it.
+    Copy {
+        text: String,
+        /// Whoever has it can act as this user: never write it down.
+        secret: bool,
+    },
     MediaInfo(Vec<MediaSourceInfo>),
     AskDelete(Delete),
     AskRefresh(Refresh),
@@ -193,14 +198,12 @@ impl Menu {
             Action::ClearQueue => Chosen::ClearQueue,
             Action::Queue | Action::QueueNext => Chosen::Queue { item: item.clone(), next: action == Action::QueueNext },
             Action::Select => Chosen::Select,
-            Action::CopyStream => Chosen::Copy(s.client.get_download_url(&self.id())),
+            Action::CopyStream => Chosen::Copy { text: s.client.get_download_url(&self.id()), secret: true },
             Action::Share => match s.client.base_url() {
-                Some(base) => Chosen::Copy(format!(
-                    "{}/web/#/details?id={}&serverId={}",
-                    base.as_str().trim_end_matches('/'),
-                    self.id(),
-                    item.server_id.as_deref().unwrap_or_default()
-                )),
+                Some(base) => {
+                    let (base, server) = (base.as_str().trim_end_matches('/'), item.server_id.as_deref().unwrap_or_default());
+                    Chosen::Copy { text: format!("{base}/web/#/details?id={}&serverId={server}", self.id()), secret: false }
+                }
                 None => Chosen::Nothing,
             },
             Action::MoreMediaInfo => self.media_info().await,
