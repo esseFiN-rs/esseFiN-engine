@@ -10,6 +10,7 @@ mod desktop;
 mod find;
 mod home;
 pub mod japanese;
+pub mod pictures;
 mod rows;
 pub mod updates;
 

@@ -122,6 +122,9 @@ pub const UP_NEXT_LEADS: [u64; 4] = [15, 30, 60, 90];
 /// The button that skips a segment can stay for so many seconds.
 pub const SKIP_SHOWN: [u64; 3] = [5, 8, 15];
 
+/// So many megabytes pictures of the server can take on the disk; 0: none are kept.
+pub const PICTURE_STORES: [u64; 6] = [256, 512, 1024, 2048, 4096, 0];
+
 /// JS `parseInt(value, 10)`: optional leading whitespace and sign, then leading digits.
 pub fn parse_int_js(value: &str) -> Option<i64> {
     let s = value.trim_start();
@@ -312,6 +315,15 @@ impl AppSettings {
     /// Set `essefin-skip-shown`.
     pub fn set_skip_shown_secs(&self, v: Option<u64>) {
         self.set("essefin-skip-shown", Some(&v.map_or_else(|| "segment".to_owned(), |v| v.to_string())), None);
+    }
+
+    /// `essefin-picture-store`: one of [`PICTURE_STORES`] (default 1024).
+    pub fn picture_store_mb(&self) -> u64 {
+        self.get("essefin-picture-store", None).and_then(|v| v.parse().ok()).filter(|v| PICTURE_STORES.contains(v)).unwrap_or(1024)
+    }
+    /// Set `essefin-picture-store`.
+    pub fn set_picture_store_mb(&self, v: u64) {
+        self.set("essefin-picture-store", Some(&v.to_string()), None);
     }
 
     /// `essefin-color-style`: `mono` (default), `faithful`, `tonal`, `vibrant` or `expressive`.
@@ -773,6 +785,18 @@ mod tests {
         s.set("essefin-up-next-lead", Some("3000"), None);
         s.set("essefin-skip-shown", Some("0"), None);
         assert_eq!((s.up_next_lead_secs(), s.skip_shown_secs()), (None, Some(8)));
+    }
+
+    #[test]
+    fn pictures_may_take_a_gigabyte_unless_chosen() {
+        let s = AppSettings::default();
+        assert_eq!(s.picture_store_mb(), 1024);
+        for mb in PICTURE_STORES {
+            s.set_picture_store_mb(mb);
+            assert_eq!((s.picture_store_mb(), s.get("essefin-picture-store", None)), (mb, Some(mb.to_string())));
+        }
+        s.set("essefin-picture-store", Some("-1"), None);
+        assert_eq!(s.picture_store_mb(), 1024);
     }
 
     #[test]

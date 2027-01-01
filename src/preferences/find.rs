@@ -36,6 +36,8 @@ const WORDS: &[(&str, &str)] = &[
     ("enableNextVideoInfoOverlay", "next episode up next"),
     ("upNextLead", "credits countdown seconds earlier later"),
     ("skipShown", "intro outro seconds overlay"),
+    ("pictureStore", "cache disk storage space megabytes artwork posters"),
+    ("clearPictures", "delete empty cache disk storage free space"),
     ("groupRejoins", "syncplay group"),
     ("groupSigns", "syncplay group"),
     ("textSize", "font size bigger smaller"),
