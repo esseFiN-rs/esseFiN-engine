@@ -449,19 +449,27 @@ struct File {
 }
 
 /// The newest release after `version`. Those with a hyphen are only for who has one already.
+///
+/// One whose files are not there is none yet: they are built only after its tag, and the checksums
+/// come last. Without a `file` (nothing is built for this system) it is told of all the same.
 fn newest(list: &str, version: &str, file: Option<&str>) -> anyhow::Result<Option<Offer>> {
     let all: Vec<Release> = serde_json::from_str(list).context("reading the list of releases")?;
     let here = Version::parse(version).context("this copy has no readable version")?;
     let newer = all.into_iter().filter(|r| !r.draft).filter_map(|r| Some((Version::parse(&r.tag_name)?, r)));
     let newer = newer.filter(|(v, _)| *v > here && (here.pre.is_some() || v.pre.is_none()));
-    Ok(newer.max_by(|a, b| a.0.cmp(&b.0)).map(|(_, release)| {
+    let offers = newer.filter_map(|(v, release)| {
         let find = |name: &str| release.assets.iter().find(|a| a.name == name);
-        let file = file.and_then(|name| {
-            let (file, sums) = (find(name)?, find(SUMS)?);
-            Some(File { name: name.to_owned(), address: file.browser_download_url.clone(), size: file.size, sums: sums.browser_download_url.clone() })
-        });
-        Offer { version: release.tag_name.trim_start_matches('v').to_owned(), file }
-    }))
+        let sums = find(SUMS)?;
+        let file = match file {
+            Some(name) => {
+                let file = find(name)?;
+                Some(File { name: name.to_owned(), address: file.browser_download_url.clone(), size: file.size, sums: sums.browser_download_url.clone() })
+            }
+            None => None,
+        };
+        Some((v, Offer { version: release.tag_name.trim_start_matches('v').to_owned(), file }))
+    });
+    Ok(offers.max_by(|a, b| a.0.cmp(&b.0)).map(|(_, offer)| offer))
 }
 
 #[cfg(test)]
@@ -480,7 +488,10 @@ mod tests {
     }
 
     const LIST: &str = r#"[
-        { "tag_name": "v0.0.3-beta", "prerelease": true, "assets": [] },
+        { "tag_name": "v0.0.3-beta", "prerelease": true, "assets": [
+            { "name": "essefin-linux-x86_64", "size": 71, "browser_download_url": "https://example.test/beta" },
+            { "name": "SHA256SUMS", "browser_download_url": "https://example.test/beta-sums" }
+        ] },
         { "tag_name": "v0.0.2", "assets": [
             { "name": "essefin-linux-x86_64", "size": 70, "browser_download_url": "https://example.test/linux" },
             { "name": "SHA256SUMS", "browser_download_url": "https://example.test/sums" }
@@ -504,10 +515,32 @@ mod tests {
         assert_eq!(newest(LIST, "0.0.1-beta", linux).unwrap().unwrap().version, "0.0.3-beta");
         assert!(newest(LIST, "0.0.2", linux).unwrap().is_none());
         assert!(newest(LIST, "0.0.3-beta", linux).unwrap().is_none());
-        // One without a file for this system is told of all the same.
-        let offer = newest(LIST, "0.0.1", Some("essefin-macos-arm64")).unwrap().unwrap();
+        // Nothing is ever built for this system: whoever built it is told of all the same.
+        let offer = newest(LIST, "0.0.1", None).unwrap().unwrap();
         assert_eq!((offer.version.as_str(), offer.file), ("0.0.2", None));
         assert!(newest("no list", "0.0.1", None).is_err());
+    }
+
+    /// A release is there as soon as its tag is, and its files come a quarter of an hour later, the
+    /// checksums last.
+    #[test]
+    fn a_release_that_is_still_being_built_is_not_there_yet() {
+        let file = r#"{ "name": "essefin-linux-x86_64", "browser_download_url": "https://example.test/linux" }"#;
+        let sums = r#"{ "name": "SHA256SUMS", "browser_download_url": "https://example.test/sums" }"#;
+        let found = |assets: &[&str], name| {
+            let old = format!(r#"{{ "tag_name": "v0.0.2-beta", "assets": [{file}, {sums}] }}"#);
+            let list = format!(r#"[{{ "tag_name": "v0.0.3-beta", "assets": [{}] }}, {old}]"#, assets.join(","));
+            newest(&list, "0.0.1-beta", name).unwrap().map(|o| (o.version, o.file.is_some()))
+        };
+        let linux = Some("essefin-linux-x86_64");
+        let (new, old) = ("0.0.3-beta".to_owned(), "0.0.2-beta".to_owned());
+        assert_eq!(found(&[], linux), Some((old.clone(), true)));
+        assert_eq!(found(&[file], linux), Some((old.clone(), true)));
+        assert_eq!(found(&[], None), Some((old, false)));
+        assert_eq!(found(&[file, sums], linux), Some((new.clone(), true)));
+        assert_eq!(found(&[file, sums], None), Some((new, false)));
+        // It did not build for this system.
+        assert_eq!(found(&[file, sums], Some("essefin-macos-arm64")), None);
     }
 
     #[test]
