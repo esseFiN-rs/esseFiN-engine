@@ -11,8 +11,8 @@ use super::stream::{BITRATE_STAGES, bitrate_from_measurement};
 pub const CACHE_FOR: Duration = Duration::from_secs(3600);
 const TIMEOUT: Duration = Duration::from_secs(5);
 
-/// The last result of every server, by its address.
-static KNOWN: std::sync::Mutex<Vec<(String, Instant, i64)>> = std::sync::Mutex::new(Vec::new());
+/// The last result of every server, by its address, and when it came. None: it is to be measured again.
+static KNOWN: std::sync::Mutex<Vec<(String, Option<Instant>, i64)>> = std::sync::Mutex::new(Vec::new());
 /// Held while measuring: who asks at the same time gets the same result.
 static MEASURING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -29,21 +29,23 @@ fn key(api: &Client) -> String {
 }
 
 /// The last result for this server, and when it came.
-fn known(key: &str) -> Option<(Instant, i64)> {
+fn known(key: &str) -> Option<(Option<Instant>, i64)> {
     KNOWN.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, ..)| k == key).map(|(_, at, v)| (*at, *v))
+}
+
+fn is_over(at: Option<Instant>) -> bool {
+    at.is_none_or(|at| at.elapsed() >= CACHE_FOR)
 }
 
 /// Whether the connection to this server should be measured (again).
 pub fn is_old(api: &Client) -> bool {
-    known(&key(api)).is_none_or(|(at, _)| at.elapsed() >= CACHE_FOR)
+    known(&key(api)).is_none_or(|(at, _)| is_over(at))
 }
 
 /// The last result counts on until there is another, but it is measured again.
 pub fn make_old(api: &Client) {
     let key = key(api);
-    if let Some(before) = Instant::now().checked_sub(CACHE_FOR) {
-        KNOWN.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().filter(|(k, ..)| *k == key).for_each(|(_, at, _)| *at = before);
-    }
+    KNOWN.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().filter(|(k, ..)| *k == key).for_each(|(_, at, _)| *at = None);
 }
 
 /// What a start goes by without waiting: the last result, however old, and in the home network
@@ -67,7 +69,7 @@ pub async fn detect(api: &Client, in_network: bool, force: bool) -> Option<i64> 
     let last = known(&key);
     if !force
         && let Some((at, v)) = last
-        && at.elapsed() < CACHE_FOR
+        && !is_over(at)
     {
         return Some(v);
     }
@@ -98,7 +100,7 @@ pub async fn detect(api: &Client, in_network: bool, force: bool) -> Option<i64> 
     {
         let mut all = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
         all.retain(|(k, ..)| *k != key);
-        all.push((key, Instant::now(), r));
+        all.push((key, Some(Instant::now()), r));
     }
     log::info!("bitrate detection: {r} bps");
     Some(r)
@@ -165,6 +167,19 @@ mod tests {
         assert_eq!(at_once(Some(8_000_000), true), Some(140_000_000));
         assert_eq!(at_once(None, true), Some(140_000_000), "at home everything goes");
         assert_eq!(at_once(None, false), None);
+    }
+
+    /// Also on a computer that has not run for an hour yet.
+    #[test]
+    fn a_result_can_be_made_old_and_still_counts() {
+        let device = jellyfin_api::DeviceInfo { client: "t".into(), device: "t".into(), device_id: "t".into(), version: "0".into() };
+        let api = Client::new(device).unwrap();
+        api.set_base_url("http://made-old.test".parse().unwrap());
+        KNOWN.lock().unwrap().push((key(&api), Some(Instant::now()), 5_000_000));
+        assert!(!is_old(&api));
+        make_old(&api);
+        assert!(is_old(&api));
+        assert_eq!(known(&key(&api)), Some((None, 5_000_000)));
     }
 
     #[test]
