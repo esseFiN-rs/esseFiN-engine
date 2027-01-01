@@ -2722,6 +2722,7 @@
   "PlayerMissingMac": "Videos need mpv's library, and it could not be loaded. Download esseFiN again from its releases page, or install mpv with \"brew install mpv\", and start esseFiN again.",
   "PlayerMissingWindows": "Videos need mpv's library, libmpv-2.dll, and it could not be loaded. Download esseFiN again from its releases page, or put the file beside the program.",
   "PlayerNotStarted": "Videos need mpv, and it did not start: {0}",
+  "PlayerPictureLost": "The picture of this video was lost. The sound goes on.",
   "PlayerPlayNow": "Play now",
   "PlayerReset": "Player reset",
   "PlayerSecondarySubtitles": "Secondary subtitles",
