@@ -2092,6 +2092,7 @@
   "MessageNotAServer": "There is no Jellyfin server at this address.",
   "MessageNotBuiltYet": "Not built yet",
   "MessageNothingHere": "Nothing here.",
+  "MessageNothingMatches": "Nothing matches the filters.",
   "MessagePasswordResetForUsers": "The following users have had their passwords reset. They can now sign in with the PIN codes that were used to do the reset.",
   "MessagePlayAccessRestricted": "Playback of this content is currently restricted. Please contact your server administrator for more information.",
   "MessagePlaybackError": "There was an error playing this file on your Google Cast receiver.",

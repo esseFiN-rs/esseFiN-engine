@@ -238,8 +238,16 @@ impl Place {
         self.changed(picked, settings)
     }
 
+    /// Filters or a letter are set: less than there is, is asked for.
+    fn narrowed(&self) -> bool {
+        match self {
+            Place::Tab(t) => t.set.has_filters(),
+            Place::List(l) => l.filters.any() || l.letter.is_some(),
+        }
+    }
+
     pub fn reset_filters(&mut self, settings: &UserSettings) -> bool {
-        let any = self.buttons(false).reset;
+        let any = self.narrowed();
         match self {
             Place::Tab(t) => t.set.reset_filters(),
             Place::List(l) => (l.filters, l.letter) = Default::default(),
@@ -381,7 +389,7 @@ impl Place {
                 sort: t.def.sort,
                 filter: t.def.filter,
                 filtered: t.set.has_filter_options(),
-                reset: t.set.has_filters(),
+                reset: self.narrowed(),
                 look: t.def.grid_list,
                 new_collection: t.def.new_collection && collections,
                 new_playlist: t.def.new_playlist,
@@ -395,7 +403,7 @@ impl Place {
                     sort: l.query.item_type.as_deref() != Some("nextup"),
                     filter: !l.visible_filters().is_empty(),
                     filtered: l.filters.any(),
-                    reset: l.filters.any() || l.letter.is_some(),
+                    reset: self.narrowed(),
                     look: true,
                     new_collection: false,
                     new_playlist: list_page::show_new_button(l.item.as_deref()),
@@ -406,6 +414,9 @@ impl Place {
 
     /// What stands there when there is nothing: two text keys.
     pub fn nothing(&self, collections: bool) -> (&'static str, &'static str) {
+        if self.narrowed() {
+            return ("MessageNothingHere", "MessageNothingMatches");
+        }
         match self {
             Place::Tab(t) => match t.def.tab_view() {
                 TabView::Genres => ("MessageNothingHere", "MessageNoGenresAvailable"),
@@ -555,6 +566,28 @@ mod tests {
     }
 
     #[test]
+    fn where_filters_leave_nothing_they_are_named() {
+        let s = settings();
+        let list = || Place::list(ListQuery { item_type: Some("Movie".into()), ..Default::default() }, &s);
+        let genres = (0..).find(|t| movies(&s, *t).view() == TabView::Genres).unwrap();
+        for (mut p, filter) in [(movies(&s, 0), Some("status:IsUnplayed")), (list(), Some("IsPlayed")), (movies(&s, genres), None)] {
+            let without = p.nothing(false);
+            assert_ne!(without.1, "MessageNothingMatches");
+            if let Some(filter) = filter {
+                assert!(p.pick_filter(filter, &s));
+                assert_eq!(p.nothing(false).1, "MessageNothingMatches");
+                assert!(p.reset_filters(&s));
+                assert_eq!(p.nothing(false), without);
+            }
+            // The button takes a letter away as well.
+            p.pick_letter("X", &s);
+            assert_eq!(p.nothing(false).1, "MessageNothingMatches");
+            assert!(p.reset_filters(&s) && p.letter().is_none());
+            assert_eq!(p.nothing(false), without);
+        }
+    }
+
+    #[test]
     fn what_is_played() {
         let s = settings();
         let mut p = movies(&s, 0);
@@ -577,7 +610,7 @@ mod tests {
                 menu.choices().for_each(|c| if let Title::Key(key) = c.text { known(key, of) });
             }
             let (title, text) = p.nothing(true);
-            [title, text, p.nothing(false).1].iter().for_each(|key| known(key, of));
+            [title, text, p.nothing(false).1, "MessageNothingMatches"].iter().for_each(|key| known(key, of));
             if let Title::Key(key) = p.title() {
                 known(key, of);
             }

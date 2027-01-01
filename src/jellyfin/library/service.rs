@@ -192,7 +192,8 @@ pub struct LibraryState {
     pub buttons: Buttons,
     /// Only for those who have set a page size.
     pub paging: Option<Paging>,
-    /// There is nothing: a title and a text, as keys.
+    /// There is nothing: a title and a text, as keys. With "MessageNothingMatches" there may be
+    /// something without the filters: offer [`Library::reset_filters`].
     pub nothing: Option<(&'static str, &'static str)>,
     /// Goes with an item when it is opened ([`route_for_item`](crate::jellyfin::route::route_for_item)).
     pub context: Option<String>,
@@ -737,7 +738,8 @@ impl Inner {
             s.letter = w.place.letter().map(str::to_owned);
             s.letters = w.place.has_letters() && (s.view == View::Rows || toolbar::letters_useful(s.total, s.letter.is_some()));
             let empty = s.items.is_empty() && s.rows.is_empty() && s.view != View::LiveTv;
-            s.nothing = (empty && !s.loading && s.problem.is_none()).then(|| w.place.nothing(collections));
+            // (No page has the "+" for a new collection yet: nothing is said of it.)
+            s.nothing = (empty && !s.loading && s.problem.is_none()).then(|| w.place.nothing(false));
         });
     }
 

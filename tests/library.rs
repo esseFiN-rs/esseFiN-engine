@@ -276,8 +276,23 @@ fn a_filter_that_leaves_nothing_says_so() {
         then(&l).await;
         l.pick_letter("X");
         let s = then(&l).await;
-        assert_eq!((s.items.len(), s.total, s.nothing), (0, Some(0), Some(("MessageNothingHere", "MessageNoItemsAvailable"))));
+        assert_eq!((s.items.len(), s.total, s.nothing), (0, Some(0), Some(("MessageNothingHere", "MessageNothingMatches"))));
         assert!(s.letters, "the letter can be taken away");
+        l.reset_filters();
+        let s = then(&l).await;
+        assert_eq!((s.items.len(), s.nothing), (5, None));
+    });
+}
+
+/// The text for an empty tab used to name a "+" that no page has.
+#[test]
+fn no_button_is_promised_for_a_first_collection() {
+    run(async {
+        let (_fake, session) = many(1).await;
+        assert!(session.is_admin(), "somebody who may make collections");
+        let l = Library::with(session, &library(LibraryKind::Movies, MANY, 3), QUIET).unwrap();
+        let s = then(&l).await;
+        assert_eq!((s.items.len(), s.nothing), (0, Some(("MessageNothingHere", "MessageNoCollectionsYet"))));
     });
 }
 
