@@ -2,11 +2,12 @@
 
 use std::time::{Duration, Instant};
 
-use essefin_engine::video::player::PlayOptions;
+use essefin_engine::jellyfin::sign_in::SignInState;
+use essefin_engine::video::player::{PlayOptions, Player};
 use fake_server::{Answer, Rule, Seen, TOKEN};
 use tokio::time::sleep;
 
-use super::stage::{Stage, tell};
+use super::stage::{Folder, Stage, options, tell};
 
 const START: &str = "/Sessions/Playing";
 const STOPPED: &str = "/Sessions/Playing/Stopped";
@@ -122,5 +123,29 @@ fn a_player_that_was_left_and_is_back_can_be_stopped() {
         s.plays(&films[2]).await;
         s.player.stop();
         s.until("nothing", |p| !p.open && p.playing.is_none() && p.queue.items.is_empty()).await;
+    });
+}
+
+/// Without "remember me" the sign-in ends with the program, after the last report.
+#[test]
+fn the_server_hears_of_the_stop_before_a_sign_in_that_is_not_remembered_ends() {
+    tell(async |s| {
+        let mut state = s.sign_in.watch();
+        s.sign_in.sign_out();
+        state.wait_for(|s| matches!(s, SignInState::Login { busy: false, .. })).await.unwrap();
+        s.sign_in.password("demo", "", false);
+        let now = state.wait_for(|s| matches!(s, SignInState::SignedIn(_))).await.unwrap().clone();
+        let SignInState::SignedIn(session) = now else { unreachable!() };
+        s.fake.clear();
+        let (film, _file) = s.film(1, 60);
+        let folder = Folder::new();
+        let player = Player::new(session, options(&s.settings, &folder, false));
+        player.play(vec![film], PlayOptions::default());
+        player.watch().wait_for(|p| p.playing.is_some() && p.cover.is_none()).await.unwrap();
+        s.fake.rule(Rule { path: STOPPED.into(), delay: Duration::from_millis(500), ..Default::default() });
+        assert!(tokio::task::block_in_place(|| s.sign_in.finish(Duration::from_secs(5)) && s.sign_in.finish(Duration::from_secs(5))));
+        let seen = s.fake.seen();
+        assert!(at(&seen, STOPPED).is_some() && at(&seen, STOPPED) < at(&seen, SIGNED_OUT), "{seen:?}");
+        assert_eq!((s.told(STOPPED).len(), s.told(SIGNED_OUT).len()), (1, 1));
     });
 }

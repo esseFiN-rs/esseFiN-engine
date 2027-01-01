@@ -724,6 +724,100 @@ fn what_is_queued_can_be_waited_for() {
     assert!(!done && took < 5 * SLOW, "{took:?}");
 }
 
+/// Nobody can use its token again: the server forgets it too.
+#[test]
+fn a_sign_in_that_is_not_remembered_ends_with_the_program() {
+    let end = Duration::from_secs(5);
+    for remember in [false, true] {
+        let home = Home::new();
+        let (fake, s, mut watch) = runtime::handle().block_on(at_the_door(&home));
+        s.password("demo", "", remember);
+        run(async { drop(until_signed_in(&mut watch).await) });
+        assert!(s.finish(end) && s.finish(end));
+        let told: Vec<_> = fake.seen().into_iter().filter(|r| r.path == "/Sessions/Logout").collect();
+        assert_eq!(told.len(), usize::from(!remember), "once, and only if it is not remembered");
+        assert!(told.iter().all(|r| r.auth.as_deref().unwrap_or_default().contains(TOKEN)));
+    }
+}
+
+#[test]
+fn a_sign_in_that_is_not_remembered_ends_when_another_server_is_chosen() {
+    run(async {
+        let (fake, s, mut watch) = at_the_door(&Home::new()).await;
+        s.password("demo", "", false);
+        let session = until_signed_in(&mut watch).await;
+        s.show_servers();
+        soon("the sign-out", || count(&fake, "/Sessions/Logout") == 1).await;
+        assert_eq!(session.client.token(), None);
+        // Signing out tells it once as well.
+        s.choose_server(SERVER_ID);
+        until_login(&mut watch).await;
+        s.password("demo", "", false);
+        until_signed_in(&mut watch).await;
+        s.sign_out();
+        until_login(&mut watch).await;
+        assert!(tokio::task::block_in_place(|| s.finish(Duration::from_secs(5))));
+        assert_eq!(count(&fake, "/Sessions/Logout"), 2);
+    });
+}
+
+fn slowly(fake: &Fake, path: &str, seconds: u64) {
+    fake.rule(Rule { path: path.into(), delay: Duration::from_secs(seconds), ..Default::default() });
+}
+
+/// The users are added when they come, and change nothing else on the page.
+#[test]
+fn a_password_can_be_typed_before_the_users_are_there() {
+    run(async {
+        let fake = fake_server::start(0).await;
+        slowly(&fake, "/Users/Public", 3);
+        slowly(&fake, "/QuickConnect/Enabled", 3);
+        let (s, mut watch) = Home::new().open();
+        let began = Instant::now();
+        s.add_server(&fake.addr.to_string());
+        until_login(&mut watch).await;
+        assert!(began.elapsed() < Duration::from_millis(2800), "{:?}", began.elapsed());
+        assert_eq!(say(&watch.borrow()), r#"Login { "Fake Jellyfin", 0 users, Off, busy: false, None }"#);
+        answer(&fake, "/Users/AuthenticateByName", Answer::Status(401));
+        s.password("demo", "wrong", true);
+        let all = r#"Login { "Fake Jellyfin", 1 users, Offered, busy: false, Some(WrongPassword) }"#;
+        until(&mut watch, "the rest of the page", |s| say(s) == all).await;
+    });
+}
+
+#[test]
+fn a_slow_server_does_not_hold_the_page_after_a_sign_out() {
+    run(async {
+        let (fake, s, mut watch) = at_the_door(&Home::new()).await;
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+        ["/Users/Public", "/QuickConnect/Enabled", "/Branding/"].into_iter().for_each(|path| answer(&fake, path, Answer::Never));
+        s.sign_out();
+        let began = Instant::now();
+        until_login(&mut watch).await;
+        assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
+        s.password("demo", "", true);
+        until_signed_in(&mut watch).await;
+    });
+}
+
+#[test]
+fn what_one_server_says_late_is_not_shown_for_another() {
+    run(async {
+        let (slow, quick) = (fake_server::start(0).await, fake_server::start(0).await);
+        let users = Answer::Json(json!([{ "Name": "a" }, { "Name": "b" }]));
+        slow.rule(Rule { path: "/Users/Public".into(), delay: Duration::from_secs(2), answer: users, ..Default::default() });
+        let (s, mut watch) = Home::new().open();
+        s.add_server(&slow.addr.to_string());
+        until_login(&mut watch).await;
+        s.show_servers();
+        s.add_server(&quick.addr.to_string());
+        until_login(&mut watch).await;
+        sleep(Duration::from_millis(1500)).await;
+        assert_eq!(say(&watch.borrow()), r#"Login { "Fake Jellyfin", 1 users, Offered, busy: false, None }"#);
+    });
+}
+
 #[test]
 fn a_keychain_that_refuses_does_not_undo_the_sign_in() {
     struct Refuses;
