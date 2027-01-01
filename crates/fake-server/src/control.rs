@@ -9,7 +9,7 @@
 //! - `POST /fake/japanese` gives the episodes their Japanese track.
 //! - `POST /fake/approve` with `{"code"}` approves a Quick Connect request; 404 if there is none.
 //! - `POST /fake/revoke`: the server takes no token until the next sign-in.
-//! - `POST /fake/cut` breaks every web socket; they may come back at once.
+//! - `POST /fake/cut` breaks every web socket, or that of `{"device"}`; they may come back at once.
 //! - `GET /fake/seen`: `[method, path, query, body]` of each request.
 
 use std::time::Duration;
@@ -70,8 +70,9 @@ pub(crate) fn routes() -> Router<State> {
             fake(s).revoke_tokens();
             StatusCode::NO_CONTENT
         }))
-        .route("/fake/cut", post(|Shared(s): Shared<State>| async move {
-            fake(s).cut(None);
+        .route("/fake/cut", post(|Shared(s): Shared<State>, body: String| async move {
+            let only: Value = serde_json::from_str(&body).unwrap_or_default();
+            fake(s).cut(only["device"].as_str());
             StatusCode::NO_CONTENT
         }))
         .route("/fake/seen", get(|Shared(s): Shared<State>| async move {
