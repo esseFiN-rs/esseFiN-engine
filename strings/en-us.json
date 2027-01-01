@@ -860,6 +860,8 @@
   "DownloadingTokenizer": "Downloading the Japanese tokenizer…",
   "DownloadsValue": "{0} downloads",
   "DownloadsValueOne": "1 download",
+  "DownmixLevelSetting": "Keep surround mixed to stereo from clipping",
+  "DownmixLevelSettingHelp": "When surround sound is mixed down to stereo, the mix is made quieter so that loud passages do not distort. It does not make all videos equally loud. This is on by default.",
   "DrmChannelsNotImported": "Channels with DRM will not be imported.",
   "DropShadow": "Drop shadow",
   "EarlierNoneLeft": "All earlier episodes are marked as played.",

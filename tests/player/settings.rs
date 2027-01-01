@@ -109,6 +109,7 @@ fn a_choice_is_in_force_and_shown_at_once() {
         assert!(s.settings.get_bool("video", "deinterlace"));
         s.settings.set("audio", "normalize", json!(false));
         look.until("a change from elsewhere", |l| l.shows("audio.normalize") == json!(false)).await;
+        assert_eq!(look.row("audio.normalize").unwrap().label, "Keep surround mixed to stereo from clipping");
 
         look.set("segmentTypeAction__Intro", json!("Skip"));
         assert_eq!(user.get("segmentTypeAction__Intro", false).as_deref(), Some("Skip"));
@@ -320,6 +321,7 @@ fn settings_are_found_by_other_words() {
         assert_eq!(ids("rewind"), ["skipBackLength", "resumeBack"]);
         assert_eq!(ids("gpu"), ["video.hardwareDecoding"]);
         assert_eq!(ids("hold keyboard"), ["main.enableInputRepeat"]);
+        assert_eq!(ids("downmix"), ["audio.normalize"]);
         assert!(ids("stereo").contains(&"allowedAudioChannels".to_owned()), "the choices count too");
         assert!(ids("  ").is_empty() && ids("nothing like this").is_empty());
         let one = &find(&pages, "deinterlace")[0];

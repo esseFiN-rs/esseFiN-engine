@@ -79,6 +79,7 @@ const ELSEWHERE: &[&str] = &["default_playback_speed", "remember_per_show", "pre
 /// Settings whose names are texts of the program.
 const NAMED: &[(&str, &str, &str)] = &[
     ("audio.volume_max", "MaxVolumeSetting", "MaxVolumeSettingHelp"),
+    ("audio.normalize", "DownmixLevelSetting", "DownmixLevelSettingHelp"),
     ("subtitles.match_timing", "SubMatchSetting", "SubMatchSettingHelp"),
     ("japanese.remember_offset", "RememberSubtitleOffset", ""),
     ("japanese.enabled", "JapaneseStudyTools", "JapaneseStudyToolsHelp"),
