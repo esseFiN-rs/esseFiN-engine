@@ -197,9 +197,14 @@ impl Player {
         MpvConfig(self.clone())
     }
 
-    /// The pages of the settings.
+    /// The pages of the settings, without the rows in [`ASKED_FOR`](crate::preferences::ASKED_FOR).
     pub fn preferences(&self) -> Preferences {
-        Preferences::new(self.clone())
+        Preferences::new(self.clone(), false)
+    }
+
+    /// The same with these rows, for a program that does what they say.
+    pub fn whole_preferences(&self) -> Preferences {
+        Preferences::new(self.clone(), true)
     }
 
     pub(crate) fn changes_display(&self) -> bool {

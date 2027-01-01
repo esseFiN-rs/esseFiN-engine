@@ -9,7 +9,9 @@ use super::desktop::{self, Desktop};
 use super::home::{self, Libraries};
 use super::{Ask, Choice, Kind, Row, Tab, same};
 use crate::jellyfin::session::Session;
-use crate::settings::app::{AppSettings, CONTROLS_STAY, PALETTES, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel, SKIP_SHOWN, UP_NEXT_LEADS};
+use crate::settings::app::{
+    AppSettings, CONTROLS_STAY, PALETTES, PictureSize, PlayerControls, PlayerControlsSize, PlayerLeaving, PlayerRightClick, PlayerWheel, SKIP_SHOWN, UP_NEXT_LEADS,
+};
 use crate::settings::desktop::DesktopSettings;
 use crate::settings::user::UserSettings;
 use crate::settings::{ColorStyle, ThemeChoice};
@@ -279,6 +281,8 @@ fn playback(h: &Have) -> Vec<Group> {
     let controls = [(PlayerControls::Material, "PlayerControlsMaterial"), (PlayerControls::Minimal, "PlayerControlsMinimal")];
     let right = [(PlayerRightClick::Nothing, "PlayerRightClickNothing"), (PlayerRightClick::Menu, "PlayerRightClickMenu"), (PlayerRightClick::PlayPause, "PlayerRightClickPlayPause")];
     let wheel = [(PlayerWheel::Volume, "PlayerWheelVolume"), (PlayerWheel::Skip, "PlayerWheelSkip"), (PlayerWheel::Nothing, "PlayerWheelNothing")];
+    let sizes = [(PlayerControlsSize::Normal, "Normal"), (PlayerControlsSize::Large, "Large"), (PlayerControlsSize::Largest, "PlayerControlsLargest")];
+    let leaving = [(PlayerLeaving::Stop, "PlayerLeavingStop"), (PlayerLeaving::Small, "PlayerLeavingSmall")];
     let secs = |s: &u64| (s.to_string(), seconds(h.texts, *s as i64 * 1000));
     let stay = CONTROLS_STAY.map(|s| (s.to_string(), seconds(h.texts, s as i64 * 1000))).to_vec();
     let set_stay = h.on_app(AppSettings::set_player_controls_stay_secs);
@@ -286,10 +290,12 @@ fn playback(h: &Have) -> Vec<Group> {
     let set_resume = h.on_user(UserSettings::set_resume_back_secs);
     let mut first = vec![
         named(h.texts, ("playerControls", "LabelPlayerControls"), &controls, h.app().player_controls(), h.on_app(AppSettings::set_player_controls)),
+        named(h.texts, ("playerControlsSize", "LabelPlayerControlsSize"), &sizes, h.app().player_controls_size(), h.on_app(AppSettings::set_player_controls_size)),
         pick("playerControlsStay", h.tr("LabelPlayerControlsStay"), stay, &h.app().player_controls_stay_secs().to_string(), move |v| drop(v.parse().map(&set_stay)))
             .help(h.tr("LabelPlayerControlsStayHelp")),
         named(h.texts, ("playerRightClick", "LabelPlayerRightClick"), &right, h.app().player_right_click(), h.on_app(AppSettings::set_player_right_click)),
         named(h.texts, ("playerWheel", "LabelPlayerWheel"), &wheel, h.app().player_wheel(), h.on_app(AppSettings::set_player_wheel)),
+        named(h.texts, ("playerLeaving", "LabelPlayerLeaving"), &leaving, h.app().player_leaving(), h.on_app(AppSettings::set_player_leaving)),
         h.skip_length("skipBackLength", "LabelSkipBackLength", user.skip_back_length(), UserSettings::set_skip_back_length),
         h.skip_length("skipForwardLength", "LabelSkipForwardLength", user.skip_forward_length(), UserSettings::set_skip_forward_length)
             .help(h.tr("SkipLengthsHelp")),

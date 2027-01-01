@@ -5,8 +5,8 @@ use std::sync::Arc;
 use essefin_engine::jellyfin::account::Saving;
 use essefin_engine::jellyfin::home::sections::From;
 use essefin_engine::jellyfin::home::{Home, HomeState, Timing};
-use essefin_engine::preferences::{self, Kind, LATER, Page, Preferences, Row, Tab, find, updates};
-use essefin_engine::settings::app::{AppSettings, PALETTES, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
+use essefin_engine::preferences::{self, ASKED_FOR, Kind, LATER, Page, Preferences, Row, Tab, find, updates};
+use essefin_engine::settings::app::{AppSettings, PALETTES, PictureSize, PlayerControls, PlayerControlsSize, PlayerLeaving, PlayerRightClick, PlayerWheel};
 use essefin_engine::settings::desktop::DesktopSettings;
 use essefin_engine::settings::user::HomeBanner;
 use essefin_engine::text::Texts;
@@ -31,7 +31,10 @@ impl Look {
     }
 
     fn of(player: &Player) -> Self {
-        let preferences = player.preferences();
+        Self::at(player.preferences())
+    }
+
+    fn at(preferences: Preferences) -> Self {
         Self { pages: preferences.watch(), preferences }
     }
 
@@ -138,6 +141,32 @@ fn a_choice_is_in_force_and_shown_at_once() {
         look.set("segmentTypeAction__Intro", json!("Skip"));
         assert_eq!(user.get("segmentTypeAction__Intro", false).as_deref(), Some("Skip"));
         assert_eq!((look.shows("segmentTypeAction__Outro"), look.shows("segmentTypeAction__Recap")), (json!("AskToSkip"), json!("None")));
+    });
+}
+
+/// A program that does not follow them yet shows no row for them.
+#[test]
+fn what_the_program_has_to_follow_is_shown_where_it_does() {
+    tell(async |s| {
+        let (today, whole) = (Look::new(s), Look::at(s.player.whole_preferences()));
+        let app = s.session.settings.app();
+        let ids = |look: &Look| rows(&look.pages.borrow()).into_iter().map(|r| r.id).collect::<Vec<_>>();
+        let (mut more, less) = (ids(&whole), ids(&today));
+        more.retain(|id| !less.contains(id));
+        assert_eq!(more, ["playerControlsSize", "playerLeaving"]);
+        assert!(more.iter().all(|id| ASKED_FOR.contains(&id.as_str())) && more.len() == ASKED_FOR.len());
+        today.set("playerLeaving", json!("small"));
+        assert_eq!(app.player_leaving(), PlayerLeaving::Stop);
+
+        assert_eq!((whole.shows("playerLeaving"), whole.shows("playerControlsSize")), (json!("stop"), json!("normal")));
+        assert_eq!(whole.labels("playerControlsSize"), ["Normal", "Large", "Largest"]);
+        whole.set("playerLeaving", json!("small"));
+        whole.set("playerControlsSize", json!("largest"));
+        assert_eq!((app.player_leaving(), app.player_controls_size()), (PlayerLeaving::Small, PlayerControlsSize::Largest));
+        for (words, id) in [("escape", "playerLeaving"), ("television buttons", "playerControlsSize")] {
+            assert_eq!(find(&whole.pages.borrow(), words)[0].row.id, id, "{words}");
+            assert!(find(&today.pages.borrow(), words).iter().all(|f| f.row.id != id));
+        }
     });
 }
 

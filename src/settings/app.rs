@@ -45,6 +45,37 @@ pub enum PlayerWheel {
     Nothing,
 }
 
+/// What leaving the player does with a video that plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayerLeaving {
+    #[default]
+    Stop,
+    /// It goes on in the small player.
+    Small,
+}
+
+/// How large the controls over a video are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayerControlsSize {
+    #[default]
+    Normal,
+    Large,
+    Largest,
+}
+
+impl PlayerControlsSize {
+    /// So many times the normal size.
+    pub fn factor(self) -> f32 {
+        match self {
+            PlayerControlsSize::Normal => 1.0,
+            PlayerControlsSize::Large => 1.25,
+            PlayerControlsSize::Largest => 1.5,
+        }
+    }
+}
+
 /// The colours that the program can be in: the name that is kept, and the one colour that all others
 /// are made from. The first one is the usual one.
 pub const PALETTES: [(&str, u32); 8] = [
@@ -239,6 +270,26 @@ impl AppSettings {
     pub fn set_player_wheel(&self, v: PlayerWheel) {
         let v = serde_json::to_value(v).ok();
         self.set("essefin-player-wheel", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-player-leaving`: `stop` (default) or `small`.
+    pub fn player_leaving(&self) -> PlayerLeaving {
+        self.get("essefin-player-leaving", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or_default()
+    }
+    /// Set `essefin-player-leaving`.
+    pub fn set_player_leaving(&self, v: PlayerLeaving) {
+        let v = serde_json::to_value(v).ok();
+        self.set("essefin-player-leaving", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-player-controls-size`: `normal` (default), `large` or `largest`.
+    pub fn player_controls_size(&self) -> PlayerControlsSize {
+        self.get("essefin-player-controls-size", None).and_then(|v| serde_json::from_value(v.into()).ok()).unwrap_or_default()
+    }
+    /// Set `essefin-player-controls-size`.
+    pub fn set_player_controls_size(&self, v: PlayerControlsSize) {
+        let v = serde_json::to_value(v).ok();
+        self.set("essefin-player-controls-size", v.as_ref().and_then(|v| v.as_str()), None);
     }
 
     /// `essefin-up-next-lead`: `auto` (default, none here) or one of [`UP_NEXT_LEADS`].
@@ -684,6 +735,23 @@ mod tests {
             s.set(&format!("essefin-player-{key}"), Some(value), None);
         }
         assert_eq!((s.player_right_click(), s.player_wheel(), s.player_controls_stay_secs()), (PlayerRightClick::Nothing, PlayerWheel::Volume, 3));
+    }
+
+    #[test]
+    fn leaving_and_size_of_the_player_are_as_ever_unless_chosen() {
+        let s = AppSettings::default();
+        assert_eq!((s.player_leaving(), s.player_controls_size(), s.player_controls_size().factor()), (PlayerLeaving::Stop, PlayerControlsSize::Normal, 1.0));
+        for (v, name) in [(PlayerLeaving::Small, "small"), (PlayerLeaving::Stop, "stop")] {
+            s.set_player_leaving(v);
+            assert_eq!((s.player_leaving(), s.get("essefin-player-leaving", None).as_deref()), (v, Some(name)));
+        }
+        for (v, name, factor) in [(PlayerControlsSize::Large, "large", 1.25), (PlayerControlsSize::Largest, "largest", 1.5), (PlayerControlsSize::Normal, "normal", 1.0)] {
+            s.set_player_controls_size(v);
+            assert_eq!((s.player_controls_size(), s.get("essefin-player-controls-size", None).as_deref(), v.factor()), (v, Some(name), factor));
+        }
+        s.set("essefin-player-leaving", Some("fly"), None);
+        s.set("essefin-player-controls-size", Some("huge"), None);
+        assert_eq!((s.player_leaving(), s.player_controls_size()), (PlayerLeaving::Stop, PlayerControlsSize::Normal));
     }
 
     #[test]

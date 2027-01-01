@@ -25,6 +25,8 @@ const WORDS: &[(&str, &str)] = &[
     ("detailsBanner", "header picture"),
     ("playerControls", "minimal material buttons theme look"),
     ("playerControlsStay", "overlay disappear fade seconds idle"),
+    ("playerControlsSize", "bigger buttons tv television touch scale"),
+    ("playerLeaving", "close back escape mini picture in picture"),
     ("playerRightClick", "mouse button context pause"),
     ("playerWheel", "scroll volume seek"),
     ("skipBackLength", "rewind seek seconds arrow keys"),

@@ -37,6 +37,10 @@ use crate::video::subtitle_look::Look;
 use crate::video::subtitle_style::parse_css_color;
 use crate::video::user_mpv;
 
+/// Rows of settings that are only the program's to follow. They are shown where it says that it
+/// does ([`Player::whole_preferences`]).
+pub const ASKED_FOR: &[&str] = &["playerLeaving", "playerControlsSize"];
+
 /// The languages of the server are waited for so long, and asked for again when the pages open.
 const LIMIT: Duration = Duration::from_secs(15);
 
@@ -178,6 +182,8 @@ pub struct Preferences(Arc<Inner>);
 
 struct Inner {
     player: Player,
+    /// With the rows in [`ASKED_FOR`].
+    whole: bool,
     /// What the server knows: three letters and the name.
     languages: Shared<Vec<(String, String)>>,
     /// None: it did not tell yet.
@@ -252,11 +258,11 @@ fn put(groups: Vec<Group>, id: &str, value: &Value) -> bool {
 }
 
 impl Preferences {
-    pub(crate) fn new(player: Player) -> Self {
+    pub(crate) fn new(player: Player, whole: bool) -> Self {
         let kept = player.memories();
         let session = kept.session().clone();
         let changed = Arc::new(Notify::new());
-        let inner = Inner { player, languages: Shared::default(), libraries: Shared::default(), file: Shared::default(), pages: watch::Sender::default(), turn: Shared::default(), changed: changed.clone() };
+        let inner = Inner { player, whole, languages: Shared::default(), libraries: Shared::default(), file: Shared::default(), pages: watch::Sender::default(), turn: Shared::default(), changed: changed.clone() };
         let me = Self(Arc::new(inner));
         me.read_file();
         me.refresh();
@@ -357,7 +363,11 @@ impl Preferences {
 
     fn groups(&self) -> Vec<Group> {
         let languages = self.0.languages.lock().clone();
-        rows::all(&Have::new(&self.0.player, languages, self.0.libraries.lock().clone(), self.0.file.lock().clone()))
+        let mut all = rows::all(&Have::new(&self.0.player, languages, self.0.libraries.lock().clone(), self.0.file.lock().clone()));
+        if !self.0.whole {
+            all.iter_mut().for_each(|g| g.items.retain(|i| !ASKED_FOR.contains(&i.row.id.as_str())));
+        }
+        all
     }
 
     fn read_file(&self) {
