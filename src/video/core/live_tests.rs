@@ -36,6 +36,44 @@ fn a_film_from_its_start_to_its_end() {
     });
 }
 
+/// mpv itself says nothing of a file that it had not begun.
+#[test]
+fn a_stop_right_after_a_load_is_an_end() {
+    tell(async || {
+        let film = Film::new(4);
+        let core = core();
+        let events = listen(&core);
+        let load = || core.load(&film.url, LoadOptions { autoplay: true, ..Default::default() }).unwrap();
+        let ends = || events.borrow().iter().filter(|e| matches!(e, CoreEvent::Ended(_))).count();
+        for n in 0..60 {
+            // Another one plays, or was only just asked for, or both.
+            if n % 4 > 1 {
+                load();
+                until("the film before", || events.borrow().contains(&CoreEvent::FileLoaded)).await;
+            }
+            if n % 2 == 1 {
+                load();
+            }
+            load();
+            if n % 3 == 1 {
+                tokio::task::yield_now().await;
+            }
+            core.stop();
+            until(&format!("the end of {n}"), || ends() > 0).await;
+            crate::video::stage::pause(20).await;
+            assert_eq!(ends(), 1, "{n}: {:?}", events.borrow());
+            assert!(matches!(core.state(), PlaybackState::Canceled | PlaybackState::Idle), "{n}: {:?}", core.state());
+            events.borrow_mut().clear();
+        }
+        // What is loaded after a stop is not ended by it.
+        load();
+        core.stop();
+        load();
+        until("the last film", || core.state() == PlaybackState::Playing).await;
+        assert_eq!(ends(), 0);
+    });
+}
+
 #[test]
 fn a_film_waits_for_a_place_to_draw() {
     tell(async || {

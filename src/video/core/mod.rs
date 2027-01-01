@@ -149,6 +149,8 @@ const OBSERVED: &[&str] = &[
 
 const HOOK_ON_LOAD: u64 = 1;
 const HOOK_ON_PRELOADED: u64 = 2;
+/// The reply to what [`Core::stop`] asks mpv, and above it the entry that was loaded last.
+const STOPPED: u64 = 0x5354_0000_0000;
 
 type Listener = Box<dyn Fn(&CoreEvent)>;
 
@@ -264,9 +266,9 @@ struct Inner {
     /// Entries replaced by a later `load`: their EndFile (reason stop) arrives after the new load
     /// and must not end the new item.
     superseded: Vec<i64>,
-    /// `load` calls whose StartFile has not arrived yet: an EndFile (stop) in between belongs to
-    /// a replaced file.
-    pending_loads: u32,
+    /// Entries of `load` whose StartFile has not arrived yet: an EndFile (stop) in between belongs
+    /// to a replaced file.
+    pending_loads: Vec<i64>,
     /// Last applied audio configuration (S/PDIF AC3 re-evaluation, DESK-152).
     audio_cfg: Option<config::AudioConfig>,
     /// `audio.device` as configured, and whether it was present in the last device list
@@ -794,20 +796,15 @@ impl Core {
             if let Some(e) = i.active_entry.take() {
                 i.superseded.push(e);
             }
-            i.pending_loads += 1;
             i.loads += 1;
             i.opening.clear();
             i.is_music = opts.is_music;
         }
         let r = self.loadfile(url, opts, "replace");
         self.let_go();
-        if r.is_err() {
-            let mut i = self.inner.borrow_mut();
-            i.pending_loads = i.pending_loads.saturating_sub(1);
-        } else {
-            reload_silent_output(&self.inner, &self.mpv);
-        }
-        r
+        self.inner.borrow_mut().pending_loads.push(r?);
+        reload_silent_output(&self.inner, &self.mpv);
+        Ok(())
     }
 
     /// Stop the current file without ending the item (the player reset): its end is not
@@ -865,10 +862,11 @@ impl Core {
     /// Its streams are selected in its own `on_preloaded` hook.
     pub fn append(&self, url: &str, opts: LoadOptions) -> anyhow::Result<()> {
         let _ = self.mpv.set_property_string("prefetch-playlist", "yes");
-        self.loadfile(url, opts, "append")
+        self.loadfile(url, opts, "append").map(drop)
     }
 
-    fn loadfile(&self, url: &str, opts: LoadOptions, flags: &str) -> anyhow::Result<()> {
+    /// Returns its entry in mpv's playlist.
+    fn loadfile(&self, url: &str, opts: LoadOptions, flags: &str) -> anyhow::Result<i64> {
         {
             let mut i = self.inner.borrow_mut();
             i.pending_audio = opts.audio.clone();
@@ -915,8 +913,8 @@ impl Core {
         cmd.insert("url".to_string(), Node::from(url));
         cmd.insert("flags".to_string(), Node::from(flags));
         cmd.insert("options".to_string(), Node::Map(o));
-        self.mpv.command_node(&Node::Map(cmd))?;
-        Ok(())
+        let entry = self.mpv.command_node(&Node::Map(cmd))?;
+        Ok(entry.get("playlist_entry_id").and_then(Node::as_i64).unwrap_or_default())
     }
 
     pub fn play(&self) {
@@ -936,6 +934,11 @@ impl Core {
             i.opening.clear();
         }
         let _ = self.mpv.command(&["stop"]);
+        // mpv says nothing of a file that it had not begun. When it answers this, it has told of
+        // every one that it did begin.
+        if let Some(last) = self.inner.borrow().pending_loads.last() {
+            let _ = self.mpv.command_async(STOPPED + *last as u64, &["ignore"]);
+        }
         self.let_go();
     }
     /// Seek to an absolute position in seconds (DESK-120: absolute+exact).
@@ -1538,8 +1541,9 @@ fn handle_event(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, ev: Event, out: &mut Vec<
             i.file_ready = false;
             i.sm.start_file();
             i.active_entry = Some(playlist_entry_id);
-            let advanced = i.pending_loads == 0;
-            i.pending_loads = i.pending_loads.saturating_sub(1);
+            let advanced = i.pending_loads.is_empty();
+            // (Of two in a row mpv may never have begun the first.)
+            i.pending_loads.retain(|e| *e > playlist_entry_id);
             i.wanted_aid = None;
             i.restarting_track = false;
             i.silent_by_choice = None;
@@ -1573,12 +1577,12 @@ fn handle_event(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, ev: Event, out: &mut Vec<
                 if let Some(pos) = replaced {
                     i.superseded.remove(pos);
                 }
-                if replaced.is_some() || (i.pending_loads > 0 && matches!(reason, EndFileReason::Stop)) {
-                    // The file a later `load` replaced: not an end of the current item.
-                    return;
-                }
                 if i.active_entry == Some(playlist_entry_id) {
                     i.active_entry = None;
+                }
+                if replaced.is_some() || (!i.pending_loads.is_empty() && matches!(reason, EndFileReason::Stop)) {
+                    // The file a later `load` replaced: not an end of the current item.
+                    return;
                 }
             }
             let err = match reason {
@@ -1621,6 +1625,7 @@ fn handle_event(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, ev: Event, out: &mut Vec<
             }
             let _ = mpv.hook_continue(id);
         }
+        Event::CommandReply { reply, .. } if reply >= STOPPED => never_began(&mut inner.borrow_mut(), (reply - STOPPED) as i64, out),
         Event::CommandReply { reply, error, .. } => subtitle_opened(inner, mpv, reply, error, out),
         Event::PlaybackRestart => {
             inner.borrow_mut().restarted = true;
@@ -1632,6 +1637,17 @@ fn handle_event(inner: &Rc<RefCell<Inner>>, mpv: &Mpv, ev: Event, out: &mut Vec<
         }
         Event::PropertyChange { name, value, .. } => property_changed(inner, &name, &value, out),
         _ => {}
+    }
+}
+
+/// [`Core::stop`] came before mpv began the entries up to `last`: that is their end.
+fn never_began(i: &mut Inner, last: i64, out: &mut Vec<CoreEvent>) {
+    let before = i.pending_loads.len();
+    i.pending_loads.retain(|e| *e > last);
+    // (With another one after them, it is that one's turn.)
+    if i.pending_loads.len() < before && i.pending_loads.is_empty() && i.active_entry.is_none() {
+        i.sm.end_file(&EndFileReason::Stop, None);
+        out.push(CoreEvent::Ended(EndFileReason::Stop));
     }
 }
 
