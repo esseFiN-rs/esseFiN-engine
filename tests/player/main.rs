@@ -256,7 +256,7 @@ fn the_menu_has_every_row_and_does_what_it_says() {
         s.plays(&film).await;
         let rows = s.player.menu(Menu::Settings).await;
         let first: Vec<_> = rows.iter().filter(|r| r.parent.is_empty()).map(|r| r.id.as_str()).collect();
-        assert_eq!(first, ["quality", "speed", "skip", "aspect", "audiodelay", "night", "voices", "repeat", "frame", "sleep", "mini", "lock", "shortcuts", "stats", "reset"]);
+        assert_eq!(first, ["quality", "speed", "skip", "aspect", "device", "audiodelay", "night", "voices", "repeat", "frame", "sleep", "mini", "lock", "shortcuts", "stats", "reset"]);
         assert!(rows.iter().filter(|r| r.opens).all(|g| rows.iter().any(|r| r.parent == g.id)));
 
         s.player.choose("repeat/RepeatOne".into());
@@ -318,6 +318,45 @@ fn the_users_own_mpv_folder_counts() {
         assert!(!s.player.key_down(key("z"), false));
         assert!(s.player.key_down(key("u"), false));
         s.event("the search for subtitles", |e| *e == PlayerEvent::Wants(Wants::FindSubtitles)).await;
+    });
+}
+
+#[test]
+fn the_sound_goes_where_the_menu_says() {
+    tell(async |s| {
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        let chosen = async || {
+            let rows = s.player.menu(Menu::Settings).await;
+            rows.into_iter().filter(|r| r.parent == "device" && r.chosen).map(|r| r.id).collect::<Vec<_>>()
+        };
+        assert_eq!(chosen().await, ["device/auto"]);
+        s.player.choose("device/null/a/b".into());
+        assert_eq!(chosen().await, ["device/null/a/b"]);
+        assert_eq!(s.settings.get_string("audio", "device"), "null/a/b");
+        s.player.choose("device/auto".into());
+        assert_eq!((chosen().await, s.settings.get_string("audio", "device")), (vec!["device/auto".to_owned()], "auto".into()));
+    });
+}
+
+#[test]
+fn a_sound_device_in_mpv_conf_is_the_one() {
+    let write = |f: &Folder| std::fs::write(f.0.join("mpv/mpv.conf"), "audio-device=null\n").unwrap();
+    tell_with(write, async |s| {
+        let (film, _file) = s.film(1, 60);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        let rows: Vec<_> = s.player.menu(Menu::Settings).await.into_iter().filter(|r| r.parent == "device").collect();
+        assert!(rows.iter().all(|r| r.disabled) && rows[0].name == "Set in your own mpv options");
+        assert_eq!(rows.iter().filter(|r| r.chosen).map(|r| r.id.as_str()).collect::<Vec<_>>(), ["device/null"]);
+        s.player.choose("device/auto".into());
+        assert_eq!(s.player.ask("audio-device").await.as_str(), Some("null"));
+        // Its delay is the one that the settings show.
+        let preferences = s.player.preferences();
+        preferences.set("audio.device_delay", &json!(60));
+        assert_eq!(s.settings.get("audio", "device_delays"), json!({ "null": 60 }));
+        assert!((s.player.ask("audio-delay").await.as_f64().unwrap() - 0.06).abs() < 1e-6);
     });
 }
 

@@ -22,6 +22,7 @@ use tokio::sync::{Notify, watch};
 use tokio::time::timeout;
 
 pub use self::desktop::LATER;
+pub(crate) use self::desktop::sound_devices;
 pub use self::find::{Found, find};
 use self::home::Libraries;
 use self::rows::{Group, Have};

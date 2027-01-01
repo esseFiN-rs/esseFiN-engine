@@ -3,12 +3,14 @@
 use std::rc::Rc;
 
 use jellyfin_api::models::BaseItemDto;
+use serde_json::Value;
 
 use super::desk::{Desk, can_reset};
 use super::info;
 use super::rules::{self, RATES, chapter_index, quality_aside};
 use super::seeks::rate_name;
 use super::snapshot::{PlayerEvent, Row, Wants, time};
+use crate::preferences::{Choice, sound_devices};
 use crate::video::core::sound_filters::NoFilter;
 use crate::video::manager::NowPlaying;
 use crate::video::queue::{RepeatMode, ShuffleMode};
@@ -53,6 +55,28 @@ fn skip_rows(tr: Tr, (back, on): (i64, i64)) -> Vec<Row> {
         }
         rows.extend(list.into_iter().map(|ms| Row { parent: "skip".into(), ..Row::choice(id, &ms.to_string(), seconds_label(tr, ms), ms == now) }));
     }
+    rows
+}
+
+/// Where the sound goes: the devices of the settings. `own`: the one in the user's mpv options. It
+/// plays whatever is chosen, so it stands there alone, with the reason.
+fn device_rows(tr: Tr, devices: Vec<Choice>, chosen: &Value, own: Option<&str>) -> Vec<Row> {
+    let name = |value: &Value| devices.iter().find(|d| d.value == *value).map(|d| d.label.clone());
+    let group = |aside| Row::group("device", tr("HeaderSoundOutput", &[]), "volume_up", aside);
+    if let Some(own) = own {
+        let name = name(&own.into()).unwrap_or_else(|| own.to_owned());
+        let dimmed = |row| Row { disabled: true, ..row };
+        return vec![
+            group(name.clone()),
+            dimmed(Row::choice("device", "", tr("SoundDeviceOwn", &[]), false)),
+            dimmed(Row::choice("device", own, name, true)),
+        ];
+    }
+    let mut rows = vec![group(name(chosen).unwrap_or_default())];
+    rows.extend(devices.into_iter().map(|d| {
+        let here = d.value == *chosen;
+        Row::choice("device", d.value.as_str().unwrap_or_default(), d.label, here)
+    }));
     rows
 }
 
@@ -219,15 +243,18 @@ impl Desk {
     fn settings_rows(&self, n: &NowPlaying) -> Vec<Row> {
         let video = n.is_video();
         let around = self.around.get();
+        let tr: Tr = &|k, a| if a.is_empty() { self.tr(k) } else { self.tr_args(k, a) };
         let mut rows = self.quality_rows(n);
         rows.extend(self.speed_rows(n));
         if n.can_seek() {
             let lengths = crate::settings::user::skip_lengths(Some(&self.ctx.session.settings));
-            rows.extend(skip_rows(&|k, a| if a.is_empty() { self.tr(k) } else { self.tr_args(k, a) }, lengths));
+            rows.extend(skip_rows(tr, lengths));
         }
         if video {
             rows.extend(self.aspect_rows());
-            rows.extend(delay_rows(&|k, a| if a.is_empty() { self.tr(k) } else { self.tr_args(k, a) }, audio_delay::now(&self.ctx)));
+            let (settings, own) = (&self.ctx.settings, self.ctx.core.own_device());
+            rows.extend(device_rows(tr, sound_devices(settings, self.ctx.texts), &settings.get("audio", "device"), own.as_deref()));
+            rows.extend(delay_rows(tr, audio_delay::now(&self.ctx)));
             rows.extend(self.sound_rows());
         }
         rows.extend(self.version_rows(n));
@@ -280,6 +307,7 @@ impl Desk {
                 self.settings_changed();
             }
             "aspect" => self.set_aspect(value),
+            "device" if !value.is_empty() && self.ctx.core.own_device().is_none() => self.ctx.settings.set("audio", "device", value.into()),
             DELAY => {
                 let now = audio_delay::now(&self.ctx);
                 match value {
@@ -356,6 +384,32 @@ mod tests {
         // A length of another client is in the list too.
         let other = skip_rows(&tr, (7_500, 1_000));
         assert_eq!(other.iter().filter(|r| r.chosen).map(|r| r.name.as_str()).collect::<Vec<_>>(), ["7.5 seconds", "1 second"]);
+    }
+
+    #[test]
+    fn the_sound_devices_are_those_of_the_settings() {
+        use crate::settings::desktop::DesktopSettings;
+        let settings = DesktopSettings::in_memory();
+        let list = |own: Option<&str>| device_rows(&tr, sound_devices(&settings, &crate::text::Texts::with_os_locale(Some("en-us"), Some("en-US"))), &settings.get("audio", "device"), own);
+        let shown = |rows: &[Row]| rows.iter().map(|r| (r.id.clone(), r.name.clone(), r.chosen, r.disabled)).collect::<Vec<_>>();
+        let row = |id: &str, name: &str, chosen, disabled| (id.to_owned(), name.to_owned(), chosen, disabled);
+        assert_eq!(shown(&list(None)[1..]), [row("device/auto", "Auto", true, false)], "before mpv said anything");
+        let found = [("auto", "Autoselect device"), ("alsa/hdmi:CARD=PCH,DEV=0", "HDMI")].map(|(v, l)| (Value::from(v), l.to_owned()));
+        settings.update_possible_values("audio", "device", found.to_vec());
+        settings.set("audio", "device", "alsa/hdmi:CARD=PCH,DEV=0".into());
+        let rows = list(None);
+        assert_eq!((rows[0].name.as_str(), rows[0].aside.as_str(), rows[0].opens), ("Sound output", "HDMI", true));
+        assert_eq!(shown(&rows[1..]), [row("device/auto", "Autoselect device", false, false), row("device/alsa/hdmi:CARD=PCH,DEV=0", "HDMI", true, false)]);
+        // One that was pulled out.
+        settings.set("audio", "device", "pulse/a/b".into());
+        assert_eq!(shown(&list(None)).last(), Some(&row("device/pulse/a/b", "[Disconnected device: pulse/a/b]", true, false)));
+        // mpv.conf says which: it can only be read here.
+        settings.set("audio", "device", "auto".into());
+        let rows = list(Some("alsa/hdmi:CARD=PCH,DEV=0"));
+        assert_eq!(rows[0].aside, "HDMI");
+        let note = row("device/", "Set in your own mpv options", false, true);
+        assert_eq!(shown(&rows[1..]), [note, row("device/alsa/hdmi:CARD=PCH,DEV=0", "HDMI", true, true)]);
+        assert_eq!(shown(&list(Some("pulse"))).last(), Some(&row("device/pulse", "pulse", true, true)));
     }
 
     #[test]

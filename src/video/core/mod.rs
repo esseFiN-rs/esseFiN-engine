@@ -272,6 +272,8 @@ struct Inner {
     /// `audio.device` as configured, and whether it was present in the last device list
     /// (hotplug, DESK-148).
     wanted_device: String,
+    /// The one that the user's own mpv options name: it stands in place of the configured one.
+    conf_device: Option<String>,
     device_present: Option<bool>,
     /// Names of the last device list.
     devices: Vec<String>,
@@ -672,7 +674,8 @@ impl Core {
         let changed = {
             let mut i = self.inner.borrow_mut();
             // A device named in the user's own options wins over the setting.
-            if let Some((_, d)) = opts[app_opts..].iter().rev().find(|(k, _)| k == "audio-device") {
+            i.conf_device = opts[app_opts..].iter().rev().find(|(k, _)| k == "audio-device").map(|(_, d)| d.clone());
+            if let Some(d) = &i.conf_device.clone() {
                 i.wanted_device = d.clone();
                 i.device_present = devices.as_ref().map(|l| sound::device_present(d, l.iter().map(String::as_str)));
             }
@@ -1011,6 +1014,10 @@ impl Core {
     }
     pub fn subtitle_delay_secs(&self) -> f64 {
         self.mpv.get_f64("sub-delay").unwrap_or(0.0)
+    }
+    /// The sound device that the user's own mpv options name. It plays, whatever the settings say.
+    pub fn own_device(&self) -> Option<String> {
+        self.inner.borrow().conf_device.clone()
     }
     pub fn set_audio_device(&self, name: &str) {
         let _ = self.mpv.set_property("audio-device", name);

@@ -393,7 +393,11 @@ fn audio(h: &Have) -> Vec<Group> {
     ];
     let mut output = h.desktop.rest("audio");
     if let Some(device) = output.iter().position(|i| i.row.id == "audio.device") {
-        output.insert(device + 1, h.desktop.device_delay(h.desktop.own_option(&h.file, "audio-device")));
+        let own = h.desktop.own_option(&h.file, "audio-device");
+        if let Some(name) = &own {
+            output[device].row.help = h.texts.tr_args("SoundDeviceOwnHelp", &[name]);
+        }
+        output.insert(device + 1, h.desktop.device_delay(own));
     }
     let rates = ["24hz", "25hz", "50hz", "normal"].iter().filter_map(|rate| h.desktop.one("video", &format!("audio_delay.{rate}"))).collect();
     let mut by_rate = h.group(Tab::Audio, "AudioDelayByRate", rates);

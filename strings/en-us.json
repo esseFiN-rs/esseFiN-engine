@@ -3100,6 +3100,8 @@
   "SortChannelsBy": "Sort channels by",
   "SortName": "Sort name",
   "SoundDeviceGone": "[Disconnected device: {0}]",
+  "SoundDeviceOwn": "Set in your own mpv options",
+  "SoundDeviceOwnHelp": "Your own mpv options name the device {0}. It is used instead of the one that is chosen here.",
   "SoundFiltersMissing": "Your mpv has no filters for it",
   "SoundPassedThrough": "Passed-through sound stays as it is",
   "SpecialFeatures": "Special Features",

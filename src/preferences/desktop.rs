@@ -167,7 +167,7 @@ impl Desktop {
         };
         let text = || now.as_str().unwrap_or_default().to_owned();
         let item = if id == "audio.device" {
-            choose(&id, label, self.devices(&d.possible_values, &now), &now, set)
+            choose(&id, label, sound_devices(&self.settings, self.texts), &now, set)
         } else if !d.possible_values.is_empty() {
             let options = d.possible_values.iter().map(|(value, title)| Choice { value: value.clone(), label: option(section, &d.key, title) }).collect();
             choose(&id, label, options, &now, set)
@@ -182,19 +182,21 @@ impl Desktop {
         };
         Some(item.help(help))
     }
+}
 
-    /// Those that mpv found, and the chosen one also while it is not there (DESK-057).
-    fn devices(&self, found: &[(Value, String)], now: &Value) -> Vec<Choice> {
-        let mut all: Vec<Choice> = found.iter().map(|(value, label)| Choice { value: value.clone(), label: label.clone() }).collect();
-        if !all.iter().any(|d| d.value == "auto") {
-            all.insert(0, Choice { value: "auto".into(), label: self.texts.tr("Auto") });
-        }
-        if !all.iter().any(|d| d.value == *now) {
-            let label = self.texts.tr_args("SoundDeviceGone", &[now.as_str().unwrap_or_default()]);
-            all.push(Choice { value: now.clone(), label });
-        }
-        all
+/// The sound devices to choose from: those that mpv found, and the chosen one also while it is not
+/// there (DESK-057).
+pub(crate) fn sound_devices(settings: &DesktopSettings, texts: &Texts) -> Vec<Choice> {
+    let now = settings.get("audio", "device");
+    let mut all: Vec<Choice> = settings.possible_values("audio", "device").into_iter().map(|(value, label)| Choice { value, label }).collect();
+    if !all.iter().any(|d| d.value == "auto") {
+        all.insert(0, Choice { value: "auto".into(), label: texts.tr("Auto") });
     }
+    if !all.iter().any(|d| d.value == now) {
+        let label = texts.tr_args("SoundDeviceGone", &[now.as_str().unwrap_or_default()]);
+        all.push(Choice { value: now, label });
+    }
+    all
 }
 
 /// The titles of the description in sentence case and without a colon: `"Check For Updates"` is
