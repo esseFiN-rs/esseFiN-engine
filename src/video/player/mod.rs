@@ -465,7 +465,8 @@ impl Player {
         self.by_hand(|d| d.undo_match());
     }
 
-    /// In milliseconds, for what plays; it adds to the one set for the screen's rate.
+    /// In milliseconds, for what plays; it adds to the one in the user's `mpv.conf`, or without one
+    /// to the one set for the screen's rate.
     pub fn set_audio_delay(&self, ms: f64) {
         self.by_hand(move |d| d.ctx.core.set_audio_delay_ms(ms));
     }
