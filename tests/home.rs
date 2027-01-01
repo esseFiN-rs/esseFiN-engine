@@ -314,6 +314,19 @@ fn new_things_in_a_library_bring_the_rows_up_to_date() {
     });
 }
 
+/// What is planned while the page of the last time is still read does not take its place.
+#[test]
+fn news_do_not_put_off_the_first_load() {
+    run(async {
+        let folder = folder("at-once");
+        let fake = fake_server::start(0).await;
+        let home = Home::kept(signed_in(&fake).await, QUIET, folder.clone());
+        home.apply(&json!({ "MessageType": "LibraryChanged", "Data": { "ItemsAdded": ["x"], "FoldersAddedTo": ["y"] } }));
+        assert!(!loaded(&mut home.watch()).await.rows.is_empty());
+        let _ = std::fs::remove_dir_all(&folder);
+    });
+}
+
 #[test]
 fn another_user_starts_empty() {
     run(async {

@@ -126,6 +126,8 @@ impl Home {
         let stays = session.settings.app().enable_auto_login();
         let home = Self::make(session, timing, stays.then(|| file.clone()));
         let weak = Arc::downgrade(&home.0);
+        // (Held until the start has its place there: it ends with a load, which takes the place.)
+        let mut tasks = home.0.tasks.lock();
         let start = runtime::handle().spawn(async move {
             let read = move || if stays { copy::read(&file) } else { copy::forget(&file); None };
             let copy = tokio::task::spawn_blocking(read).await.ok().flatten();
@@ -135,7 +137,9 @@ impl Home {
             }
             home.load(0);
         });
-        home.0.tasks.lock().later = Some(start.abort_handle());
+        // It is the first load already: what is planned meanwhile does not put it off.
+        tasks.load = Some(start.abort_handle());
+        drop(tasks);
         home
     }
 
