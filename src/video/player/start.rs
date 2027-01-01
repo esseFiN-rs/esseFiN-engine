@@ -50,6 +50,7 @@ impl Desk {
     ) {
         self.clicked(Some(id));
         let (d, asked) = (self.clone(), self.ctx.playback.ask_to_play(options.fullscreen));
+        self.looked_up_in_group(asked);
         tokio::task::spawn_local(async move {
             let answer = tokio::spawn(answer).await;
             let pb = &d.ctx.playback;

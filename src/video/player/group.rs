@@ -81,6 +81,8 @@ pub struct Holder {
     asked: Cell<Option<(CommandKind, Instant)>>,
     /// What the user last asked the group to start, as the manager counts wishes.
     wish: Cell<Option<u64>>,
+    /// The same while the server is still asked what it is: it was clicked in the group.
+    looked_up: Cell<Option<u64>>,
 }
 
 struct Hold(Weak<Desk>);
@@ -221,6 +223,8 @@ impl Desk {
                     session.detach();
                     self.group_rests();
                     self.sent_away();
+                    // (Its film may have been on its way here, for who clicked on it.)
+                    self.ctx.playback.arrived();
                 }
                 // It does not play here, and there is no player that the next one could come to.
                 (true, true) if !state.following && !self.shown(|s| s.open) => {
@@ -236,7 +240,7 @@ impl Desk {
     /// The player follows the group from here on, in place of what was watched alone.
     fn group_takes(self: &Rc<Self>) {
         let Some(session) = self.group_session() else { return };
-        if !self.awaits_group() {
+        if !self.awaits_group() && !self.looks_up_for_group() {
             // What was asked for alone does not break into what the group plays.
             self.ctx.playback.ask();
         }
@@ -255,6 +259,7 @@ impl Desk {
         if session.state().group.is_some() && session.state().playing.is_some() {
             // (By hand, so nothing that was asked for before comes instead.)
             self.group.wish.set(None);
+            self.group.looked_up.set(None);
             self.group_takes();
         }
     }
@@ -262,6 +267,15 @@ impl Desk {
     /// What the user asked for last is for the group to start, and nothing was asked for since.
     fn awaits_group(&self) -> bool {
         self.group.wish.get().is_some_and(|asked| self.ctx.playback.is_last(asked))
+    }
+
+    /// What was asked for with this number goes to the group once the server has said what it is.
+    pub(super) fn looked_up_in_group(&self, asked: u64) {
+        self.group.looked_up.set(self.in_group().then_some(asked));
+    }
+
+    fn looks_up_for_group(&self) -> bool {
+        self.group.looked_up.get().is_some_and(|asked| self.ctx.playback.is_last(asked))
     }
 
     /// Nothing is under way for the group any more.

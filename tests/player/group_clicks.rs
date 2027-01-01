@@ -81,6 +81,22 @@ fn an_own_click_outlasts_what_somebody_else_starts() {
     });
 }
 
+/// The same for a click that names only the id: the server is still asked what that is.
+#[test]
+fn an_own_click_by_id_outlasts_what_somebody_else_starts() {
+    tell(async |s| {
+        let (own, theirs) = (late(s, 1), film(s, 2, 60));
+        let ben = with_ben(s).await;
+        s.player.play_id(id(1), PlayOptions::default());
+        sleep(SHORTLY).await;
+        click(&ben, &theirs);
+        asks(s, 2).await;
+        both_play(s, &ben, &own).await;
+        assert_eq!(queues(s), [id(2), id(1)]);
+        assert!(s.now().loading.is_none() && complaints(s) == 0);
+    });
+}
+
 /// The other way round: Ben clicked first, and the last click of them all counts for both.
 #[test]
 fn a_click_while_the_film_of_another_is_fetched_comes_after_it() {
@@ -112,6 +128,31 @@ fn a_stop_of_the_group_does_not_take_an_own_click_with_it() {
         assert_eq!(queues(s).len(), 1, "it is still asked for");
         both_play(s, &ben, &own).await;
         assert_eq!(complaints(s), 0);
+    });
+}
+
+/// The group has the own click already, and it is stopped before its film is here.
+#[test]
+fn a_stop_of_the_group_takes_the_sign_of_a_click_with_it() {
+    tell(async |s| {
+        let (own, theirs) = (late(s, 1), film(s, 2, 60));
+        let ben = with_ben(s).await;
+        for plays_before in [false, true] {
+            if plays_before {
+                click(&ben, &theirs);
+                both_play(s, &ben, &theirs).await;
+            }
+            let before = queues(s).len();
+            click(s, &own);
+            s.until("the sign", |p| p.loading == own.id).await;
+            asks(s, before + 1).await;
+            until("the film for the group", || group(s).playing == own.id).await;
+            ben.session.client.sync_play_stop().await.unwrap();
+            until("the stop", || group(s).playing.is_none()).await;
+            s.until("no sign any more", |p| p.loading.is_none()).await;
+            sleep(VERY_LATE).await;
+            nothing_came(s);
+        }
     });
 }
 
