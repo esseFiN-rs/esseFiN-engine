@@ -193,3 +193,77 @@ fn what_takes_long_shows_a_sign_on_what_was_clicked() {
         assert!(s.now().loading.is_none());
     });
 }
+
+/// The last click is taken back, for another one that the program still asks about.
+#[test]
+fn a_click_that_is_taken_back_ends_nothing_that_plays() {
+    tell(async |s| {
+        let films: Vec<_> = (2..=3).map(|n| s.film(n, 60).0).collect();
+        let late = late(s, 1);
+        s.player.play(films.clone(), PlayOptions::default());
+        s.plays(&films[0]).await;
+        // While nothing is asked for it does nothing.
+        s.player.take_back();
+        for by_id in [false, true] {
+            if by_id {
+                s.player.play_id(id(1), PlayOptions::default());
+            } else {
+                s.player.play(vec![late.clone()], PlayOptions::default());
+            }
+            s.until("the sign", |p| p.loading.is_some()).await;
+            s.player.take_back();
+            s.until("no sign any more", |p| p.loading.is_none()).await;
+            sleep(LATE + Duration::from_millis(300)).await;
+            s.plays(&films[0]).await;
+            let now = s.now();
+            assert_eq!((now.open, now.paused, now.queue.items.len(), negotiated(s, 1)), (true, false, 2, 0));
+        }
+        // The next of the queue, and another stream of the same film, are no clicks on something new.
+        let info = |n: u32| format!("/Items/{}/PlaybackInfo", id(n));
+        let answer = s.fake.seen().iter().filter(|r| r.path == info(3)).count();
+        s.delay.set(LATE);
+        let (_, _file) = s.film(3, 60);
+        s.player.next_track();
+        s.until("the next one is asked for", |_| negotiated(s, 3) == answer + 1).await;
+        s.player.take_back();
+        s.plays(&films[1]).await;
+        s.player.set_quality(3_000_000);
+        s.until("another stream is asked for", |_| negotiated(s, 3) == answer + 2).await;
+        s.player.take_back();
+        sleep(LATE).await;
+        s.plays(&films[1]).await;
+        assert_eq!((started(s).last().cloned(), complaints(s)), (Some(id(3)), 0));
+    });
+}
+
+#[test]
+fn a_film_that_is_taken_back_before_its_picture_does_not_come() {
+    tell(async |s| {
+        let (old, _file) = s.film(2, 60);
+        for plays_before in [false, true] {
+            if plays_before {
+                s.player.play(vec![old.clone()], PlayOptions::default());
+                s.plays(&old).await;
+            }
+            let asked = negotiated(s, 1);
+            s.delay.set(LATE);
+            let (film, _file) = s.film(1, 60);
+            s.delay.set(Duration::ZERO);
+            s.player.play(vec![film.clone()], PlayOptions::default());
+            s.until("its file is asked for", |_| negotiated(s, 1) == asked + 1).await;
+            assert!(s.now().open, "its picture is there already");
+            s.player.take_back();
+            s.until("nothing", |p| !p.open && p.playing.is_none() && p.loading.is_none()).await;
+            sleep(LATE + Duration::from_millis(300)).await;
+            assert!(!s.now().open && !started(s).contains(&id(1)) && complaints(s) == 0);
+            // What is clicked then comes, and is not taken back once it plays.
+            s.player.play(vec![old.clone()], PlayOptions::default());
+            s.plays(&old).await;
+            s.player.take_back();
+            sleep(Duration::from_millis(300)).await;
+            s.plays(&old).await;
+            s.player.stop();
+            s.until("nothing", |p| !p.open && p.playing.is_none()).await;
+        }
+    });
+}

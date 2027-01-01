@@ -447,3 +447,25 @@ fn the_next_start_is_told_after_the_stop_however_late_that_is() {
         s.pm.stop();
     });
 }
+
+/// Music fades out for a video. Is that taken back, the music goes on.
+#[test]
+fn music_goes_on_when_a_click_is_taken_back() {
+    tell(async |s| {
+        let (sound, film) = (Film::with_sound(60), Film::new(60));
+        s.film(1, &sound.url);
+        s.film(2, &film.url);
+        let song = BaseItemDto { r#type: Some(K::Audio), media_type: Some(MediaType::Audio), ..item(1, 60) };
+        s.pm.play(vec![song], PlayOptions::default());
+        s.until("the song", |s| s.position() > 0.2).await;
+        let volume = s.pm.core().volume();
+        s.pm.play(vec![item(2, 60)], PlayOptions::default());
+        pause(200).await;
+        assert!(s.pm.core().volume() < volume, "it fades");
+        s.pm.take_back();
+        pause(1500).await;
+        let now = s.pm.now_playing().unwrap();
+        assert_eq!((now.item.id, now.paused, s.pm.core().volume()), (item(1, 60).id, false, volume));
+        s.pm.stop();
+    });
+}

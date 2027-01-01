@@ -155,6 +155,9 @@ impl Manager {
                     let mut i = self.inner.borrow_mut();
                     i.began = true;
                     i.sought = None;
+                    if i.now.is_some() && !i.start.on {
+                        i.clicked = false;
+                    }
                     if i.now.as_ref().is_some_and(|n| n.stream.play_method != PlayMethod::Transcode) {
                         i.direct_ok = i.queue.current_id().map(str::to_owned);
                     }

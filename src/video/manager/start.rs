@@ -95,14 +95,18 @@ impl Manager {
             // Switching from audio to another player fades the audio out first (PLAY-106).
             let audio_playing = this.inner.borrow().now.as_ref().is_some_and(|n| n.is_audio() && !n.paused);
             if audio_playing && first.media_type != Some(MediaType::Audio) {
-                this.fade_out().await;
+                let faded = this.fade_out().await;
                 if !this.is_last(asked) {
+                    if faded && this.is_taken_back() {
+                        this.player.play();
+                    }
                     return;
                 }
             }
             {
                 let mut i = this.inner.borrow_mut();
                 i.expanding = false;
+                i.clicked = opts.fullscreen;
                 i.queue.set(expanded, start_index);
                 i.stop_after = false;
                 if opts.quiet {
@@ -151,7 +155,7 @@ impl Manager {
             {
                 let mut i = this.inner.borrow_mut();
                 i.queue.set(items, 0);
-                (i.stop_after, i.filling, i.intercept) = (false, None, None);
+                (i.stop_after, i.clicked, i.filling, i.intercept) = (false, false, None, None);
                 (i.main_after_intros, i.intros, i.prefetch) = (None, None, None);
                 i.play_options = opts;
             }

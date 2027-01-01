@@ -99,8 +99,9 @@ impl Manager {
     }
 
     /// Ramp the volume down 15 points every 100 ms, pause, then restore the volume (PLAY-106).
-    pub(super) async fn fade_out(&self) {
-        self.fade(fade_steps(self.player.volume())).await;
+    /// True when it is paused now.
+    pub(super) async fn fade_out(&self) -> bool {
+        self.fade(fade_steps(self.player.volume())).await
     }
 
     /// Go through `steps`, then pause and put the volume back. When it was paused, stopped or

@@ -457,3 +457,36 @@ fn nothing_late_is_added_to_the_queue_of_a_group() {
         assert_eq!(s.now().queue.items.len(), 1);
     });
 }
+
+/// What the group has is everybody's: only an own click that it has not heard of goes.
+#[test]
+fn a_click_for_the_group_is_taken_back_and_its_film_goes_on() {
+    tell(async |s| {
+        let (own, theirs, slow) = (late(s, 1), film(s, 2, 60), film(s, 3, 60));
+        let ben = with_ben(s).await;
+        click(&ben, &theirs);
+        both_play(s, &ben, &theirs).await;
+        for by_id in [false, true] {
+            if by_id {
+                s.player.play_id(id(1), PlayOptions::default());
+            } else {
+                click(s, &own);
+            }
+            s.until("the sign", |p| p.loading.is_some()).await;
+            s.player.take_back();
+            s.until("no sign any more", |p| p.loading.is_none()).await;
+            sleep(VERY_LATE).await;
+            both_play(s, &ben, &theirs).await;
+            assert_eq!((queues(s), complaints(s)), (vec![id(2)], 0));
+        }
+        // Ben's next film is on its way here.
+        s.delay.set(LATE);
+        let (_, _file) = s.film(3, 60);
+        s.delay.set(Duration::ZERO);
+        click(&ben, &slow);
+        s.until("it is asked for", |_| negotiated(s, 3) > 0).await;
+        s.player.take_back();
+        both_play(s, &ben, &slow).await;
+        assert!(s.now().group.is_some());
+    });
+}

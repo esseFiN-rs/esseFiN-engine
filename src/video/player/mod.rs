@@ -585,6 +585,13 @@ impl Player {
         self.by_hand(|d| d.remember_show_again());
     }
 
+    /// Takes back what was asked for last, if its picture is not there yet: something else was
+    /// clicked, and the program still has to find out what that is. What plays goes on, also in a
+    /// group, which keeps what it was already told to play.
+    pub fn take_back(&self) {
+        self.by_hand(|d| d.ctx.playback.take_back());
+    }
+
     /// Ends the playback and empties the queue.
     pub fn stop(&self) {
         self.by_hand(|d| d.stop());

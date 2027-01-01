@@ -293,6 +293,10 @@ struct Inner {
     start: Start,
     /// Counts what was asked for by hand: plays, stops and jumps in the queue.
     asked: u64,
+    /// The number of the last [`Manager::take_back`].
+    taken_back: u64,
+    /// A play of the full-window player whose first picture has not come yet.
+    clicked: bool,
     /// The items of the last play are still asked for; somebody waits for it.
     expanding: bool,
     waited_for: bool,
@@ -497,6 +501,7 @@ impl Manager {
         {
             let mut i = self.inner.borrow_mut();
             i.play_options.group = true;
+            i.clicked = false;
             i.filling = None;
             i.stop_after = false;
         }

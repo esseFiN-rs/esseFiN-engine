@@ -34,6 +34,29 @@ impl Manager {
         asked
     }
 
+    /// What was asked for last is taken back, if it has not come yet: its items are still asked for,
+    /// or its first picture is. What plays goes on, and so do the way through its queue, another
+    /// stream of it, and what a group starts.
+    pub fn take_back(&self) {
+        let (asking, comes) = {
+            let i = self.inner.borrow();
+            (i.expanding, i.clicked && (i.start.on || i.now.is_some() && !i.began))
+        };
+        if comes {
+            // (What played before made room for it already.)
+            self.stop();
+        } else if asking {
+            let asked = self.ask();
+            self.inner.borrow_mut().taken_back = asked;
+        }
+    }
+
+    /// The last wish was taken back, and nothing was asked for since.
+    pub(super) fn is_taken_back(&self) -> bool {
+        let i = self.inner.borrow();
+        i.asked == i.taken_back
+    }
+
     /// Nothing else was asked for since.
     pub fn is_last(&self, asked: u64) -> bool {
         self.inner.borrow().asked == asked
