@@ -4011,7 +4011,7 @@
   "TogetherCreate": "Create group",
   "TogetherFailed": "The server did not do that. Try again.",
   "TogetherIn": "Watching together in {0}",
-  "TogetherIntro": "Watch together: play, pause and seek are for everyone in the group.",
+  "TogetherIntro": "Play, pause and seek are for everyone in the group.",
   "TogetherJoin": "Join",
   "TogetherJoined": "{0} joined",
   "TogetherLeave": "Leave group",
