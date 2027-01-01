@@ -330,13 +330,20 @@ impl Session {
     /// as every join stops the others for a moment.
     pub fn on_connection(&self, up: bool) {
         self.0.connected.set(up);
-        if up {
-            self.0.rejoin();
-        } else if !(self.0.rejoins)() {
+        if !(self.0.rejoins)() {
+            // (Also when only the new connection was heard of.)
             self.0.lost();
+        } else if up {
+            self.0.rejoin();
         } else {
             self.0.drop_waiting();
         }
+    }
+
+    /// Some of the server's messages did not get here, on a connection that stands: everything is
+    /// asked for again.
+    pub fn on_missed(&self) {
+        self.0.rejoin();
     }
 
     // ------------------------------------------------------------------ what the user presses
@@ -398,6 +405,13 @@ impl Session {
         if goes_on {
             self.0.stop_following();
         }
+    }
+
+    /// The item of the group breaks off here again and again: the others play on.
+    pub fn give_up(&self) {
+        self.0.stop_commands();
+        self.0.stop_following();
+        (self.0.say)(Message::CannotPlay);
     }
 
     pub fn is_held(&self) -> bool {
@@ -616,6 +630,8 @@ impl Inner {
             let is_new = entry.is_some() && (entry != before || fresh);
             if is_new {
                 known.ended = None;
+                // One that waits for the clock was for what the group had before.
+                known.early.take_if(|command| command.kind == CommandKind::Stop);
             }
             (entry, is_new, fresh)
         };

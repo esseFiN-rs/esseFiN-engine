@@ -15,8 +15,11 @@ use crate::video::trailers;
 const MIX: i32 = 200;
 
 impl Desk {
-    pub fn play(&self, items: Vec<BaseItemDto>, options: PlayOptions) {
+    pub fn play(self: &Rc<Self>, items: Vec<BaseItemDto>, options: PlayOptions) {
         self.end_skips();
+        if self.in_group() {
+            return self.group_starts(items, options);
+        }
         self.ctx.playback.play(items, options);
     }
 
@@ -47,6 +50,9 @@ impl Desk {
 
     /// Music that goes with an item.
     pub fn play_mix(self: &Rc<Self>, id: String) {
+        if self.only_alone() {
+            return;
+        }
         let api = self.ctx.session.client.clone();
         self.play_answer("MixFailed", PlayOptions { fullscreen: true, ..Default::default() }, async move {
             let params = GetInstantMixFromItemParams { user_id: api.user_id(), limit: Some(MIX), ..Default::default() };
@@ -57,6 +63,9 @@ impl Desk {
     /// The trailers of the server, else those of the web: YouTube's play here when yt-dlp is there,
     /// others are for the browser.
     pub fn play_trailers(self: &Rc<Self>, item: &BaseItemDto) {
+        if self.only_alone() {
+            return;
+        }
         let options = PlayOptions { fullscreen: true, ..Default::default() };
         if item.local_trailer_count.unwrap_or(0) > 0 {
             let (api, id) = (self.ctx.session.client.clone(), item.id.clone().unwrap_or_default());

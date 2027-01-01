@@ -16,6 +16,7 @@ mod memory;
 mod quick;
 mod settings;
 mod stage;
+mod together;
 
 use std::time::{Duration, Instant};
 

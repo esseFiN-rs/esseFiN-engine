@@ -49,6 +49,8 @@ pub struct PlayerState {
     /// The text of the quality button. None: the quality cannot be changed.
     pub quality: Option<String>,
     pub queue: Queue,
+    /// A group of the server has the player: what is pressed is for everybody in it.
+    pub group: Option<GroupSigns>,
     /// "Skip intro".
     pub skip: Option<SkipOffer>,
     /// "Skipped intro", for a moment.
@@ -332,6 +334,15 @@ pub struct Question {
     pub no: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GroupSigns {
+    /// It waits for somebody who is not ready.
+    pub waiting: bool,
+    /// For so long that going on without them is offered
+    /// ([`Together::play_anyway`](super::Together::play_anyway)).
+    pub can_play_anyway: bool,
+}
+
 /// Where it plays. Changes up to five times a second.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Position {
@@ -381,6 +392,9 @@ pub enum PlayerEvent {
     /// Subtitle files were added to this item on its details page, or taken away, or another one is
     /// on at its next start.
     SubtitlesChanged { item: String },
+    /// The group plays something while this user does not watch it:
+    /// [`Together::come_back`](super::Together::come_back) does.
+    GroupStarted { text: String },
     /// A frame was saved here.
     FrameSaved { text: String, file: PathBuf },
     /// Text to say and a frame for the clipboard: pixels, or a file.

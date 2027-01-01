@@ -22,6 +22,7 @@ use crate::settings::desktop::{DesktopSettings, detect_cert_bundle_path};
 use crate::video::core::config::{self, OWN_OUTPUT, Opts};
 use crate::video::core::{Core, Heard, Start, Task, fonts};
 use crate::video::memories::Memories;
+use crate::video::together::model::Event;
 use crate::video::user_mpv::{UserMpv, disabled_scripts, slash};
 use crate::video::world::World;
 
@@ -79,9 +80,9 @@ pub async fn run(session: Arc<Session>, options: Options, shared: Shared, mut wo
             }
         }
     }
-    drop(tasks);
     desk.restore_display();
-    desk.shut_down().await;
+    tokio::join!(desk.group_ends(), desk.shut_down());
+    drop(tasks);
     // (Whoever still looks sees a player with nothing in it.)
     shared.out.clear();
     shared.keys.set(None);
@@ -202,9 +203,23 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
                     d.ctx.playback.connection_changed();
                     continue;
                 }
-                Ok(News::Marked | News::Arranged) | Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Ok(News::Marked | News::Arranged) => continue,
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    let Some(d) = d.upgrade() else { return };
+                    if let Some(group) = d.group_session() {
+                        group.on_missed();
+                    }
+                    continue;
+                }
                 Err(broadcast::error::RecvError::Closed) => return,
             };
+            if let Some(event) = Event::of(&message) {
+                let Some(d) = d.upgrade() else { return };
+                if let Some(group) = d.group_session() {
+                    group.on_event(event);
+                }
+                continue;
+            }
             if message["MessageType"] != "UserDataChanged" {
                 continue;
             }
@@ -232,7 +247,17 @@ fn listen(desk: &Rc<Desk>, session: &Arc<Session>, me: mpsc::WeakUnboundedSender
             sleep(LOOK_AHEAD).await;
         }
     });
-    let mut tasks = vec![server, learn, ahead];
+    let (d, mut connected) = (Rc::downgrade(desk), session.live.connected());
+    let connection = Task::new(async move {
+        while connected.changed().await.is_ok() {
+            let up = *connected.borrow_and_update();
+            let Some(d) = d.upgrade() else { return };
+            if let Some(group) = d.group_session() {
+                group.on_connection(up);
+            }
+        }
+    });
+    let mut tasks = vec![desk.group_begins(), connection, server, learn, ahead];
     if let Some(all) = &desk.dictionaries {
         let (d, mut states) = (Rc::downgrade(desk), all.watch());
         tasks.push(Task::new(async move {

@@ -23,6 +23,8 @@ const WORDS: &[(&str, &str)] = &[
     ("resumeBack", "rewind continue seconds"),
     ("enableNextEpisodeAutoPlay", "next episode binge"),
     ("enableNextVideoInfoOverlay", "next episode up next"),
+    ("groupRejoins", "syncplay group"),
+    ("groupSigns", "syncplay group"),
     ("textSize", "font size bigger smaller"),
     ("font", "typeface"),
     ("textColor", "colour color"),

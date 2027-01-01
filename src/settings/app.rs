@@ -163,6 +163,25 @@ impl AppSettings {
         self.set_bool("essefin-welcomed", v);
     }
 
+    /// `essefin-group-rejoin`: back into the group after a lost connection (default true).
+    pub fn group_rejoins(&self) -> bool {
+        self.get_bool("essefin-group-rejoin", true)
+    }
+    /// Set `essefin-group-rejoin`.
+    pub fn set_group_rejoins(&self, v: bool) {
+        self.set_bool("essefin-group-rejoin", v);
+    }
+
+    /// `essefin-group-signs`: what a group does shows over the video, and who comes and goes
+    /// (default true).
+    pub fn group_signs(&self) -> bool {
+        self.get_bool("essefin-group-signs", true)
+    }
+    /// Set `essefin-group-signs`.
+    pub fn set_group_signs(&self, v: bool) {
+        self.set_bool("essefin-group-signs", v);
+    }
+
     /// `essefin-dictionaries`: those for Japanese (default none).
     pub fn dictionaries(&self) -> Selection {
         self.get("essefin-dictionaries", None).and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()

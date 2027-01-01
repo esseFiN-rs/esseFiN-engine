@@ -110,10 +110,15 @@ impl Desk {
         match decision {
             SegmentDecision::None => {}
             SegmentDecision::Seek(ticks) => {
-                let kind = self.offers.segments.borrow().segments.iter().find(|s| s.end_ticks == Some(ticks)).and_then(|s| s.r#type.clone());
+                let segment = self.offers.segments.borrow().segments.iter().find(|s| s.end_ticks == Some(ticks)).cloned();
+                if let Some(segment) = segment.as_ref().filter(|_| self.group_holds().is_some()) {
+                    // One setting does not skip for everybody: a button does, when it is pressed.
+                    return self.offer_skip(segment);
+                }
                 self.seek_ticks(ticks);
-                self.say_skipped(kind.as_ref());
+                self.say_skipped(segment.and_then(|s| s.r#type).as_ref());
             }
+            SegmentDecision::NextTrack if self.group_holds().is_some() => {}
             SegmentDecision::NextTrack => self.ctx.playback.next_track(),
             SegmentDecision::Prompt(segment) => self.offer_skip(&segment),
         }
@@ -222,8 +227,8 @@ impl Desk {
 impl Desk {
     pub(super) fn check_up_next(self: &Rc<Self>, position: f64, duration: f64) {
         let pb = &self.ctx.playback;
-        if pb.stops_after_current() || pb.is_quiet() {
-            // Nothing comes after this.
+        if pb.stops_after_current() || pb.is_quiet() || self.group_holds().is_some() {
+            // Nothing comes after this, or the group says what.
             return;
         }
         let Some(n) = pb.now_playing() else { return };

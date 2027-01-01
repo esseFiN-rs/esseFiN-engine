@@ -175,7 +175,11 @@ impl Desk {
         let video = n.is_video();
         let around = self.around.get();
         let mut rows = self.quality_rows(n);
-        rows.extend(self.speed_rows(n));
+        // (In a group one speed, one order and one end are everybody's.)
+        let alone = self.group_holds().is_none();
+        if alone {
+            rows.extend(self.speed_rows(n));
+        }
         if n.can_seek() {
             let lengths = crate::settings::user::skip_lengths(Some(&self.ctx.session.settings));
             rows.extend(skip_rows(&|k, a| if a.is_empty() { self.tr(k) } else { self.tr_args(k, a) }, lengths));
@@ -185,17 +189,19 @@ impl Desk {
         }
         rows.extend(self.version_rows(n));
         rows.extend(self.chapter_rows(n));
-        if n.item.run_time_ticks.is_some() {
+        if n.item.run_time_ticks.is_some() && alone {
             rows.extend(self.repeat_rows());
         }
-        if self.ctx.playback.queue_items().len() > 1 {
+        if self.ctx.playback.queue_items().len() > 1 && alone {
             let on = self.ctx.playback.shuffle_mode() == ShuffleMode::Shuffle;
             rows.push(Row { chosen: on, ..Row::action("shuffle", self.tr("Shuffle"), "shuffle", "") });
         }
         if video {
             rows.extend(self.frame_rows());
         }
-        rows.extend(self.sleep_rows(n));
+        if alone {
+            rows.extend(self.sleep_rows(n));
+        }
         rows.extend(self.show_rows(n));
         if video && around.mini {
             rows.push(Row::action("mini", self.tr("MiniPlayer"), "picture_in_picture_alt", "P"));

@@ -290,6 +290,26 @@ fn a_command_and_a_report_wait_for_the_clock() {
     });
 }
 
+/// Who joins a group that has nothing is told to stop. By the time the clock is known the group may
+/// have started something.
+#[test]
+fn a_stop_from_before_does_not_end_what_was_started_since() {
+    with(async |t| {
+        t.server.no_time.set(true);
+        t.attach();
+        t.hears(joined()).await;
+        t.now(Stop, 0).await;
+        t.hears(queue(0, 0, AHEAD + 1, true)).await;
+        t.server.no_time.set(false);
+        t.settle(5).await;
+        assert_eq!((t.did(), t.reports()), (vec!["load first 0".to_owned()], vec![(true, 0)]));
+        assert_eq!(t.session.state().playing.as_deref(), Some("first"));
+        // One that comes after it does.
+        t.now(Stop, 0).await;
+        assert_eq!(t.session.state().playing, None);
+    });
+}
+
 #[test]
 fn a_pause_is_made_at_once_and_the_rest_is_asked_for() {
     group(async |t| {

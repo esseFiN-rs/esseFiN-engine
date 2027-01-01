@@ -12,6 +12,8 @@ mod files;
 mod finder;
 mod matching;
 mod frame;
+mod group;
+mod group_handle;
 pub mod info;
 mod input;
 pub mod keys;
@@ -48,6 +50,7 @@ pub use self::config::{ConfigState, MpvConfig};
 pub use self::desk::Around;
 use self::desk::{Desk, Out};
 pub use self::display::Display;
+pub use self::group_handle::{Access, Group, State as GroupState, Together};
 pub use self::finder::{Finder, FinderMark, FinderQuestion, FinderRow, FinderState, FinderView};
 pub use self::frame::Target as FrameTarget;
 pub use self::info::{Info, InfoState};
@@ -158,6 +161,11 @@ impl Player {
     /// "Find subtitles": opened with [`Wants::FindSubtitles`] and by the panel.
     pub fn finder(&self) -> Finder {
         Finder(self.clone())
+    }
+
+    /// The groups of the server, whose players play one thing together.
+    pub fn together(&self) -> Together {
+        Together(self.clone())
     }
 
     /// Playback info: opened with [`Wants::Statistics`].
@@ -276,7 +284,11 @@ impl Player {
 
     /// Puts items into the queue: `next` after what plays, else at the end.
     pub fn queue(&self, items: Vec<BaseItemDto>, next: bool) {
-        self.plays(move |d| d.ctx.playback.queue(items, next));
+        self.plays(move |d| {
+            if !d.only_alone() {
+                d.ctx.playback.queue(items, next);
+            }
+        });
     }
 
     /// Entry `queue_id` of the queue plays now, from this place in ticks.
@@ -353,7 +365,11 @@ impl Player {
 
     /// The item before, wherever this one is (a double click in the music bar).
     pub fn previous_item(&self) {
-        self.by_hand(|d| d.ctx.playback.previous_track(false));
+        self.by_hand(|d| {
+            if !d.group_changes(false) {
+                d.ctx.playback.previous_track(false);
+            }
+        });
     }
 
     pub fn next_chapter(&self) {
@@ -549,7 +565,7 @@ impl Player {
 
     /// Ends the playback and empties the queue.
     pub fn stop(&self) {
-        self.by_hand(|d| d.ctx.playback.stop());
+        self.by_hand(|d| d.stop());
     }
 
     /// The user leaves the player: a video stops, music goes on.
