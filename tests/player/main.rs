@@ -252,7 +252,7 @@ fn it_tells_what_there_is_to_choose_from() {
 #[test]
 fn the_menu_has_every_row_and_does_what_it_says() {
     tell(async |s| {
-        let (film, _file) = s.film(1, 60);
+        let (film, file) = s.film(1, 60);
         assert!(s.player.menu(Menu::Settings).await.is_empty());
         s.player.around(Around { mini: true, touch: true, ..Default::default() });
         s.player.play(vec![film.clone()], PlayOptions::default());
@@ -294,6 +294,9 @@ fn the_menu_has_every_row_and_does_what_it_says() {
         s.player.choose("shortcuts".into());
         s.event("the list of keys", |e| *e == PlayerEvent::Wants(Wants::Shortcuts)).await;
 
+        // (Long enough to be seen here.)
+        s.delay.set(Duration::from_millis(300));
+        s.source(1, &file, |_| {});
         s.player.choose("reset".into());
         s.until("the cover of the reset", |p| p.cover.is_some()).await;
         s.event("the player is new", |e| matches!(e, PlayerEvent::Flash { icon: "restart_alt", .. })).await;
