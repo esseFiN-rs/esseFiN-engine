@@ -244,6 +244,7 @@ impl Desk {
             // What was asked for alone does not break into what the group plays.
             self.ctx.playback.ask();
         }
+        self.ctx.playback.group_takes();
         self.group_rests();
         self.group.breaks.set(None);
         self.set_sleep(media_rules::sleep::Sleep::Off, None);

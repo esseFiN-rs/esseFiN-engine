@@ -501,7 +501,6 @@ impl Manager {
         {
             let mut i = self.inner.borrow_mut();
             i.play_options.group = true;
-            i.clicked = false;
             i.filling = None;
             i.stop_after = false;
         }

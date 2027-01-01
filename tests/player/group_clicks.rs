@@ -490,3 +490,31 @@ fn a_click_for_the_group_is_taken_back_and_its_film_goes_on() {
         assert!(s.now().group.is_some());
     });
 }
+
+/// An own film was clicked before the group had the player, and is not there when the group's comes.
+#[test]
+fn what_makes_room_for_the_group_takes_nothing_of_it_back() {
+    tell(async |s| {
+        let theirs = film(s, 2, 60);
+        let ben = s.another("ben").await;
+        ben.player.together().create("Evening".into()).await.unwrap();
+        until("a group", || group(&ben).group.is_some()).await;
+        click(&ben, &theirs);
+        ben.plays(&theirs).await;
+        let theirs_id = group(&ben).group.unwrap().id;
+        // Both take long here: the file of the own film, and what the group's film is.
+        s.delay.set(3 * LATE);
+        let (own, _file) = s.film(1, 60);
+        s.answer(&format!("/Items/{}", id(2)), serde_json::to_value(&theirs).unwrap());
+        s.delay.set(Duration::ZERO);
+        // (The file of the group's film is found before the slow answer.)
+        let (_, _theirs) = s.film(2, 60);
+        click(s, &own);
+        s.until("its file is asked for", |_| negotiated(s, 1) == 1).await;
+        s.player.together().join(theirs_id).await.unwrap();
+        s.until("the group", |p| p.group.is_some()).await;
+        s.player.take_back();
+        both_play(s, &ben, &theirs).await;
+        assert!(s.now().group.is_some() && group(s).following);
+    });
+}

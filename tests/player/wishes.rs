@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use essefin_engine::video::player::{PlayOptions, PlayerEvent, PlayerState};
+use fake_server::film::How;
 use fake_server::{Answer, Rule};
 use jellyfin_api::models::BaseItemDto;
 use serde_json::json;
@@ -265,5 +266,26 @@ fn a_film_that_is_taken_back_before_its_picture_does_not_come() {
             s.player.stop();
             s.until("nothing", |p| !p.open && p.playing.is_none()).await;
         }
+    });
+}
+
+/// Otherwise it would start by itself when the server answers again.
+#[test]
+fn a_film_that_failed_before_its_picture_is_taken_back_too() {
+    tell(async |s| {
+        let (film, file) = s.film(1, 60);
+        file.answers(How::Refused);
+        s.source(1, &file, |v| v["SupportsTranscoding"] = false.into());
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.until("the question", |p| p.question.is_some()).await;
+        s.player.take_back();
+        s.until("nothing", |p| !p.open && p.question.is_none() && p.queue.items.is_empty()).await;
+        // One that has shown a picture is no click any more.
+        file.answers(How::Fine);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        s.player.take_back();
+        sleep(Duration::from_millis(300)).await;
+        s.plays(&film).await;
     });
 }

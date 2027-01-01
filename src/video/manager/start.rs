@@ -155,7 +155,7 @@ impl Manager {
             {
                 let mut i = this.inner.borrow_mut();
                 i.queue.set(items, 0);
-                (i.stop_after, i.clicked, i.filling, i.intercept) = (false, false, None, None);
+                (i.stop_after, i.filling, i.intercept) = (false, None, None);
                 (i.main_after_intros, i.intros, i.prefetch) = (None, None, None);
                 i.play_options = opts;
             }
