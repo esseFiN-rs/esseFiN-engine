@@ -25,7 +25,7 @@ use super::skips::SkipChain;
 use super::snapshot::*;
 use super::visit::Visit;
 use super::finder::{self, FinderState};
-use super::{Keys, failed, lines, rules, sleep, tracks};
+use super::{Keys, failed, group, lines, rules, sleep, tracks};
 use crate::dictionaries::Dictionaries;
 use crate::jellyfin::images;
 use crate::jellyfin::items;
@@ -33,8 +33,9 @@ use crate::jellyfin::live::News;
 use crate::text::format;
 use crate::video::core::sound::device_choices;
 use crate::video::core::{CoreEvent, LoadGate, PlaybackState, Task, every, later};
-use crate::video::manager::{NowPlaying, PlaybackEvent, Removed};
+use crate::video::manager::{Manager, NowPlaying, PlaybackEvent, Removed};
 use crate::video::reporting::secs_to_ticks;
+use crate::video::together::session::State as GroupState;
 use crate::video::user_mpv::UserMpv;
 use crate::video::world::World;
 use crate::video::{audio_delay, play_settings, show_memory, subtitle_offset};
@@ -62,6 +63,7 @@ pub struct Out {
     pub info: watch::Sender<InfoState>,
     pub config: watch::Sender<ConfigState>,
     pub lines: watch::Sender<Arc<Shown>>,
+    pub group: watch::Sender<GroupState>,
     pub events: broadcast::Sender<PlayerEvent>,
 }
 
@@ -74,6 +76,7 @@ impl Out {
             info: watch::channel(InfoState::default()).0,
             config: watch::channel(ConfigState::default()).0,
             lines: watch::channel(Arc::default()).0,
+            group: watch::channel(GroupState::default()).0,
             events: broadcast::channel(64).0,
         }
     }
@@ -90,6 +93,7 @@ impl Out {
         self.info.send_replace(InfoState::default());
         self.config.send_replace(ConfigState::default());
         self.lines.send_replace(Arc::default());
+        self.group.send_replace(GroupState::default());
     }
 }
 
@@ -141,6 +145,7 @@ pub struct Desk {
     pub(super) offers: Offers,
     pub(super) sleep: sleep::State,
     pub(super) failed: failed::State,
+    pub(super) group: group::Holder,
     pub(super) finder: finder::Holder,
     pub(super) info: info::Holder,
     pub(super) config: config::Holder,
@@ -209,6 +214,7 @@ impl Desk {
             offers: Offers::default(),
             sleep: Default::default(),
             failed: Default::default(),
+            group: Default::default(),
             finder: Default::default(),
             info: Default::default(),
             config: Default::default(),
@@ -361,6 +367,7 @@ impl Desk {
                 self.ctx.restore_second_line();
                 self.uncover();
                 self.refresh_tracks();
+                self.group_presents();
             }
             CoreEvent::FileLoaded => {
                 self.video_track.set(self.ctx.core.mpv().get_i64("current-tracks/video/id").ok());
@@ -398,6 +405,9 @@ impl Desk {
                 if let Some(item) = next.or_else(|| self.now().map(|n| n.item)) {
                     self.cover(&item);
                 }
+                if let Some(n) = self.now().filter(|_| goes_on && !pb.is_starting()) {
+                    self.group_ended(&n.item);
+                }
             }
             _ => {}
         }
@@ -428,6 +438,7 @@ impl Desk {
                     *self.waiting.borrow_mut() = None;
                     self.show(|s| s.buffering = false);
                 }
+                self.group_state(*state);
             }
             PlaybackEvent::Volume { volume, muted } => {
                 self.volume_changed(*volume, *muted);
@@ -446,6 +457,8 @@ impl Desk {
             PlaybackEvent::Chapters => self.refresh_playing(),
             PlaybackEvent::Tracks => self.refresh_tracks(),
             PlaybackEvent::Queue | PlaybackEvent::Repeat(_) | PlaybackEvent::Shuffle(_) => self.refresh_queue(),
+            // (A group keeps in step with the speed: nobody chose that one.)
+            PlaybackEvent::Rate(_) if self.group_holds().is_some() => {}
             PlaybackEvent::Rate(r) => {
                 self.show(|s| s.speed = *r);
                 self.refresh_time(true);
@@ -465,7 +478,9 @@ impl Desk {
                 if let Some(q) = self.ctx.playback.queue_items().into_iter().find(|q| Some(&q.playlist_item_id) == current.as_ref()) {
                     self.cover(&q.item);
                 }
-                self.ask_after_failure(reason, *cause, *convertible, *server);
+                if !self.group_failed(reason, *cause, *convertible) {
+                    self.ask_after_failure(reason, *cause, *convertible, *server);
+                }
             }
             PlaybackEvent::StillWatching => self.ask(Question {
                 id: 0,
@@ -569,6 +584,7 @@ impl Desk {
             finder::started(self);
             self.match_at_start();
         }
+        self.group_started();
     }
 
     fn stopped(self: &Rc<Self>, next: bool) {
@@ -646,6 +662,7 @@ impl Desk {
             let v = self.visit.borrow();
             (v.played.clone(), v.last.clone())
         };
+        self.group_closed();
         self.over();
         self.tell(PlayerEvent::Closed { played, last });
     }
@@ -675,6 +692,15 @@ impl Desk {
 
     /// The user leaves the player: a video stops, one on its way does not open it again (PLAY-110).
     pub fn leave(self: &Rc<Self>) {
+        self.go(Manager::stop);
+    }
+
+    /// The same when the group is done with the player. What the user asked for meanwhile still comes.
+    pub(super) fn sent_away(self: &Rc<Self>) {
+        self.go(Manager::end);
+    }
+
+    fn go(self: &Rc<Self>, stop: impl Fn(&Manager)) {
         if !self.shown(|s| s.open) {
             return;
         }
@@ -683,8 +709,19 @@ impl Desk {
         // (Nothing: the last one has just ended, and something may have been added behind it.)
         let video = pb.now_playing().is_none_or(|n| n.is_video() && pb.is_fullscreen_playback());
         if pb.is_resetting() || pb.is_asking() || pb.is_starting() || pb.last_failure().is_some() || video {
-            pb.stop();
+            stop(pb);
         }
+        pb.nothing_follows();
+    }
+
+    /// Ends the playback and empties the queue. What a group plays ends only here.
+    pub fn stop(self: &Rc<Self>) {
+        if self.group_holds().is_some() && self.shown(|s| s.open) {
+            return self.leave();
+        }
+        // (What the group plays may still be on its way here.)
+        self.group_closed();
+        self.ctx.playback.stop();
     }
 
     // ------------------------------------------------------------------------------ the cover
@@ -875,12 +912,14 @@ impl Desk {
     pub(super) fn refresh_queue(&self) {
         let pb = &self.ctx.playback;
         let items = pb.queue_items();
+        let (signs, neighbours) = (self.group_signs(), self.group_neighbours());
         self.show(|s| {
+            s.group = signs;
             if *s.queue.items != items {
                 s.queue.items = Arc::new(items);
             }
             s.queue.current = pb.current_index();
-            (s.queue.next, s.queue.previous) = (pb.can_go_next(), pb.can_go_previous());
+            (s.queue.next, s.queue.previous) = neighbours.unwrap_or_else(|| (pb.can_go_next(), pb.can_go_previous()));
             (s.queue.repeat, s.queue.shuffle) = (pb.repeat_mode(), pb.shuffle_mode());
             s.queue.stops_after = pb.stops_after_current();
         });

@@ -1,6 +1,7 @@
 //! What the user does with the playing: seeks and skips that add up, tracks of the queue,
 //! chapters, volume, speed, aspect, quality.
 
+use std::rc::Rc;
 use std::time::Instant;
 
 use jellyfin_api::models::PlayMethod;
@@ -30,7 +31,9 @@ impl Desk {
     /// `ticks` in the item.
     pub fn seek_ticks(&self, ticks: i64) {
         self.end_skips();
-        self.ctx.playback.seek_ticks(ticks);
+        if !self.group_seeks(ticks) {
+            self.ctx.playback.seek_ticks(ticks);
+        }
     }
 
     /// Shows where a seek goes until mpv is there.
@@ -53,7 +56,10 @@ impl Desk {
     /// `secs` as the bar counts them: a transcode that starts inside the item counts from its own
     /// start, a seek from the item's.
     fn go_to(&self, n: &NowPlaying, secs: f64) {
-        self.ctx.playback.seek_ticks(secs_to_ticks(secs) + n.stream.transcoding_offset_ticks);
+        let ticks = secs_to_ticks(secs) + n.stream.transcoding_offset_ticks;
+        if !self.group_seeks(ticks) {
+            self.ctx.playback.seek_ticks(ticks);
+        }
     }
 
     /// To a part of the length (0 to 1), or a little before it ([`may_be_near`]). `by_key`: with a
@@ -61,7 +67,8 @@ impl Desk {
     pub fn seek_part(&self, part: f64, by_key: bool) {
         let Some(n) = self.now().filter(|n| n.can_seek() && n.duration > 0.0) else { return };
         let target = n.duration * part.clamp(0.0, 1.0);
-        if n.stream.play_method != PlayMethod::Transcode && may_be_near(self.playhead(&n).0, target, n.duration) {
+        let alone = self.group_holds().is_none();
+        if alone && n.stream.play_method != PlayMethod::Transcode && may_be_near(self.playhead(&n).0, target, n.duration) {
             self.end_skips();
             self.ctx.playback.seek_near(secs_to_ticks(target));
             self.show_wish(target, true);
@@ -79,8 +86,14 @@ impl Desk {
         let Some(n) = self.now().filter(NowPlaying::can_seek) else { return };
         let (back, on) = self.shown(|s| s.skip_lengths);
         let to = self.count_skip(if direction < 0 { -back } else { on }, &n);
-        // (mpv adds relative seeks up itself, also before the first frame.)
-        if direction < 0 { self.ctx.playback.rewind() } else { self.ctx.playback.fast_forward() }
+        if self.group_holds().is_some() {
+            self.go_to(&n, to);
+        } else if direction < 0 {
+            // (mpv adds relative seeks up itself, also before the first frame.)
+            self.ctx.playback.rewind();
+        } else {
+            self.ctx.playback.fast_forward();
+        }
         self.note_target(to);
     }
 
@@ -105,6 +118,9 @@ impl Desk {
     /// old one playing on while the server is asked.
     pub fn change_track(&self, next: bool) {
         self.end_skips();
+        if self.group_changes(next) {
+            return;
+        }
         let pb = &self.ctx.playback;
         if self.shown(|s| s.open)
             && let Some(item) = if next { pb.next_item() } else { pb.previous_item() }.filter(is_video)
@@ -132,16 +148,25 @@ impl Desk {
     }
 
     pub fn set_repeat(&self, mode: RepeatMode) {
+        if self.not_in_group() {
+            return;
+        }
         self.ctx.playback.set_repeat_mode(mode);
         self.refresh_queue();
     }
 
     pub fn set_shuffle(&self, mode: ShuffleMode) {
+        if self.not_in_group() {
+            return;
+        }
         self.ctx.playback.set_shuffle(mode);
         self.refresh_queue();
     }
 
     pub fn toggle_shuffle(&self) {
+        if self.not_in_group() {
+            return;
+        }
         self.ctx.playback.toggle_shuffle();
         self.refresh_queue();
     }
@@ -152,7 +177,9 @@ impl Desk {
     pub fn play_pause(&self, flash: bool) {
         let covered = self.shown(|s| s.cover.is_some().then_some(s.paused));
         let was_paused = covered.unwrap_or_else(|| self.now().is_some_and(|n| n.paused));
-        self.ctx.playback.play_pause();
+        if !self.group_pauses(!was_paused) {
+            self.ctx.playback.play_pause();
+        }
         self.pause_under_cover();
         if flash && (self.now().is_some() || covered.is_some()) {
             self.flash(if was_paused { "play_arrow" } else { "pause" }, "");
@@ -160,12 +187,18 @@ impl Desk {
     }
 
     pub fn set_paused(&self, paused: bool) {
+        if self.group_pauses(paused) {
+            return;
+        }
         if paused { self.ctx.playback.pause() } else { self.ctx.playback.unpause() }
         self.pause_under_cover();
     }
 
     /// A speed for the show, when its speed is remembered, else for every video.
     pub fn set_speed(&self, rate: f64) {
+        if self.not_in_group() {
+            return;
+        }
         if show_memory::speed_chosen(&self.ctx, rate) {
             self.ctx.playback.set_show_rate(rate);
         } else {
@@ -210,16 +243,22 @@ impl Desk {
     }
 
     /// The same item from here in another of its versions (PLAY-047).
-    pub fn set_version(&self, source: &str) {
+    pub fn set_version(self: &Rc<Self>, source: &str) {
         let Some(n) = self.now().filter(|n| n.source.id.as_deref() != Some(source)) else { return };
+        if self.group_version(source) {
+            return;
+        }
         let start = secs_to_ticks(n.position) + n.stream.transcoding_offset_ticks;
         self.cover(&n.item);
-        self.play(vec![n.item], PlayOptions { start_ticks: Some(start), media_source_id: Some(source.to_owned()), ..Default::default() });
+        // (Not by way of `play`, which starts things for a group.)
+        self.clicked(n.item.id.as_deref());
+        self.end_skips();
+        self.ctx.playback.play(vec![n.item], PlayOptions { start_ticks: Some(start), media_source_id: Some(source.to_owned()), ..Default::default() });
     }
 
     /// One frame on or back, while a video is paused.
     pub fn frame_step(&self, back: bool) {
-        if self.now().is_some_and(|n| n.paused && n.is_video()) {
+        if self.now().is_some_and(|n| n.paused && n.is_video()) && !self.not_in_group() {
             self.ctx.core.frame_step(back);
         }
     }

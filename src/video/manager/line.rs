@@ -49,6 +49,10 @@ impl Manager {
                 }
                 return;
             }
+            if this.inner.borrow().play_options.group {
+                // A group took the player meanwhile, and its queue is everybody's.
+                return this.emit(PlaybackEvent::Notice("TogetherNotHere"));
+            }
             {
                 let mut guard = this.inner.borrow_mut();
                 let i = &mut *guard;

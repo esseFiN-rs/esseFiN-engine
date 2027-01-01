@@ -16,7 +16,11 @@ const SEASON: &str = "000000000000000000000000000007d1";
 const SERIES: &str = "000000000000000000000000000000c8";
 
 fn client(fake: &Fake) -> Client {
-    let c = Client::new(DeviceInfo { client: "Kurara".into(), device: "test".into(), device_id: "t".into(), version: "0".into() }).unwrap();
+    client_of(fake, "t")
+}
+
+fn client_of(fake: &Fake, device: &str) -> Client {
+    let c = Client::new(DeviceInfo { client: "Kurara".into(), device: "test".into(), device_id: device.into(), version: "0".into() }).unwrap();
     c.set_base_url(format!("http://{}", fake.addr).parse().unwrap());
     c.set_token(Some(TOKEN.into()));
     c
@@ -294,4 +298,86 @@ async fn revoked_tokens_are_refused_until_the_next_sign_in() {
     let body = jellyfin_api::models::AuthenticateUserByName { username: Some("demo".into()), pw: Some(String::new()) };
     c.authenticate_user_by_name(&body).await.unwrap();
     assert!(c.get_system_info().await.is_ok());
+}
+
+struct Viewer {
+    client: Client,
+    _ws: jellyfin_api::ws::WsHandle,
+    events: UnboundedReceiver<WsEvent>,
+}
+
+/// One more player with a web socket.
+async fn viewer(fake: &Fake, device: &str) -> Viewer {
+    let client = client_of(fake, device);
+    let (ws, mut events) = jellyfin_api::ws::spawn(client.clone());
+    next(&mut events, "ForceKeepAlive").await;
+    Viewer { client, _ws: ws, events }
+}
+
+impl Viewer {
+    async fn asks(&self, what: &str, body: Value) {
+        let (status, _) = ask(&self.client, Method::POST, &format!("/SyncPlay/{what}"), Some(body)).await;
+        assert!(status == 200 || status == 204, "{what}: {status}");
+    }
+
+    async fn command(&mut self) -> Value {
+        next(&mut self.events, "SyncPlayCommand").await
+    }
+
+    /// The next update of this kind.
+    async fn update(&mut self, kind: &str) -> Value {
+        loop {
+            let u = next(&mut self.events, "SyncPlayGroupUpdate").await;
+            if u["Type"] == kind {
+                return u["Data"].clone();
+            }
+        }
+    }
+
+    async fn is_ready(&self, entry: &Value, ms: i64) {
+        self.asks("Ready", json!({ "When": "2026-01-01T00:00:00Z", "PositionTicks": ms * 10_000, "IsPlaying": false, "PlaylistItemId": entry })).await;
+    }
+}
+
+#[tokio::test]
+async fn a_group_waits_for_everybody_and_then_plays() {
+    let fake = start(0).await;
+    let (mut one, mut two) = (viewer(&fake, "one").await, viewer(&fake, "two").await);
+    one.asks("New", json!({ "GroupName": "Evening" })).await;
+    let group = one.update("GroupJoined").await;
+    assert_eq!((&group["GroupName"], &group["Participants"]), (&json!("Evening"), &json!(["demo"])));
+    two.asks("Join", json!({ "GroupId": group["GroupId"] })).await;
+    assert_eq!(one.update("UserJoined").await, "Ben");
+    assert_eq!(two.update("GroupJoined").await["Participants"], json!(["demo", "Ben"]));
+    assert_eq!(get(&two.client, "/SyncPlay/List").await.1[0]["Participants"], json!(["demo", "Ben"]));
+
+    one.asks("SetNewQueue", json!({ "PlayingQueue": [EPISODE_1, EPISODE_2], "PlayingItemPosition": 0, "StartPositionTicks": 50_000_000 })).await;
+    let queue = two.update("PlayQueue").await;
+    assert_eq!((&queue["Playlist"][0]["ItemId"], &queue["PlayingItemIndex"], &queue["StartPositionTicks"]), (&json!(EPISODE_1), &json!(0), &json!(50_000_000)));
+    let entry = queue["Playlist"][0]["PlaylistItemId"].clone();
+    one.is_ready(&entry, 5_000).await;
+    assert_eq!(fake.group().unwrap().state, "Waiting");
+    two.is_ready(&entry, 5_000).await;
+    let (a, b) = (two.command().await, loop {
+        // (The first one was told to wait, and at the start that nothing plays.)
+        let c = one.command().await;
+        if c["Command"] == "Unpause" {
+            break c;
+        }
+    });
+    let a = if a["Command"] == "Unpause" { a } else { two.command().await };
+    assert_eq!((&a["Command"], &a["PositionTicks"], &a["When"]), (&json!("Unpause"), &json!(50_000_000), &b["When"]), "the same moment for both");
+    assert_eq!(fake.group().unwrap().state, "Playing");
+
+    // The next one, once: who asks late has another entry.
+    one.asks("NextItem", json!({ "PlaylistItemId": entry })).await;
+    two.asks("NextItem", json!({ "PlaylistItemId": entry })).await;
+    assert_eq!(fake.group().unwrap().at, 1);
+
+    // Who loses the web socket is out.
+    fake.cut(Some("two"));
+    assert_eq!(one.update("UserLeft").await, "Ben");
+    one.asks("Leave", json!({})).await;
+    assert_eq!(fake.group(), None);
+    two.asks("Pause", json!({})).await;
 }

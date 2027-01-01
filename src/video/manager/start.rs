@@ -18,6 +18,9 @@ use crate::video::{experimental, normalization, subtitle_style};
 impl Manager {
     /// Play items (PLAY-016…PLAY-023).
     pub fn play(&self, items: Vec<BaseItemDto>, opts: PlayOptions) {
+        if opts.group {
+            return self.play_for_group(items, opts);
+        }
         self.play_asked(self.ask_to_play(opts.fullscreen), items, opts);
     }
 
@@ -64,7 +67,6 @@ impl Manager {
             let start_index = if start_index < expanded.len() { start_index } else { 0 };
             let first = expanded[start_index].clone();
             // Before the cinema mode test: a resumed episode plays no intros, like a resumed film.
-            // (SyncPlay, stage 4: nobody else has to start at the same place.)
             let back = settings.resume_back_secs;
             opts.start_ticks = media_rules::play::begin(opts.start_ticks, opts.resume, container, opts.shuffle, &first, back);
             match first.media_type {
@@ -130,6 +132,32 @@ impl Manager {
     fn refuse(&self, key: &str) {
         self.nothing_comes();
         self.emit(PlaybackEvent::RequestError(key.to_owned()));
+    }
+
+    /// The item alone, without a question, an intro or a step back before it. The group says so, and
+    /// not this user: what they asked for meanwhile is still on its way.
+    fn play_for_group(&self, items: Vec<BaseItemDto>, opts: PlayOptions) {
+        // (A stop ends it from here on.)
+        self.inner.borrow_mut().start.on = true;
+        let this = self.clone();
+        spawn_local(async move {
+            let (ticks, audio, subtitle) = (opts.start_ticks.unwrap_or(0), opts.audio_stream_index, opts.subtitle_stream_index);
+            if this.inner.borrow().now.as_ref().is_some_and(|n| n.is_audio() && !n.paused) {
+                this.fade_out().await;
+            }
+            if !this.is_starting() {
+                return;
+            }
+            {
+                let mut i = this.inner.borrow_mut();
+                i.queue.set(items, 0);
+                (i.stop_after, i.filling, i.intercept) = (false, None, None);
+                (i.main_after_intros, i.intros, i.prefetch) = (None, None, None);
+                i.play_options = opts;
+            }
+            this.emit(PlaybackEvent::Queue);
+            this.start_current(ticks, audio, subtitle, true).await;
+        });
     }
 
     /// Intros play right before the requested item. They get only `{fullscreen}`; the item keeps
@@ -431,12 +459,16 @@ impl Manager {
         }
         let is_audio = neg.now.is_audio();
         // (A look at one line begins at that line, not at the keyframe before.)
-        let exact = stream_change.is_some() || self.is_quiet();
+        let group = self.inner.borrow().play_options.group;
+        let exact = stream_change.is_some() || self.is_quiet() || group;
         neg.load.exact_start = exact;
         if let Some(r) = reset {
             neg.now.auto_bitrate = r.auto_bitrate;
-            // Play or pause as mpv has it now: it may have been pressed during the reset.
-            let paused = self.player.mpv().get_bool("pause").unwrap_or(false);
+        }
+        if reset.is_some() || group {
+            // Play or pause as mpv has it now: it may have been pressed during the reset. For a
+            // group a new item waits until everybody has it.
+            let paused = group && stream_change.is_none() || self.player.mpv().get_bool("pause").unwrap_or(false);
             neg.load.autoplay = !paused;
             neg.now.paused = paused;
         }
@@ -472,7 +504,7 @@ impl Manager {
         let session_rate = self.inner.borrow().session_rate;
         let rate = match reset {
             Some(r) => r.rate,
-            None if is_audio => 1.0,
+            None if is_audio || group => 1.0,
             None => (self.deps.show_speed)(&item).or(session_rate).unwrap_or(settings.default_speed),
         };
         if rate > 0.0 {

@@ -12,22 +12,22 @@ use tokio::time::sleep;
 use super::stage::{Stage, tell};
 
 /// Long enough to do something before it is over.
-const LATE: Duration = Duration::from_millis(900);
+pub(super) const LATE: Duration = Duration::from_millis(900);
 
 /// An episode the server names late: a card has not all of it.
-fn late(s: &Stage, n: u32) -> BaseItemDto {
+pub(super) fn late(s: &Stage, n: u32) -> BaseItemDto {
     s.delay.set(LATE);
     let item = s.episode(n, 60);
     s.delay.set(Duration::ZERO);
     item
 }
 
-fn id(n: u32) -> String {
+pub(super) fn id(n: u32) -> String {
     format!("{n:032x}")
 }
 
 /// So often was the server asked for the file of item `n`.
-fn negotiated(s: &Stage, n: u32) -> usize {
+pub(super) fn negotiated(s: &Stage, n: u32) -> usize {
     s.told(&format!("/Items/{}/PlaybackInfo", id(n))).len()
 }
 
@@ -35,7 +35,7 @@ fn started(s: &Stage) -> Vec<String> {
     s.told("/Sessions/Playing").iter().map(|r| r["ItemId"].as_str().unwrap_or_default().to_owned()).collect()
 }
 
-fn complaints(s: &Stage) -> usize {
+pub(super) fn complaints(s: &Stage) -> usize {
     s.events.lock().unwrap().iter().filter(|e| matches!(e, PlayerEvent::Failed(_))).count()
 }
 
@@ -149,7 +149,7 @@ fn a_live_stream_opened_for_an_older_wish_is_closed() {
 }
 
 /// Every state there is from now on.
-fn states(s: &Stage) -> Arc<Mutex<Vec<PlayerState>>> {
+pub(super) fn states(s: &Stage) -> Arc<Mutex<Vec<PlayerState>>> {
     let (all, mut state) = (Arc::new(Mutex::new(Vec::new())), s.player.watch());
     let kept = all.clone();
     tokio::spawn(async move {

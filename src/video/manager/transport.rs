@@ -50,11 +50,16 @@ impl Manager {
     /// Stop, whatever plays or is about to.
     pub fn stop(&self) {
         self.ask();
+        self.end();
+    }
+
+    /// [`Self::stop`] that nobody here asked for: what the user asks for meanwhile still comes.
+    pub fn end(&self) {
         if self.is_resetting() {
             self.cancel_reset();
             return;
         }
-        if self.give_up() {
+        if self.forget_failure() {
             return;
         }
         self.abandon_pending_start();

@@ -1,7 +1,9 @@
 //! Of what somebody asks for one after the other, the last thing counts: the server may answer the
 //! first click after the second, or after a stop.
 
-use super::{Manager, PlaybackEvent};
+use tokio::time::sleep;
+
+use super::{LOOK_AGAIN, Manager, PlaybackEvent};
 
 impl Manager {
     /// Something is asked for by hand: a play before it that has not its items yet ends quietly.
@@ -37,13 +39,20 @@ impl Manager {
         self.inner.borrow().asked == asked
     }
 
+    /// Over when something else is asked for.
+    pub async fn overtaken(&self, asked: u64) {
+        while self.is_last(asked) {
+            sleep(LOOK_AGAIN).await;
+        }
+    }
+
     /// The server is still asked what to play.
     pub fn is_asking(&self) -> bool {
         self.inner.borrow().expanding
     }
 
     /// The last play is there, or it failed. (Not when what played before does something.)
-    pub(super) fn arrived(&self) {
+    pub fn arrived(&self) {
         let waited = {
             let mut i = self.inner.borrow_mut();
             !i.expanding && std::mem::take(&mut i.waited_for)
@@ -53,9 +62,14 @@ impl Manager {
         }
     }
 
+    /// It is known what the last play is: from here on it arrives, or fails, by itself.
+    pub fn is_known(&self) {
+        self.inner.borrow_mut().expanding = false;
+    }
+
     /// Nothing comes of the last play.
     pub fn nothing_comes(&self) {
-        self.inner.borrow_mut().expanding = false;
+        self.is_known();
         self.arrived();
     }
 }

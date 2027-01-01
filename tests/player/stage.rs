@@ -58,7 +58,7 @@ impl Drop for Folder {
     }
 }
 
-pub async fn signed_in(fake: &Fake) -> (SignIn, Arc<Session>) {
+pub async fn signed_in(fake: &Fake, device: &str) -> (SignIn, Arc<Session>) {
     let (storage, tokens) = (Storage::in_memory(), Arc::new(MemoryTokens::default()));
     save_server(&storage, ServerInfo {
         id: SERVER_ID.into(),
@@ -69,7 +69,7 @@ pub async fn signed_in(fake: &Fake) -> (SignIn, Arc<Session>) {
         ..Default::default()
     });
     tokens.set(SERVER_ID, TOKEN).unwrap();
-    let device = DeviceInfo { client: "esseFiN".into(), device: "test".into(), device_id: "t".into(), version: "0".into() };
+    let device = DeviceInfo { client: "esseFiN".into(), device: "test".into(), device_id: device.into(), version: "0".into() };
     let s = SignIn::with(storage, tokens, device, sign_in::Options { look_for_servers: false, ..Default::default() });
     let mut watch = s.watch();
     s.start();
@@ -101,9 +101,30 @@ pub fn options(settings: &DesktopSettings, folder: &Folder, drawn: bool) -> Opti
 fn tell_all(drawn: bool, before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&Stage)) {
     runtime::handle().block_on(async {
         let fake = fake_server::start(0).await;
-        let (sign_in, session) = signed_in(&fake).await;
         let folder = Folder::new();
         before(&folder);
+        let Some(stage) = Stage::new(fake, "t", folder, drawn).await else { return };
+        story(&stage).await;
+        assert!(tokio::task::block_in_place(|| stage.player.close(Duration::from_secs(10))), "it ended in time");
+    });
+}
+
+pub fn tell_with(before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&Stage)) {
+    tell_all(false, before, story);
+}
+
+pub fn tell(story: impl AsyncFnOnce(&Stage)) {
+    tell_all(false, |_| {}, story);
+}
+
+pub fn tell_drawn(story: impl AsyncFnOnce(&Stage)) {
+    tell_all(true, |_| {}, story);
+}
+
+impl Stage {
+    /// None: there is no mpv.
+    async fn new(fake: Fake, device: &str, folder: Folder, drawn: bool) -> Option<Self> {
+        let (sign_in, session) = signed_in(&fake, device).await;
         let settings = DesktopSettings::in_memory();
         let dictionaries = std::env::var_os("JAPANESE_TEST_DICT").and_then(|one| {
             let all = PathBuf::from(one).parent()?.to_owned();
@@ -127,28 +148,17 @@ fn tell_all(drawn: bool, before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&
         let state = player.watch();
         if let Some(why) = state.borrow().missing.clone() {
             eprintln!("skipped: {why}");
-            return;
+            return None;
         }
         assert!(version.as_str().is_some_and(|v| v.starts_with("mpv")));
-        let stage = Stage { fake, sign_in, session, settings, position: player.position(), state, player, events, folder, dictionaries, delay: Cell::default() };
-        story(&stage).await;
-        assert!(tokio::task::block_in_place(|| stage.player.close(Duration::from_secs(10))), "it ended in time");
-    });
-}
+        Some(Stage { fake, sign_in, session, settings, position: player.position(), state, player, events, folder, dictionaries, delay: Cell::default() })
+    }
 
-pub fn tell_with(before: impl FnOnce(&Folder), story: impl AsyncFnOnce(&Stage)) {
-    tell_all(false, before, story);
-}
+    /// Somebody else with a player of their own, at the same server.
+    pub async fn another(&self, device: &str) -> Stage {
+        Self::new(self.fake.clone(), device, Folder::new(), false).await.unwrap()
+    }
 
-pub fn tell(story: impl AsyncFnOnce(&Stage)) {
-    tell_all(false, |_| {}, story);
-}
-
-pub fn tell_drawn(story: impl AsyncFnOnce(&Stage)) {
-    tell_all(true, |_| {}, story);
-}
-
-impl Stage {
     /// The server has item `n`: a film of so many seconds.
     pub fn film(&self, n: u32, secs: usize) -> (BaseItemDto, Film) {
         let film = Film::with_sound(secs);

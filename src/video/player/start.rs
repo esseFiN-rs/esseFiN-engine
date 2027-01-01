@@ -15,13 +15,26 @@ use crate::video::trailers;
 const MIX: i32 = 200;
 
 impl Desk {
-    pub fn play(&self, items: Vec<BaseItemDto>, options: PlayOptions) {
+    pub fn play(self: &Rc<Self>, items: Vec<BaseItemDto>, options: PlayOptions) {
         self.clicked(items.get(options.start_index).and_then(|i| i.id.as_deref()));
+        let asked = self.ctx.playback.ask_to_play(options.fullscreen);
+        self.play_asked(asked, items, options);
+    }
+
+    /// [`Self::play`] for a wish with the number `asked`. In a group it is for everybody.
+    fn play_asked(self: &Rc<Self>, asked: u64, items: Vec<BaseItemDto>, options: PlayOptions) {
         self.end_skips();
-        self.ctx.playback.play(items, options);
+        if self.in_group() {
+            self.group_starts(asked, items, options);
+        } else {
+            self.ctx.playback.play_asked(asked, items, options);
+        }
     }
 
     pub fn queue(&self, items: Vec<BaseItemDto>, next: bool) {
+        if self.only_alone() {
+            return;
+        }
         self.clicked(items.first().and_then(|i| i.id.as_deref()));
         self.ctx.playback.queue(items, next);
     }
@@ -45,10 +58,7 @@ impl Desk {
             }
             let Ok(answer) = answer else { return pb.nothing_comes() };
             let gone = match answer {
-                Ok(items) if !items.is_empty() => {
-                    d.end_skips();
-                    return pb.play_asked(asked, items, options);
-                }
+                Ok(items) if !items.is_empty() => return d.play_asked(asked, items, options),
                 Ok(_) => false,
                 Err(e) => {
                     log::warn!("{failed}: {e}");
@@ -69,6 +79,9 @@ impl Desk {
 
     /// Music that goes with an item.
     pub fn play_mix(self: &Rc<Self>, id: String) {
+        if self.only_alone() {
+            return;
+        }
         let api = self.ctx.session.client.clone();
         self.play_answer(&id.clone(), "MixFailed", PlayOptions { fullscreen: true, ..Default::default() }, async move {
             let params = GetInstantMixFromItemParams { user_id: api.user_id(), limit: Some(MIX), ..Default::default() };
@@ -79,6 +92,9 @@ impl Desk {
     /// The trailers of the server, else those of the web: YouTube's play here when yt-dlp is there,
     /// others are for the browser.
     pub fn play_trailers(self: &Rc<Self>, item: &BaseItemDto) {
+        if self.only_alone() {
+            return;
+        }
         let options = PlayOptions { fullscreen: true, ..Default::default() };
         if item.local_trailer_count.unwrap_or(0) > 0 {
             let (api, id) = (self.ctx.session.client.clone(), item.id.clone().unwrap_or_default());

@@ -319,6 +319,15 @@ impl Manager {
         let advance = goes_on(next_index);
         self.inner.borrow_mut().start.on = false;
         self.drop_prefetch();
+        let in_group = {
+            let i = self.inner.borrow();
+            eof && i.play_options.group && i.play_next_after_ended
+        };
+        if in_group {
+            // (What comes now is the group's to say: the player waits for it. Not when it was
+            // stopped in the same moment.)
+            return self.emit(PlaybackEvent::Stopped { next: true });
+        }
         self.emit(PlaybackEvent::Stopped { next: advance });
         if advance {
             if let Some(id) = next_index.and_then(|n| self.queue_id(n)) {

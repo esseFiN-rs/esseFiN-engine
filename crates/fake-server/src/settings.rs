@@ -35,7 +35,7 @@ impl State {
                 "HasConfiguredPassword": false, "Configuration": configuration,
                 "Policy": { "IsAdministrator": true, "EnableMediaPlayback": true, "EnableLiveTvAccess": self.has_live_tv(), "EnableLiveTvManagement": self.has_live_tv(), "EnableContentDeletion": true,
                             "EnableVideoPlaybackTranscoding": true, "EnableContentDownloading": true, "EnableSubtitleManagement": true,
-                            "EnableCollectionManagement": true, "EnablePublicSharing": true } })
+                            "EnableCollectionManagement": true, "EnablePublicSharing": true, "SyncPlayAccess": "CreateAndJoinGroups" } })
     }
 
     /// The display preferences (`CustomPrefs`) as stored for `user`.

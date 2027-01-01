@@ -18,6 +18,7 @@ mod queueing;
 mod quick;
 mod settings;
 mod stage;
+mod together;
 mod wishes;
 
 use std::time::{Duration, Instant};

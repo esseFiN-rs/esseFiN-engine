@@ -511,7 +511,7 @@ fn dates_have_the_form_that_everybody_chose_for_themselves() {
 
         // Somebody else signs in.
         s.fake.rule(Rule { path: "/Users/Me".into(), answer: Answer::Json(json!({ "Id": id(2), "Name": "other" })), ..Default::default() });
-        let (_sign_in, other) = signed_in(&s.fake).await;
+        let (_sign_in, other) = signed_in(&s.fake, "t").await;
         assert_eq!(other.user_id(), id(2));
         let second = player(other.clone());
         assert_eq!(texts.datetime_locale(), "en-us", "who chose nothing has the one of the language");

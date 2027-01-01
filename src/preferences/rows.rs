@@ -15,6 +15,7 @@ use crate::settings::user::UserSettings;
 use crate::settings::{ColorStyle, ThemeChoice};
 use crate::text::Texts;
 use crate::text::format::readable_size;
+use crate::video::together::model::Access;
 use crate::video::player::Player;
 use crate::video::segments;
 use crate::video::still_watching;
@@ -328,12 +329,20 @@ fn playback(h: &Have) -> Vec<Group> {
         let (id, set) = (key.clone(), h.on_user(move |u, v: String| u.set(&key, Some(&v), false)));
         pick(&id, label, actions.to_vec(), now.name(), move |v| set(v.to_owned()))
     });
-    vec![
+    let mut all = vec![
         h.group(Tab::Playback, "TitlePlayback", first),
         h.group(Tab::Playback, "HeaderNextEpisode", next),
         h.group(Tab::Playback, "HeaderKeptChoices", kept),
         h.group(Tab::Playback, "HeaderMediaSegmentActions", segments.collect()),
-    ]
+    ];
+    if Access::from(h.session.policy().and_then(|p| p.sync_play_access).as_ref()) != Access::None {
+        let together = vec![
+            switch("groupRejoins", h.tr("TogetherRejoin"), h.app().group_rejoins(), h.on_app(AppSettings::set_group_rejoins)).help(h.tr("TogetherRejoinHelp")),
+            switch("groupSigns", h.tr("TogetherSigns"), h.app().group_signs(), h.on_app(AppSettings::set_group_signs)).help(h.tr("TogetherSignsHelp")),
+        ];
+        all.insert(2, h.group(Tab::Playback, "TogetherTitle", together));
+    }
+    all
 }
 
 /// All of it is about what the server converts.

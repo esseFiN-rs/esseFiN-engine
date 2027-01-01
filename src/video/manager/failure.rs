@@ -136,6 +136,10 @@ impl Manager {
         if self.inner.borrow().failure.is_some() {
             self.ask();
         }
+        self.forget_failure()
+    }
+
+    pub(super) fn forget_failure(&self) -> bool {
         let told = {
             let mut i = self.inner.borrow_mut();
             if i.failure.take().is_none() {

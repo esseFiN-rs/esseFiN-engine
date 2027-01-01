@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use fake_server::Answer;
+use fake_server::{Answer, Rule};
 use fake_server::film::{Film, How};
 use media_rules::retry::Cause;
 use serde_json::json;
@@ -382,4 +382,48 @@ async fn quiet_transcode(s: &Stage) {
     pause(300).await;
     let told = s.told();
     assert!(told.iter().all(|t| t == "POST Playing/Ping" || t == "DELETE /Videos/ActiveEncodings"), "{told:?}");
+}
+
+/// The group stops in the moment its film ends here by itself: mpv says "ended" to a player that was
+/// left. Nobody waits for a next one then.
+#[test]
+fn a_stop_of_the_group_counts_also_at_the_very_end() {
+    tell(async |s| {
+        let film = Film::new(30);
+        s.film(1, &film.url);
+        s.pm.play(vec![item(1, 30)], PlayOptions { group: true, ..Default::default() });
+        s.until("the film", |s| s.pm.now_playing().is_some() && !s.pm.is_starting()).await;
+        s.pm.stop();
+        s.pm.on_stopped(true).await;
+        s.until("the end", |s| s.count(|e| matches!(e, PlaybackEvent::Stopped { next: false })) == 1).await;
+        assert_eq!(s.queue().1, 0);
+
+        // Without a stop it waits for what the group says.
+        s.events.borrow_mut().clear();
+        s.pm.play(vec![item(1, 30)], PlayOptions { group: true, ..Default::default() });
+        s.until("the film", |s| s.pm.now_playing().is_some() && !s.pm.is_starting()).await;
+        s.pm.on_stopped(true).await;
+        assert_eq!((s.stopped(), s.count(|e| matches!(e, PlaybackEvent::Stopped { next: true })), s.queue().1), (1, 1, 1));
+        s.pm.stop();
+    });
+}
+
+/// The player is left while the server still hears that the film of the group has ended.
+#[test]
+fn a_film_of_a_group_ends_once_for_who_leaves_then() {
+    tell(async |s| {
+        let film = Film::new(30);
+        s.film(1, &film.url);
+        s.fake.rule(Rule { path: "/Sessions/Playing/Stopped".into(), delay: Duration::from_millis(800), ..Default::default() });
+        s.pm.play(vec![item(1, 30)], PlayOptions { group: true, ..Default::default() });
+        s.until("the film", |s| s.pm.now_playing().is_some() && !s.pm.is_starting()).await;
+        tokio::join!(s.pm.on_stopped(true), async {
+            pause(200).await;
+            s.pm.stop();
+            s.pm.nothing_follows();
+        });
+        s.until("the end", |s| s.stopped() > 0).await;
+        pause(300).await;
+        assert_eq!((s.stopped(), s.count(|e| matches!(e, PlaybackEvent::Stopped { next: false })), s.queue().1), (1, 1, 0));
+    });
 }

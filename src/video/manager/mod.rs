@@ -55,6 +55,9 @@ pub struct PlayOptions {
     /// Looking something up in an episode ("Play from here"): the server hears nothing until
     /// [`QUIET_SECS`] were really played, and nothing follows. Kept on the queue entry.
     pub quiet: bool,
+    /// One item for a group of the server: exactly this one from exactly there, paused, at the usual
+    /// speed. What follows is the group's to say. (The player sets it itself.)
+    pub group: bool,
 }
 
 /// What is waited for without an event of its own is looked at this often.
@@ -75,6 +78,7 @@ impl Default for PlayOptions {
             shuffle: false,
             fullscreen: true,
             quiet: false,
+            group: false,
         }
     }
 }
@@ -486,6 +490,52 @@ impl Manager {
 
     pub fn now_playing(&self) -> Option<NowPlaying> {
         self.inner.borrow().now.clone()
+    }
+
+    /// What plays is a group's from now on, and nothing comes after it by itself.
+    pub fn group_has_it(&self) {
+        {
+            let mut i = self.inner.borrow_mut();
+            i.play_options.group = true;
+            i.filling = None;
+            i.stop_after = false;
+        }
+        self.clear_queue();
+    }
+
+    /// An item of a group has ended, and the player does not wait for another one any more.
+    pub fn nothing_follows(&self) {
+        {
+            let mut i = self.inner.borrow_mut();
+            if !i.play_options.group || i.now.is_some() || i.start.on || i.queue.current().is_none() {
+                return;
+            }
+            if i.start.reporting > 0 && !i.play_next_after_ended {
+                // (It was stopped while the server hears of its end, which is told after that.)
+                return;
+            }
+            i.queue.clear();
+        }
+        self.emit(PlaybackEvent::Queue);
+        self.emit(PlaybackEvent::Stopped { next: false });
+    }
+
+    /// The group is over: what plays goes on as if it had been started alone, an episode with the
+    /// others of its series.
+    pub fn alone_again(&self) {
+        let of_series = {
+            let mut i = self.inner.borrow_mut();
+            if !std::mem::take(&mut i.play_options.group) {
+                return;
+            }
+            let current = i.queue.current().cloned();
+            let of_series = current.and_then(|q| Some((q.playlist_item_id, q.item.series_id.filter(|_| q.item.r#type == Some(K::Episode))?, q.item.id?)));
+            i.filling = of_series.as_ref().map(|(last, ..)| Filling { last: last.clone(), next: Vec::new(), wanted: None });
+            of_series
+        };
+        if let (Some((_, series, id)), Some(api)) = (of_series, (self.deps.api)()) {
+            self.fill_queue(api, series, id);
+        }
     }
 
     /// An item is on its way (chosen, its file not loaded yet).
