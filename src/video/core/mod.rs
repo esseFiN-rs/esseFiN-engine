@@ -293,6 +293,8 @@ struct Inner {
     /// Per-refresh-rate audio delay (ms) and the user's per-playback delay (ms) (DESK-121).
     fixed_audio_delay_ms: f64,
     user_audio_delay_ms: f64,
+    /// `audio-delay` of the user's own mpv options (ms): it stands in place of the fixed one.
+    conf_audio_delay_ms: Option<f64>,
     /// The current file has shown its first frame (playback restart since the last load).
     restarted: bool,
     /// Top-level options of the user's `mpv.conf` (protected ones removed): applied after the
@@ -306,6 +308,12 @@ struct Inner {
 }
 
 impl Inner {
+    /// What mpv is to have as `audio-delay`, in ms: the delay for what plays goes on top of the
+    /// one that is always there.
+    fn total_audio_delay_ms(&self) -> f64 {
+        self.conf_audio_delay_ms.unwrap_or(self.fixed_audio_delay_ms) + self.user_audio_delay_ms
+    }
+
     /// While a file opens its tracks are not there yet: the choice takes the place of the one it was
     /// loaded with. False: it can be made now.
     fn choose_later(&mut self, kind: &TrackKind, sel: &StreamSelection) -> bool {
@@ -601,8 +609,6 @@ impl Core {
             // Fixed per-refresh-rate audio delay (DESK-121).
             i.fixed_audio_delay_ms = config::audio_delay_ms(get, display_fps, 0.0);
         }
-        let total = { let i = self.inner.borrow(); i.fixed_audio_delay_ms + i.user_audio_delay_ms };
-        opts.push(("audio-delay".into(), format!("{}", total / 1000.0)));
         opts.extend(config::subtitle_options(get));
         let app_opts = opts.len();
         let user = self.inner.borrow().user_opts.clone();
@@ -617,6 +623,9 @@ impl Core {
                 i.wanted_device = d.clone();
                 i.device_present = devices.as_ref().map(|l| sound::device_present(d, l.iter().map(String::as_str)));
             }
+            // So does an audio delay, but the one for what plays still goes on top of it.
+            i.conf_audio_delay_ms = config::conf_audio_delay_ms(&opts[app_opts..]);
+            opts.push(("audio-delay".into(), seconds(i.total_audio_delay_ms())));
             changed_options(&mut i.applied, &opts)
         };
         let mut sent = Vec::new();
@@ -902,33 +911,42 @@ impl Core {
     /// The display refresh rate changed (or was first measured): update `display-fps-override`
     /// and the per-refresh-rate audio delay (DESK-121, DESK-143).
     pub fn set_display_rate(&self, get: config::Get, rate: Option<f64>) {
-        let total = {
+        {
             let mut i = self.inner.borrow_mut();
             i.display_rate = rate;
             i.fixed_audio_delay_ms = config::audio_delay_ms(get, rate, 0.0);
-            i.fixed_audio_delay_ms + i.user_audio_delay_ms
-        };
+        }
         if let Some(r) = rate.filter(|r| *r > 0.0) {
             let _ = self.mpv.set_property_string("display-fps-override", &format!("{r}"));
         }
-        let _ = self.mpv.set_property("audio-delay", total / 1000.0);
+        self.send_audio_delay();
     }
 
-    /// The user's audio delay in ms; mpv gets it plus the per-refresh-rate offset (DESK-121).
+    /// The user's audio delay in ms; mpv gets it plus the one of their `mpv.conf`, or else
+    /// the per-refresh-rate offset (DESK-121).
     pub fn set_audio_delay_ms(&self, ms: f64) {
+        self.inner.borrow_mut().user_audio_delay_ms = ms;
+        self.send_audio_delay();
+    }
+
+    fn send_audio_delay(&self) {
         let total = {
             let mut i = self.inner.borrow_mut();
-            i.user_audio_delay_ms = ms;
-            i.fixed_audio_delay_ms + ms
+            let total = seconds(i.total_audio_delay_ms());
+            // `apply_settings` sends only what differs from what was sent last.
+            i.applied.insert("audio-delay".into(), total.clone());
+            total
         };
-        let _ = self.mpv.set_property("audio-delay", total / 1000.0);
+        set_one(&self.mpv, "audio-delay", &total);
     }
     pub fn user_audio_delay_ms(&self) -> f64 {
         self.inner.borrow().user_audio_delay_ms
     }
-    /// The per-refresh-rate audio delay setting in effect (`audio_delay.normal/24hz/25hz/50hz`).
+    /// The per-refresh-rate audio delay setting in effect (`audio_delay.normal/24hz/25hz/50hz`): 0
+    /// while the user's `mpv.conf` has a delay in its place.
     pub fn fixed_audio_delay_ms(&self) -> f64 {
-        self.inner.borrow().fixed_audio_delay_ms
+        let i = self.inner.borrow();
+        if i.conf_audio_delay_ms.is_some() { 0.0 } else { i.fixed_audio_delay_ms }
     }
     pub fn set_subtitle_delay_ms(&self, ms: f64) {
         let _ = self.mpv.set_property("sub-delay", ms / 1000.0);
@@ -1705,6 +1723,11 @@ pub fn without_tokens(line: &str) -> String {
     out
 }
 
+/// Milliseconds as mpv's options count.
+fn seconds(ms: f64) -> String {
+    format!("{}", ms / 1000.0)
+}
+
 /// The options of `opts` whose value differs from what was last applied (the last value of an
 /// option wins when it appears twice), recording them as applied.
 fn changed_options(applied: &mut BTreeMap<String, String>, opts: &[(String, String)]) -> Vec<(String, String)> {
@@ -1777,6 +1800,17 @@ mod tests {
 
     fn o(list: &[(&str, &str)]) -> Vec<(String, String)> {
         list.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn an_audio_delay_of_mpv_conf_stands_in_place_of_the_fixed_one() {
+        let mut i = Inner { fixed_audio_delay_ms: -40.0, user_audio_delay_ms: 100.0, ..Default::default() };
+        assert_eq!(i.total_audio_delay_ms(), 60.0);
+        i.conf_audio_delay_ms = Some(150.0);
+        assert_eq!(i.total_audio_delay_ms(), 250.0);
+        // Also one of nothing.
+        i.conf_audio_delay_ms = Some(0.0);
+        assert_eq!((i.total_audio_delay_ms(), seconds(i.total_audio_delay_ms())), (100.0, "0.1".to_owned()));
     }
 
     #[test]

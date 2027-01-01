@@ -113,6 +113,53 @@ fn the_users_mpv_options_win_over_the_settings_and_can_be_taken_back() {
 }
 
 #[test]
+fn an_audio_delay_of_the_user_stays() {
+    tell(async || {
+        let own = |delay: &str| -> config::Opts { vec![("audio-delay".into(), delay.into())] };
+        let settings = |section: &str, key: &str| match (section, key) {
+            ("video", "audio_delay.normal") => serde_json::json!(-40),
+            ("video", "audio_delay.24hz") => serde_json::json!(-100),
+            _ => Value::Null,
+        };
+        let extra = |section: &str, key: &str| if (section, key) == ("other", "other_conf") { serde_json::json!("audio-delay=0.3") } else { settings(section, key) };
+        // As at the start of the program: mpv has read the file.
+        let core = Core::new("test", Start { options: crate::video::stage::silent(), user_options: own("0.15"), ..Default::default() }).unwrap();
+        core.mpv().set_property("audio-delay", 0.15).unwrap();
+        let is = |secs: f64, what: &str| {
+            let now = core.mpv().get_f64("audio-delay").unwrap();
+            assert!((now - secs).abs() < 1e-6, "{what}: {now}");
+        };
+        core.apply_settings(&settings, None);
+        is(0.15, "their own");
+        // Every item starts with none of its own.
+        core.set_audio_delay_ms(0.0);
+        is(0.15, "another item");
+        core.set_audio_delay_ms(100.0);
+        is(0.25, "a delay by hand goes on top");
+        core.apply_settings(&settings, None);
+        is(0.25, "any setting was changed");
+        core.set_display_rate(&settings, Some(23.976));
+        is(0.25, "another screen");
+        assert_eq!((core.fixed_audio_delay_ms(), core.user_audio_delay_ms()), (0.0, 100.0));
+        core.set_audio_delay_ms(0.0);
+        core.apply_settings(&extra, None);
+        is(0.3, "\"Extra options\" stands above the file");
+        core.apply_settings(&settings, None);
+        is(0.15, "the file again");
+        // What is no number counts as none; and without any the one for the screen is back.
+        core.set_user_options(&settings, own("soon"));
+        is(-0.1, "no number");
+        core.set_user_options(&settings, own("0.2"));
+        is(0.2, "a number again");
+        core.set_user_options(&settings, Vec::new());
+        is(-0.1, "taken away");
+        core.set_display_rate(&settings, None);
+        is(-0.04, "a screen that says nothing");
+        assert_eq!(core.fixed_audio_delay_ms(), -40.0);
+    });
+}
+
+#[test]
 fn a_list_of_the_user_is_built_anew_when_a_line_goes() {
     tell(async || {
         let core = core();

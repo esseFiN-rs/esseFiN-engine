@@ -390,6 +390,13 @@ pub fn audio_delay_ms(get: Get, display_rate: Option<f64>, user_delay_ms: f64) -
     fixed + user_delay_ms
 }
 
+/// `audio-delay` among the user's own options, in ms (mpv counts in seconds). The last one counts;
+/// what is no number counts as none.
+pub fn conf_audio_delay_ms(own: &[(String, String)]) -> Option<f64> {
+    let (_, secs) = own.iter().rev().find(|(k, _)| k == "audio-delay")?;
+    secs.trim().parse::<f64>().ok().filter(|s| s.is_finite()).map(|s| s * 1000.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -571,5 +578,13 @@ mod tests {
         let g = getter(&[("video", "audio_delay.24hz", json!(-100)), ("video", "audio_delay.normal", json!(50))]);
         assert_eq!(audio_delay_ms(&g, Some(23.976), 10.0), -90.0);
         assert_eq!(audio_delay_ms(&g, Some(60.0), 0.0), 50.0);
+    }
+
+    #[test]
+    fn the_audio_delay_of_mpv_conf_is_in_seconds() {
+        let own = |list: &[(&str, &str)]| conf_audio_delay_ms(&list.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>());
+        assert_eq!(own(&[("volume", "50"), ("audio-delay", "0.15")]), Some(150.0));
+        assert_eq!(own(&[("audio-delay", "0.15"), ("audio-delay", "-2")]), Some(-2000.0), "the last one counts");
+        assert_eq!([own(&[]), own(&[("audio-delay", "soon")]), own(&[("audio-delay", "inf")]), own(&[("audio-delay", "yes")])], [None; 4]);
     }
 }
