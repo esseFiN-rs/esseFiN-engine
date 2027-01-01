@@ -192,6 +192,69 @@ fn an_intro_can_be_skipped() {
     });
 }
 
+/// It goes with its segment and not before, whether the controls come and go or not.
+#[test]
+fn the_skip_button_can_stay_as_long_as_its_segment() {
+    tell(async |s| {
+        let app = s.session.settings.app();
+        let (film, _file) = s.film(1, 60);
+        let segment = json!({ "Id": "a", "ItemId": film.id, "Type": "Intro", "StartTicks": 5_000_000, "EndTicks": 300_000_000 });
+        s.answer("/MediaSegments/", json!({ "Items": [segment], "TotalRecordCount": 1, "StartIndex": 0 }));
+        app.set_skip_shown_secs(Some(5));
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.until("the button", |p| p.skip.as_ref().is_some_and(|o| o.for_time == Some(Duration::from_secs(5)))).await;
+        s.until("its time to be over", |p| p.skip.is_none()).await;
+        assert!(s.at() < 25.0, "{}", s.at());
+
+        app.set_skip_shown_secs(None);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.until("the button", |p| p.skip.as_ref().is_some_and(|o| o.for_time.is_none())).await;
+        for controls in [true, false] {
+            s.player.around(Around { controls, ..Default::default() });
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert!(s.now().skip.is_some(), "controls: {controls}");
+        }
+        s.player.seek(28.0);
+        s.until("nearly its end", |_| s.at() > 28.3).await;
+        assert!(s.now().skip.is_some());
+        s.until("its end", |p| p.skip.is_none()).await;
+        assert!(s.at() >= 29.5, "{}", s.at());
+        // Out of it and back again.
+        s.player.seek(10.0);
+        s.until("the button again", |p| p.skip.is_some()).await;
+        s.player.seek(40.0);
+        s.until("no button", |p| p.skip.is_none()).await;
+    });
+}
+
+#[test]
+fn up_next_comes_when_somebody_wants_it() {
+    tell(async |s| {
+        let app = s.session.settings.app();
+        let (one, two) = (s.episode(1, 620), s.episode(2, 620));
+        let play = |at: i64| s.player.play(vec![one.clone(), two.clone()], PlayOptions { start_ticks: Some(at * 10_000_000), ..Default::default() });
+        app.set_up_next_lead_secs(Some(90));
+        play(525);
+        s.until("before its time", |_| s.at() > 525.5).await;
+        assert!(s.now().up_next.is_none());
+        s.until("the card", |p| p.up_next.as_ref().is_some_and(|c| c.seconds.is_some())).await;
+        let left = s.now().up_next.unwrap().seconds.unwrap();
+        assert!((60..=90).contains(&left), "{left}");
+        // It only says so earlier: nothing starts.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(s.now().queue.current == Some(0) && s.now().up_next.is_some());
+
+        // The credits begin later than that: it waits for them.
+        let credits = json!({ "Id": "a", "ItemId": one.id, "Type": "Outro", "StartTicks": 5_450_000_000i64, "EndTicks": 6_200_000_000i64 });
+        s.answer("/MediaSegments/", json!({ "Items": [credits], "TotalRecordCount": 1, "StartIndex": 0 }));
+        play(535);
+        s.until("the segments", |p| p.playing.as_ref().is_some_and(|p| !p.segments.is_empty()) && s.at() > 536.0).await;
+        assert!(s.now().up_next.is_none(), "{}", s.at());
+        s.until("the card", |p| p.up_next.is_some()).await;
+        assert!(s.at() >= 544.5, "{}", s.at());
+    });
+}
+
 #[test]
 fn up_next_counts_down_and_can_be_stopped() {
     tell(async |s| {

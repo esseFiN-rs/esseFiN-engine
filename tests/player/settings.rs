@@ -111,6 +111,16 @@ fn a_choice_is_in_force_and_shown_at_once() {
         assert_eq!((app.player_controls_stay_secs(), app.player_right_click(), app.player_wheel()), (10, PlayerRightClick::PlayPause, PlayerWheel::Skip));
         assert_eq!(look.labels("playerControlsStay"), ["2 seconds", "3 seconds", "5 seconds", "10 seconds"]);
 
+        assert_eq!((look.shows("upNextLead"), look.shows("skipShown")), (json!("auto"), json!("8")));
+        assert_eq!(look.labels("upNextLead"), ["Auto", "15 seconds", "30 seconds", "60 seconds", "90 seconds"]);
+        assert_eq!(look.labels("skipShown"), ["5 seconds", "8 seconds", "15 seconds", "As long as the segment"]);
+        look.set("upNextLead", json!("90"));
+        look.set("skipShown", json!("segment"));
+        assert_eq!((app.up_next_lead_secs(), app.skip_shown_secs(), look.shows("skipShown")), (Some(90), None, json!("segment")));
+        look.set("upNextLead", json!("auto"));
+        look.set("skipShown", json!("15"));
+        assert_eq!((app.up_next_lead_secs(), app.skip_shown_secs()), (None, Some(15)));
+
         // Of the desktop settings, each with the type the player reads.
         look.set("video.cache", json!(150));
         assert_eq!((s.settings.get("video", "cache"), look.shows("video.cache")), (json!(150), json!(150)));

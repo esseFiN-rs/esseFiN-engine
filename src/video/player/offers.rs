@@ -19,8 +19,6 @@ use crate::video::reporting::{secs_to_ticks, ticks_to_secs};
 use crate::video::segments::{self, SegmentDecision, SegmentTracker, SkipPrompt};
 use crate::video::up_next::{self, UpNextInput};
 
-/// How long the skip button stays without the controls.
-const SKIP_SHOWN: Duration = Duration::from_secs(8);
 /// How long "Skipped intro" stays.
 const SKIPPED_SHOWN: Duration = Duration::from_secs(2);
 const COUNT: Duration = Duration::from_millis(400);
@@ -31,7 +29,7 @@ pub struct Offers {
     pub segments: RefCell<SegmentTracker>,
     skip: RefCell<SkipPrompt>,
     skip_timer: RefCell<Option<Task>>,
-    /// The time of the button runs.
+    /// The time of the button runs, or it has none.
     skip_runs: Cell<bool>,
     skipped_timer: RefCell<Option<Task>>,
     serial: Cell<u64>,
@@ -145,16 +143,20 @@ impl Desk {
         }
         self.offers.skip.borrow_mut().prompt(segment);
         self.show(|s| s.skipped = None);
-        self.show_skip(Some(SKIP_SHOWN));
+        // How long it stays without the controls. None: until its segment is over.
+        let for_time = self.ctx.session.settings.app().skip_shown_secs().map(Duration::from_secs);
+        self.show_skip(for_time);
         self.offers.skip_runs.set(true);
-        let timer = self.later(SKIP_SHOWN, |d| {
-            d.offers.skip_runs.set(false);
-            // With the controls on the screen it stays until they go.
-            if !d.around.get().controls {
-                d.expire_skip();
-            }
+        let timer = for_time.map(|t| {
+            self.later(t, |d| {
+                d.offers.skip_runs.set(false);
+                // With the controls on the screen it stays until they go.
+                if !d.around.get().controls {
+                    d.expire_skip();
+                }
+            })
         });
-        *self.offers.skip_timer.borrow_mut() = Some(timer);
+        *self.offers.skip_timer.borrow_mut() = timer;
     }
 
     fn show_skip(&self, for_time: Option<Duration>) {
@@ -234,14 +236,17 @@ impl Desk {
         }
         let Some(n) = pb.now_playing() else { return };
         let shown_for = self.offers.shown_for.borrow().clone();
+        let runtime_secs = n.item.run_time_ticks.map_or(duration, ticks_to_secs);
         let input = UpNextInput {
             position_secs: position,
-            runtime_secs: n.item.run_time_ticks.map_or(duration, ticks_to_secs),
+            runtime_secs,
             is_episode: is_episode(&n.item),
             overlay_enabled: self.ctx.session.settings.enable_next_video_info_overlay(),
             menu_visible: self.around.get().menu || self.shown(|s| s.question.is_some()),
             already_shown: shown_for.is_some() && shown_for == pb.current_playlist_item_id(),
             has_next: pb.next_item().is_some(),
+            lead_secs: self.ctx.session.settings.app().up_next_lead_secs().map(|s| s as f64),
+            credits_secs: self.offers.segments.borrow().credits(secs_to_ticks(runtime_secs)).map(ticks_to_secs),
         };
         if up_next::should_show(&input) {
             self.show_up_next();

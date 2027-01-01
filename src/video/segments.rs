@@ -75,6 +75,12 @@ fn is_in_segment(s: &MediaSegmentDto, t: i64) -> bool {
     matches!(s.start_ticks, Some(st) if st <= t) && s.end_ticks.is_none_or(|e| e > t)
 }
 
+/// Nobody is asked about one of less than 3 seconds.
+fn is_too_short(s: &MediaSegmentDto) -> bool {
+    let times = s.start_ticks.filter(|v| *v != 0).zip(s.end_ticks.filter(|v| *v != 0));
+    times.is_some_and(|(start, end)| end - start < 3 * TICKS_PER_SECOND)
+}
+
 fn is_before_segment(s: &MediaSegmentDto, t: i64, direction: i32) -> bool {
     if direction == -1 { s.end_ticks.is_some_and(|e| e <= t) } else { s.start_ticks.is_some_and(|st| st > t) }
 }
@@ -148,6 +154,13 @@ impl SegmentTracker {
         *self = SegmentTracker { playback_id: id, last_time: -1, ..Default::default() };
     }
 
+    /// Where the outro begins that runs to the end of an item of this length, if the user is asked
+    /// at it: that is Up Next (PLAY-152).
+    pub fn credits(&self, duration_ticks: i64) -> Option<i64> {
+        let asks = |s: &&MediaSegmentDto| s.r#type == Some(MediaSegmentType::Outro) && self.action_of(s) == SegmentAction::AskToSkip;
+        self.segments.iter().filter(asks).find(|s| is_outro_to_end(s, duration_ticks) && !is_too_short(s)).and_then(|s| s.start_ticks)
+    }
+
     fn action_of(&self, s: &MediaSegmentDto) -> SegmentAction {
         let Some(t) = &s.r#type else { return SegmentAction::None };
         self.actions.iter().find(|(k, _)| k == t).map(|(_, a)| *a).unwrap_or(SegmentAction::None)
@@ -194,9 +207,7 @@ impl SegmentTracker {
     }
 
     fn prompt(&mut self, s: &MediaSegmentDto) -> SegmentDecision {
-        if let (Some(st), Some(e)) = (s.start_ticks.filter(|v| *v != 0), s.end_ticks.filter(|v| *v != 0))
-            && e - st < 3 * TICKS_PER_SECOND
-        {
+        if is_too_short(s) {
             self.last_ignored = true;
             return SegmentDecision::None;
         }
@@ -390,6 +401,21 @@ mod tests {
         assert!(p.prompt(&seg(MediaSegmentType::Outro, 100, Some(130))));
         p.clear();
         assert_eq!(p.segment(), None);
+    }
+
+    #[test]
+    fn credits_are_an_outro_to_the_end_that_asks() {
+        let credits = |action, list: Vec<MediaSegmentDto>| {
+            let mut t = SegmentTracker::new();
+            let id = t.start(vec![(MediaSegmentType::Outro, action), (MediaSegmentType::Intro, SegmentAction::AskToSkip)]);
+            t.set_segments(id, list);
+            t.credits(200 * S)
+        };
+        let (outro, scene) = (seg(MediaSegmentType::Outro, 150, Some(200)), seg(MediaSegmentType::Outro, 150, Some(190)));
+        assert_eq!(credits(SegmentAction::AskToSkip, vec![seg(MediaSegmentType::Intro, 0, Some(200)), outro.clone()]), Some(150 * S));
+        assert_eq!(credits(SegmentAction::Skip, vec![outro]), None, "they are skipped, and nothing asks");
+        assert_eq!(credits(SegmentAction::AskToSkip, vec![scene]), None, "a scene comes after them");
+        assert_eq!(credits(SegmentAction::AskToSkip, vec![seg(MediaSegmentType::Outro, 198, Some(200))]), None, "nobody is asked there");
     }
 
     #[test]

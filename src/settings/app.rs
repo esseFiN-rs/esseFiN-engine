@@ -85,6 +85,12 @@ impl PictureSize {
 /// The controls over a video can go after so many seconds.
 pub const CONTROLS_STAY: [u64; 4] = [2, 3, 5, 10];
 
+/// Up Next can come so many seconds before the end.
+pub const UP_NEXT_LEADS: [u64; 4] = [15, 30, 60, 90];
+
+/// The button that skips a segment can stay for so many seconds.
+pub const SKIP_SHOWN: [u64; 3] = [5, 8, 15];
+
 /// JS `parseInt(value, 10)`: optional leading whitespace and sign, then leading digits.
 pub fn parse_int_js(value: &str) -> Option<i64> {
     let s = value.trim_start();
@@ -233,6 +239,28 @@ impl AppSettings {
     pub fn set_player_wheel(&self, v: PlayerWheel) {
         let v = serde_json::to_value(v).ok();
         self.set("essefin-player-wheel", v.as_ref().and_then(|v| v.as_str()), None);
+    }
+
+    /// `essefin-up-next-lead`: `auto` (default, none here) or one of [`UP_NEXT_LEADS`].
+    pub fn up_next_lead_secs(&self) -> Option<u64> {
+        self.get("essefin-up-next-lead", None).and_then(|v| v.parse().ok()).filter(|v| UP_NEXT_LEADS.contains(v))
+    }
+    /// Set `essefin-up-next-lead`.
+    pub fn set_up_next_lead_secs(&self, v: Option<u64>) {
+        self.set("essefin-up-next-lead", Some(&v.map_or_else(|| "auto".to_owned(), |v| v.to_string())), None);
+    }
+
+    /// `essefin-skip-shown`: one of [`SKIP_SHOWN`] (default 8), or `segment` for as long as that
+    /// lasts (none here).
+    pub fn skip_shown_secs(&self) -> Option<u64> {
+        match self.get("essefin-skip-shown", None) {
+            Some(v) if v == "segment" => None,
+            v => Some(v.and_then(|v| v.parse().ok()).filter(|v| SKIP_SHOWN.contains(v)).unwrap_or(8)),
+        }
+    }
+    /// Set `essefin-skip-shown`.
+    pub fn set_skip_shown_secs(&self, v: Option<u64>) {
+        self.set("essefin-skip-shown", Some(&v.map_or_else(|| "segment".to_owned(), |v| v.to_string())), None);
     }
 
     /// `essefin-color-style`: `mono` (default), `faithful`, `tonal`, `vibrant` or `expressive`.
@@ -656,6 +684,27 @@ mod tests {
             s.set(&format!("essefin-player-{key}"), Some(value), None);
         }
         assert_eq!((s.player_right_click(), s.player_wheel(), s.player_controls_stay_secs()), (PlayerRightClick::Nothing, PlayerWheel::Volume, 3));
+    }
+
+    #[test]
+    fn up_next_and_the_skip_button_keep_their_times_unless_chosen() {
+        let s = AppSettings::default();
+        assert_eq!((s.up_next_lead_secs(), s.skip_shown_secs()), (None, Some(8)));
+        for secs in UP_NEXT_LEADS {
+            s.set_up_next_lead_secs(Some(secs));
+            assert_eq!((s.up_next_lead_secs(), s.get("essefin-up-next-lead", None)), (Some(secs), Some(secs.to_string())));
+        }
+        s.set_up_next_lead_secs(None);
+        assert_eq!((s.up_next_lead_secs(), s.get("essefin-up-next-lead", None).as_deref()), (None, Some("auto")));
+        for secs in SKIP_SHOWN {
+            s.set_skip_shown_secs(Some(secs));
+            assert_eq!(s.skip_shown_secs(), Some(secs));
+        }
+        s.set_skip_shown_secs(None);
+        assert_eq!((s.skip_shown_secs(), s.get("essefin-skip-shown", None).as_deref()), (None, Some("segment")));
+        s.set("essefin-up-next-lead", Some("3000"), None);
+        s.set("essefin-skip-shown", Some("0"), None);
+        assert_eq!((s.up_next_lead_secs(), s.skip_shown_secs()), (None, Some(8)));
     }
 
     #[test]

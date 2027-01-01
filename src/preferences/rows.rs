@@ -9,7 +9,7 @@ use super::desktop::{self, Desktop};
 use super::home::{self, Libraries};
 use super::{Ask, Choice, Kind, Row, Tab, same};
 use crate::jellyfin::session::Session;
-use crate::settings::app::{AppSettings, CONTROLS_STAY, PALETTES, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel};
+use crate::settings::app::{AppSettings, CONTROLS_STAY, PALETTES, PictureSize, PlayerControls, PlayerRightClick, PlayerWheel, SKIP_SHOWN, UP_NEXT_LEADS};
 use crate::settings::desktop::DesktopSettings;
 use crate::settings::user::UserSettings;
 use crate::settings::{ColorStyle, ThemeChoice};
@@ -279,6 +279,7 @@ fn playback(h: &Have) -> Vec<Group> {
     let controls = [(PlayerControls::Material, "PlayerControlsMaterial"), (PlayerControls::Minimal, "PlayerControlsMinimal")];
     let right = [(PlayerRightClick::Nothing, "PlayerRightClickNothing"), (PlayerRightClick::Menu, "PlayerRightClickMenu"), (PlayerRightClick::PlayPause, "PlayerRightClickPlayPause")];
     let wheel = [(PlayerWheel::Volume, "PlayerWheelVolume"), (PlayerWheel::Skip, "PlayerWheelSkip"), (PlayerWheel::Nothing, "PlayerWheelNothing")];
+    let secs = |s: &u64| (s.to_string(), seconds(h.texts, *s as i64 * 1000));
     let stay = CONTROLS_STAY.map(|s| (s.to_string(), seconds(h.texts, s as i64 * 1000))).to_vec();
     let set_stay = h.on_app(AppSettings::set_player_controls_stay_secs);
     let resume = RESUME_BACK.map(|s| (s.to_string(), if s == 0 { h.tr("Off") } else { seconds(h.texts, s * 1000) })).to_vec();
@@ -302,11 +303,14 @@ fn playback(h: &Have) -> Vec<Group> {
         ((*v).to_owned(), if *v == "disabled" { h.tr("Disabled") } else { h.texts.tr_args("StillWatchingOption", &[&limits[0], &limits[1]]) })
     });
     let set_still = h.on_user(|u, v: String| u.set_still_watching_prompt(&v));
+    let leads = std::iter::once(("auto".to_owned(), h.tr("Auto"))).chain(UP_NEXT_LEADS.iter().map(secs)).collect();
+    let (lead, set_lead) = (h.app().up_next_lead_secs(), h.on_app(AppSettings::set_up_next_lead_secs));
     let next = vec![
         switch("enableNextEpisodeAutoPlay", h.tr("PlayNextEpisodeAutomatically"), on.next_episode, h.on_account("next", |c, v| c.enable_next_episode_auto_play = Some(v))),
         pick("stillWatchingPrompt", h.tr("StillWatchingPrompt"), still.collect(), &user.still_watching_prompt(), move |v| set_still(v.to_owned())),
         switch("enableNextVideoInfoOverlay", h.tr("EnableNextVideoInfoOverlay"), user.enable_next_video_info_overlay(), h.on_user(UserSettings::set_enable_next_video_info_overlay))
             .help(h.tr("EnableNextVideoInfoOverlayHelp")),
+        pick("upNextLead", h.tr("LabelUpNextLead"), leads, &lead.map_or_else(|| "auto".to_owned(), |s| s.to_string()), move |v| set_lead(v.parse().ok())).help(h.tr("LabelUpNextLeadHelp")),
         switch("enableCinemaMode", h.tr("EnableCinemaMode"), user.enable_cinema_mode(), h.on_user(UserSettings::set_enable_cinema_mode))
             .help(h.tr("CinemaModeConfigurationHelp")),
     ];
@@ -333,11 +337,15 @@ fn playback(h: &Have) -> Vec<Group> {
         let (id, set) = (key.clone(), h.on_user(move |u, v: String| u.set(&key, Some(&v), false)));
         pick(&id, label, actions.to_vec(), now.name(), move |v| set(v.to_owned()))
     });
+    let times = SKIP_SHOWN.iter().map(secs).chain([("segment".to_owned(), h.tr("SkipShownSegment"))]).collect();
+    let (shown, set_shown) = (h.app().skip_shown_secs(), h.on_app(AppSettings::set_skip_shown_secs));
+    let shown = pick("skipShown", h.tr("LabelSkipShown"), times, &shown.map_or_else(|| "segment".to_owned(), |s| s.to_string()), move |v| set_shown(v.parse().ok()))
+        .help(h.tr("LabelSkipShownHelp"));
     let mut all = vec![
         h.group(Tab::Playback, "TitlePlayback", first),
         h.group(Tab::Playback, "HeaderNextEpisode", next),
         h.group(Tab::Playback, "HeaderKeptChoices", kept),
-        h.group(Tab::Playback, "HeaderMediaSegmentActions", segments.collect()),
+        h.group(Tab::Playback, "HeaderMediaSegmentActions", segments.chain([shown]).collect()),
     ];
     if Access::from(h.session.policy().and_then(|p| p.sync_play_access).as_ref()) != Access::None {
         let together = vec![
