@@ -122,6 +122,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::video::stage::tell;
 
     #[test]
     fn both_are_off_until_somebody_chooses() {
@@ -164,9 +165,11 @@ mod tests {
 
     #[test]
     fn a_library_without_the_filters_is_noticed() {
-        assert!(there());
-        let mpv = Mpv::create().unwrap();
-        assert!(takes(&mpv, PARTS).is_ok());
-        assert!(takes(&mpv, "acompressor,no-such-filter").is_err());
+        tell(async || {
+            assert!(there());
+            let mpv = Mpv::create().unwrap();
+            assert!(takes(&mpv, PARTS).is_ok());
+            assert!(takes(&mpv, "acompressor,no-such-filter").is_err());
+        });
     }
 }

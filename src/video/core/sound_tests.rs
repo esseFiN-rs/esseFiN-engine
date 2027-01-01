@@ -257,17 +257,19 @@ fn a_filter_is_there_from_the_first_moment_of_a_file() {
 
 #[test]
 fn sound_that_is_passed_through_has_no_filter() {
-    let passed = Inner {
-        sound_wanted: (sound_filters::Night::Light, sound_filters::Voices::Clear),
-        audio_format: "spdif-ac3".into(),
-        audio_layout: "5.1".into(),
-        ..Default::default()
-    };
-    assert_eq!((passed.no_sound_filter(), passed.sound_filter_now()), (Some(NoFilter::PassedThrough), String::new()));
-    let decoded = Inner { audio_format: "floatp".into(), ..passed };
-    assert_ne!(decoded.sound_filter_now(), "");
-    let refused = Inner { sound_refused: "x".into(), ..decoded };
-    assert_eq!((refused.no_sound_filter(), refused.sound_filter_now()), (Some(NoFilter::Missing), String::new()));
+    tell(async || {
+        let passed = Inner {
+            sound_wanted: (sound_filters::Night::Light, sound_filters::Voices::Clear),
+            audio_format: "spdif-ac3".into(),
+            audio_layout: "5.1".into(),
+            ..Default::default()
+        };
+        assert_eq!((passed.no_sound_filter(), passed.sound_filter_now()), (Some(NoFilter::PassedThrough), String::new()));
+        let decoded = Inner { audio_format: "floatp".into(), ..passed };
+        assert_ne!(decoded.sound_filter_now(), "");
+        let refused = Inner { sound_refused: "x".into(), ..decoded };
+        assert_eq!((refused.no_sound_filter(), refused.sound_filter_now()), (Some(NoFilter::Missing), String::new()));
+    });
 }
 
 #[test]
