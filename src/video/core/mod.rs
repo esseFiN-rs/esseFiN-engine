@@ -214,6 +214,9 @@ pub fn later(after: Duration, f: impl FnOnce() + 'static) -> Task {
     })
 }
 
+/// A slider that was not moved for so long is where it is to be.
+const SLIDER_RESTS: Duration = Duration::from_millis(150);
+
 /// Does `f` again and again, the first time after `each`.
 pub fn every(each: Duration, f: impl Fn() + 'static) -> Task {
     Task::new(async move {
@@ -259,9 +262,11 @@ struct Inner {
     audio_layout: String,
     audio_format: String,
     ac3_filter: bool,
-    /// Night mode and voices as last applied, and the filter in mpv's list for them ("" = none).
-    sound_wanted: (sound_filters::Night, sound_filters::Voices),
+    /// What the sound filter is to do as last applied, and the one in mpv's list ("" = none).
+    sound_wanted: sound_filters::Wanted,
     sound_filter: String,
+    /// A slider is being moved: the filter follows when it rests.
+    sound_waits: Option<Task>,
     /// The one that mpv would not take: none is tried again until somebody chooses anew.
     sound_refused: String,
     /// A song plays, whose sound stays as it is.
@@ -351,7 +356,7 @@ impl Inner {
         self.conf_audio_delay_ms.unwrap_or(self.fixed_audio_delay_ms) + self.device_delay_ms() + self.user_audio_delay_ms
     }
 
-    /// Why night mode and voices would change nothing now.
+    /// Why the sound filter would change nothing now.
     fn no_sound_filter(&self) -> Option<sound_filters::NoFilter> {
         use sound_filters::NoFilter;
         if self.audio_format.starts_with("spdif-") {
@@ -362,9 +367,8 @@ impl Inner {
 
     /// The filter that belongs in mpv's list now ("" = none).
     fn sound_filter_now(&self) -> String {
-        let (night, voices) = self.sound_wanted;
-        let graph = sound_filters::graph(night, voices, &self.audio_layout).filter(|_| !self.is_music);
-        // (Asked last: whoever leaves both alone has no use for the answer.)
+        let graph = sound_filters::graph(&self.sound_wanted, &self.audio_layout).filter(|_| !self.is_music);
+        // (Asked last: whoever leaves all of it alone has no use for the answer.)
         graph.filter(|_| self.no_sound_filter().is_none()).unwrap_or_default()
     }
 
@@ -670,10 +674,6 @@ impl Core {
                 i.devices = list.clone();
             }
             i.audio_cfg = Some(audio.clone());
-            let wanted = sound_filters::wanted(get);
-            if std::mem::replace(&mut i.sound_wanted, wanted) != wanted {
-                i.sound_refused.clear();
-            }
             // Fixed per-refresh-rate audio delay (DESK-121).
             i.fixed_audio_delay_ms = config::audio_delay_ms(get, display_fps, 0.0);
             i.device_delays = config::device_delays(get);
@@ -724,7 +724,7 @@ impl Core {
                 self.filters_gone();
             }
         }
-        set_sound_filter(&self.mpv, &self.inner);
+        self.apply_sound_filter(get);
         let (codec, ch) = {
             let i = self.inner.borrow();
             (i.audio_codec.clone(), i.audio_channels)
@@ -734,6 +734,32 @@ impl Core {
         log::info!("{}", audio.log_line(ac3));
         self.read_volume_max();
         sent
+    }
+
+    /// Another filter is a new one, which is not for every step of a slider that moves.
+    fn apply_sound_filter(&self, get: config::Get) {
+        let to_stereo = matches!(self.mpv.get_string("audio-channels").as_deref(), Ok("2.0" | "stereo"));
+        let wanted = sound_filters::Wanted { to_stereo, ..sound_filters::wanted(get) };
+        let slides = {
+            let mut i = self.inner.borrow_mut();
+            let before = std::mem::replace(&mut i.sound_wanted, wanted);
+            if before != wanted {
+                i.sound_refused.clear();
+            }
+            wanted.slid_from(&before) && !i.sound_filter.is_empty()
+        };
+        let waits = slides.then(|| {
+            let (mpv, inner) = (self.mpv.clone(), Rc::downgrade(&self.inner));
+            later(SLIDER_RESTS, move || {
+                if let Some(inner) = inner.upgrade() {
+                    set_sound_filter(&mpv, &inner);
+                }
+            })
+        });
+        self.inner.borrow_mut().sound_waits = waits;
+        if !slides {
+            set_sound_filter(&self.mpv, &self.inner);
+        }
     }
 
     /// Take mpv's `volume-max` (whoever set it last) and bring a volume above it down.
@@ -1186,7 +1212,7 @@ fn send_audio_delay(inner: &Rc<RefCell<Inner>>, mpv: &Mpv) {
     set_one(mpv, "audio-delay", &total);
 }
 
-/// Night mode and clearer voices ([`sound_filters`]), as far as the sound of now allows.
+/// The program's own filter ([`sound_filters`]), as far as the sound of now allows.
 fn set_sound_filter(mpv: &Mpv, inner: &Rc<RefCell<Inner>>) {
     let (now, was) = {
         let i = inner.borrow();

@@ -182,6 +182,8 @@ pub fn audio_config(get: Get, available_devices: Option<&[String]>) -> AudioConf
     }
     push(&mut o, "audio-device", device);
     push(&mut o, "audio-normalize-downmix", if b(get, "audio", "normalize") { "yes" } else { "no" });
+    // (An older settings file says nothing.)
+    push(&mut o, "audio-pitch-correction", if get("audio", "keep_pitch") == Value::Bool(false) { "no" } else { "yes" });
     push(&mut o, "audio-swresample-o", "surround_mix_level=1");
     if cfg!(any(windows, target_os = "macos")) {
         push(&mut o, "audio-exclusive", if b(get, "audio", "exclusive") { "yes" } else { "no" });

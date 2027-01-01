@@ -75,7 +75,7 @@ pub const FORCED: [&str; 7] = [
 ];
 
 /// Settings of a section that stand on another page or in another card.
-const ELSEWHERE: &[&str] = &["audio_delay.normal", "audio_delay.24hz", "audio_delay.25hz", "audio_delay.50hz", "default_playback_speed", "remember_per_show", "prefer_transcode_to_h265", "allow_transcode_to_hevc", "match_timing", "remember_offset"];
+const ELSEWHERE: &[&str] = &["audio_delay.normal", "audio_delay.24hz", "audio_delay.25hz", "audio_delay.50hz", "default_playback_speed", "remember_per_show", "prefer_transcode_to_h265", "allow_transcode_to_hevc", "match_timing", "remember_offset", "eq_on"];
 
 /// Settings whose names are texts of the program.
 const NAMED: &[(&str, &str, &str)] = &[
@@ -83,6 +83,10 @@ const NAMED: &[(&str, &str, &str)] = &[
     ("audio.normalize", "DownmixLevelSetting", "DownmixLevelSettingHelp"),
     ("audio.night", "NightMode", "NightModeHelp"),
     ("audio.voices", "Voices", "VoicesHelp"),
+    ("audio.mono", "MonoSound", "MonoSoundHelp"),
+    ("audio.balance", "SoundBalance", "SoundBalanceHelp"),
+    ("audio.keep_pitch", "KeepPitch", "KeepPitchHelp"),
+    ("audio.eq_on", "Equalizer", "EqualizerHelp"),
     ("video.audio_delay.24hz", "AudioDelayAt24", ""),
     ("video.audio_delay.25hz", "AudioDelayAt25", ""),
     ("video.audio_delay.50hz", "AudioDelayAt50", ""),
@@ -136,6 +140,39 @@ impl Desktop {
         .help(self.texts.tr("AudioDelayOfDeviceHelp"))
     }
 
+    /// The equaliser for videos: its switch and, while that is on, a few curves and every band.
+    pub fn equaliser(&self) -> Vec<Item> {
+        use sound_filters::{CURVES, EQ_BANDS, EQ_RANGE, gains};
+        let mut all: Vec<Item> = self.one("audio", "eq_on").into_iter().collect();
+        if !self.settings.get_bool("audio", "eq_on") {
+            return all;
+        }
+        let now = gains(&self.settings.get("audio", "eq"));
+        let set = || {
+            let settings = self.settings.clone();
+            move |gains: [f64; 10]| settings.set("audio", "eq", Value::from(gains.to_vec()))
+        };
+        let curves = CURVES.iter().map(|(name, key, _)| Choice { value: (*name).into(), label: self.texts.tr(key) }).collect();
+        let curve = CURVES.iter().find(|(_, _, gains)| *gains == now).map_or(Value::Null, |(name, _, _)| (*name).into());
+        let choose_curve = set();
+        all.push(choose("audio.eq_curve", self.texts.tr("EqualizerCurve"), curves, &curve, move |v| {
+            if let Some((_, _, gains)) = CURVES.iter().find(|(name, _, _)| v == name) {
+                choose_curve(*gains);
+            }
+        }));
+        for (n, hz) in EQ_BANDS.into_iter().enumerate() {
+            let label = if hz < 1000 { format!("{hz} Hz") } else { format!("{} kHz", hz / 1000) };
+            let (settings, set) = (self.settings.clone(), set());
+            let kind = Kind::Slider { now: now[n], min: -EQ_RANGE, max: EQ_RANGE, step: 0.5 };
+            all.push(written(&format!("audio.eq.{hz}"), label, kind, move |v| {
+                let mut all = gains(&settings.get("audio", "eq"));
+                all[n] = v.as_f64().unwrap_or(0.0);
+                set(all);
+            }));
+        }
+        all
+    }
+
     /// The value of one of mpv's options in the user's own ones: `file` is their `mpv.conf`, and
     /// "Extra options" stand above it.
     pub fn own_option(&self, file: &[(String, String)], name: &str) -> Option<String> {
@@ -155,7 +192,7 @@ impl Desktop {
             Some((_, _, key)) => self.texts.tr(key),
             None => help(&d.help, cfg!(windows)),
         };
-        let help = if matches!(id.as_str(), "audio.night" | "audio.voices") && !sound_filters::there() {
+        let help = if matches!(id.as_str(), "audio.night" | "audio.voices" | "audio.mono" | "audio.balance" | "audio.eq_on") && !sound_filters::there() {
             format!("{}.\n\n{help}", self.texts.tr("SoundFiltersMissing"))
         } else {
             help

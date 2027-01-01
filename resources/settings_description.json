@@ -293,6 +293,44 @@
         ]
       },
       {
+        "value": "mono",
+        "display_name": "Mono",
+        "help": "Plays the same sound of videos on both sides. Sound that is passed through stays as it is. This is off by default.",
+        "default": false
+      },
+      {
+        "value": "balance",
+        "display_name": "Balance",
+        "help": "Turns one side of the sound of videos down: -1 leaves only the left one, 1 only the right one. It works on stereo sound.",
+        "default": 0,
+        "possible_range": {
+          "min": -1,
+          "max": 1,
+          "step": 0.05
+        }
+      },
+      {
+        "value": "keep_pitch",
+        "display_name": "Keep Pitch",
+        "help": "Keeps voices at their height at another speed. An audio-pitch-correction set in your mpv.conf takes precedence. This is on by default.",
+        "default": true
+      },
+      {
+        "value": "eq_on",
+        "display_name": "Equalizer",
+        "help": "Raises or lowers parts of the sound of videos. Sound that is passed through stays as it is. This is off by default.",
+        "default": false
+      },
+      {
+        "value": "eq",
+        "default": [
+          {
+            "value": [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+          }
+        ],
+        "hidden": true
+      },
+      {
         "value": "passthrough.ac3",
         "display_name": "AC3 Passthrough",
         "help": "Enables AC3 passthrough. Requires \"S/PDIF\", or \"HDMI\" device type and all video transcoding to be off. This is off by default.",

@@ -436,10 +436,14 @@ fn audio(h: &Have) -> Vec<Group> {
         }
         output.insert(device + 1, h.desktop.device_delay(own));
     }
+    if h.desktop.own_option(&h.file, "audio-pitch-correction").is_some() {
+        // (Theirs is used.)
+        output.retain(|i| i.row.id != "audio.keep_pitch");
+    }
     let rates = ["24hz", "25hz", "50hz", "normal"].iter().filter_map(|rate| h.desktop.one("video", &format!("audio_delay.{rate}"))).collect();
     let mut by_rate = h.group(Tab::Audio, "AudioDelayByRate", rates);
     by_rate.note = h.tr("AudioDelayByRateNote");
-    vec![h.group(Tab::Audio, "Audio", first), h.group(Tab::Audio, "HeaderSoundOutput", output), by_rate]
+    vec![h.group(Tab::Audio, "Audio", first), h.group(Tab::Audio, "HeaderSoundOutput", output), h.group(Tab::Audio, "Equalizer", h.desktop.equaliser()), by_rate]
 }
 
 fn mode_name(mode: Option<&SubtitlePlaybackMode>) -> String {

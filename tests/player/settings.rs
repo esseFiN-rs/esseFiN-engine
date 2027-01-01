@@ -171,6 +171,45 @@ fn what_the_program_has_to_follow_is_shown_where_it_does() {
 }
 
 #[test]
+fn the_equaliser_shows_its_bands_while_it_is_on() {
+    tell(async |s| {
+        let look = Look::new(s);
+        let card = || look.pages.borrow().iter().flat_map(|p| p.cards.clone()).find(|c| c.title == "Equalizer").unwrap().rows;
+        assert_eq!(card().into_iter().map(|r| r.id).collect::<Vec<_>>(), ["audio.eq_on"]);
+        let filter = async || s.player.ask("af").await;
+        look.set("audio.eq_on", json!(true));
+        assert_eq!(card().into_iter().skip(2).map(|r| r.label).collect::<Vec<_>>(), ["31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"]);
+        assert_eq!((look.shows("audio.eq_curve"), look.labels("audio.eq_curve").len()), (json!("flat"), 4));
+        assert_eq!(filter().await, Node::Array(Vec::new()), "flat changes nothing");
+
+        look.set("audio.eq_curve", json!("bass"));
+        assert_eq!(s.settings.get("audio", "eq"), json!([6.0, 5.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
+        assert_eq!((look.shows("audio.eq.31"), look.shows("audio.eq_curve")), (json!(6.0), json!("bass")));
+        assert_ne!(filter().await, Node::Array(Vec::new()));
+        look.set("audio.eq.16000", json!(-40));
+        assert_eq!((look.shows("audio.eq.16000"), look.shows("audio.eq.31"), look.shows("audio.eq_curve")), (json!(-12.0), json!(6.0), Value::Null));
+        look.set("audio.eq_on", json!(false));
+        // (A slider was moved last: the filter follows when that rests.)
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        assert_eq!((card().len(), filter().await), (1, Node::Array(Vec::new())));
+        look.set("audio.eq_on", json!(true));
+        assert_eq!(look.shows("audio.eq.16000"), json!(-12.0), "it is kept");
+
+        look.set("audio.mono", json!(true));
+        look.set("audio.balance", json!(0.26));
+        assert_eq!((s.settings.get("audio", "mono"), look.shows("audio.balance")), (json!(true), json!(0.25)));
+        assert!(look.row("audio.keep_pitch").is_some());
+        for (words, id) in [("equaliser", "audio.eq_on"), ("one ear", "audio.mono"), ("left right", "audio.balance"), ("chipmunk", "audio.keep_pitch")] {
+            assert!(find(&look.pages.borrow(), words).iter().any(|f| f.row.id == id), "{words}");
+        }
+        // With a line of their own in mpv.conf theirs is used, and no row pretends otherwise.
+        std::fs::write(s.folder.0.join("mpv/mpv.conf"), "audio-pitch-correction=no\n").unwrap();
+        look.preferences.open();
+        assert!(look.row("audio.keep_pitch").is_none());
+    });
+}
+
+#[test]
 fn what_belongs_to_the_account_reaches_the_server() {
     tell(async |s| {
         let look = Look::new(s);

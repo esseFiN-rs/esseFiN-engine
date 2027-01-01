@@ -83,8 +83,8 @@ async fn played(folder: &Folder, file: &str, more: (&str, &str), list: &[(&'stat
     let options = [("vo", "null"), ("ao", "pcm"), ("ao-pcm-waveheader", "no"), ("ao-pcm-file", out.to_str().unwrap()), more];
     let options = options.map(|(k, v)| (k.to_owned(), v.to_owned())).to_vec();
     let core = Core::new("test", Start { options, ..Default::default() }).unwrap();
-    let mut all = vec![("channels", json!("auto"))];
-    all.extend(list.iter().cloned());
+    let mut all = list.to_vec();
+    all.push(("channels", json!("auto")));
     core.apply_settings(&settings(&all), None);
     let over = Rc::new(RefCell::new(false));
     let o = over.clone();
@@ -259,7 +259,7 @@ fn a_filter_is_there_from_the_first_moment_of_a_file() {
 fn sound_that_is_passed_through_has_no_filter() {
     tell(async || {
         let passed = Inner {
-            sound_wanted: (sound_filters::Night::Light, sound_filters::Voices::Clear),
+            sound_wanted: sound_filters::Wanted { night: sound_filters::Night::Light, eq: [3.0; 10], mono: true, balance: 0.5, ..Default::default() },
             audio_format: "spdif-ac3".into(),
             audio_layout: "5.1".into(),
             ..Default::default()
@@ -324,5 +324,124 @@ fn another_track_of_the_film_gets_its_own_filter() {
         core.inner.borrow_mut().audio_layout = "7.1".into();
         core.seek(5.0);
         until("the layout", || core.inner.borrow().audio_layout == "stereo").await;
+    });
+}
+
+/// Each setting does to real sound what it says, and mpv takes all of them together.
+#[test]
+fn the_equaliser_raises_what_it_says() {
+    tell(async || {
+        let folder = Folder::new("eq");
+        let mut curve = [0.0; 10];
+        (curve[0], curve[5]) = (6.0, -6.0);
+        let eq = [("eq_on", json!(true)), ("eq", json!(curve))];
+        for channels in [2, 6] {
+            let low = |channel| channel == 0;
+            let file = folder.wav("film.wav", 1.5, channels, |channel, at| tone(if low(channel) { 31.0 } else { 1000.0 }, -12.0, at));
+            let out = heard(&folder, &file, channels.into(), &eq).await;
+            for (channel, sound) in out.iter().enumerate() {
+                let (is, wanted) = (level(sound, 0.5, 1.4), if low(channel as u16) { -6.0 } else { -18.0 });
+                assert!((is - wanted).abs() < 0.2, "{channels} channels, {channel}: {is} dB");
+            }
+        }
+        // What would go beyond full scale is held.
+        let loud = folder.wav("loud.wav", 1.5, 2, |_, at| tone(31.0, -1.0, at));
+        let out = heard(&folder, &loud, 2, &eq).await;
+        let most = out.iter().flatten().fold(0f64, |most, s| most.max(s.abs()));
+        assert!(most <= db(-1.0) + 1e-3 && level(&out[0], 0.5, 1.4) > -2.0, "{most}");
+        // Held and not cut off: a tone has 1.41 here, and one without its tops less than 1.25.
+        let crest = most / (out[0][24_000..67_200].iter().map(|s| s * s).sum::<f64>() / 43_200.0).sqrt();
+        assert!(crest > 1.3, "{crest}");
+    });
+}
+
+#[test]
+fn mono_and_balance_are_as_loud_as_they_should_be() {
+    tell(async || {
+        let folder = Folder::new("sides");
+        let mono = ("mono", json!(true));
+        // Another tone in each channel: the levels add up as the powers do.
+        let two = folder.wav("two.wav", 1.5, 2, |channel, at| tone(300.0 + 100.0 * f64::from(channel), -6.0, at));
+        let out = heard(&folder, &two, 2, std::slice::from_ref(&mono)).await;
+        assert!(out[0].iter().zip(&out[1]).all(|(l, r)| (l - r).abs() < 1e-6), "both sides are the same");
+        assert!((level(&out[0], 0.5, 1.4) + 9.0).abs() < 0.1, "{} dB", level(&out[0], 0.5, 1.4));
+        for (balance, left, right) in [(0.5, -12.0, -6.0), (-0.5, -6.0, -12.0), (-1.0, -6.0, f64::NEG_INFINITY)] {
+            let out = heard(&folder, &two, 2, &[("balance", json!(balance))]).await;
+            let is = [level(&out[0], 0.5, 1.4), level(&out[1], 0.5, 1.4)];
+            assert!((is[0] - left).abs() < 0.1 && (is[1] == right || (is[1] - right).abs() < 0.1), "{balance}: {is:?} dB");
+        }
+        // Surround and mono sound for two speakers: the side that stays is as loud as without it.
+        let stereo = ("channels", json!("2.0"));
+        for (name, channels) in [("one.wav", 1), ("six.wav", 6)] {
+            for normalize in [true, false] {
+                let file = folder.wav(name, 1.5, channels, |channel, at| tone(300.0 + 100.0 * f64::from(channel), -18.0, at));
+                let set = [stereo.clone(), ("normalize", json!(normalize))];
+                let plain = heard(&folder, &file, 2, &set).await;
+                let [a, b] = &set;
+                let out = heard(&folder, &file, 2, &[a.clone(), b.clone(), ("balance", json!(-0.5))]).await;
+                let of = |sound: &[Vec<f64>], side: usize| level(&sound[side], 0.5, 1.4);
+                assert!((of(&out, 0) - of(&plain, 0)).abs() < 0.1 && (of(&out, 1) - of(&plain, 1) + 6.0).abs() < 0.1, "{name}: {} and {}, {} and {}", of(&plain, 0), of(&plain, 1), of(&out, 0), of(&out, 1));
+            }
+        }
+        // All of them at once, also for sound that is too slow for the highest band.
+        let all = [mono, ("balance", json!(0.5)), ("night", json!("strong")), ("voices", json!("clearer")), ("eq_on", json!(true)), ("eq", json!([12, 12, 12, 12, 12, 12, 12, 12, 12, 12]))];
+        for (rate, file) in [(48_000, "six.wav"), (44_100, "music.wav"), (22_050, "slow.wav")] {
+            let path = folder.0.join(file);
+            if rate != 48_000 {
+                // (The same bytes, played slower.)
+                let mut bytes = std::fs::read(folder.0.join("two.wav")).unwrap();
+                bytes[24..28].copy_from_slice(&(rate as u32).to_le_bytes());
+                bytes[28..32].copy_from_slice(&(rate as u32 * 4).to_le_bytes());
+                std::fs::write(&path, bytes).unwrap();
+            }
+            let out = heard(&folder, path.to_str().unwrap(), 2, &all).await;
+            let most = |side: usize| out[side].iter().fold(0f64, |most, s| most.max(s.abs()));
+            assert!(most(1) > 0.1 && most(1) <= db(-1.0) + 1e-3, "{file}: {}", most(1));
+            assert!((most(0) / most(1) - 0.5).abs() < 0.01, "{file}: {} and {}", most(0), most(1));
+        }
+    });
+}
+
+#[test]
+fn a_slider_that_moves_gives_one_new_filter_when_it_rests() {
+    tell(async || {
+        let folder = Folder::new("slides");
+        let file = folder.wav("film.wav", 15.0, 2, |_, _| 0.0);
+        let core = core();
+        let set = |gain: f64| core.apply_settings(&settings(&[("eq_on", json!(true)), ("eq", json!([gain, 0, 0, 0, 0, 0, 0, 0, 0, 0]))]), None);
+        core.load(&file, LoadOptions { autoplay: true, ..Default::default() }).unwrap();
+        until("the sound", || core.has_restarted()).await;
+        set(1.0);
+        let first = graph_of(&core);
+        assert!(first.contains(":g=1.0"), "the first step is there at once: {first}");
+        for step in 2..=9 {
+            set(f64::from(step));
+        }
+        assert_eq!(graph_of(&core), first);
+        until("the last one", || graph_of(&core).contains(":g=9.0")).await;
+        // Another choice does not wait for it.
+        set(5.0);
+        core.apply_settings(&settings(&[("night", json!("light"))]), None);
+        assert!(graph_of(&core).starts_with("acompressor="), "{}", graph_of(&core));
+        tokio::time::sleep(2 * SLIDER_RESTS).await;
+        assert!(graph_of(&core).starts_with("acompressor="), "{}", graph_of(&core));
+    });
+}
+
+#[test]
+fn the_pitch_is_kept_unless_somebody_wants_otherwise() {
+    tell(async || {
+        let core = core();
+        let kept = || core.mpv().get_bool("audio-pitch-correction").unwrap();
+        core.apply_settings(&settings(&[]), None);
+        assert!(kept());
+        let off = settings(&[("keep_pitch", json!(false))]);
+        core.apply_settings(&off, None);
+        assert!(!kept());
+        // The user's own line comes first.
+        core.set_user_options(&off, vec![("audio-pitch-correction".into(), "yes".into())]);
+        assert!(kept());
+        core.set_user_options(&off, Vec::new());
+        assert!(!kept());
     });
 }
