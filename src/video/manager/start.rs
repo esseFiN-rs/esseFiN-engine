@@ -8,7 +8,7 @@ use media_rules::tracks::{self as tracks_logic, is_own};
 use tokio::sync::oneshot;
 use tokio::task::spawn_local;
 
-use super::expand::{expand_items, one_episode};
+use super::expand::{One, expand_items, one_episode};
 use super::negotiate::Negotiated;
 use super::rules::{Left, StartCheck, VideoCheck, error_key, matching_source_id};
 use super::{Carried, FailedPlay, Failure, Filling, MainAfterIntros, Manager, PlayOptions, PlaybackEvent, StreamChange, bg};
@@ -40,10 +40,11 @@ impl Manager {
                 let opts = opts.clone();
                 let uid = user_id.clone();
                 async move {
-                    if let Some((one, series)) = one_episode(&api, &uid, &items, &opts).await? {
-                        return Ok(((one, 0, None), Some(series)));
-                    }
-                    expand_items(&api, &uid, items, &opts).await.map(|all| (all, None))
+                    let nothing_next = match one_episode(&api, &uid, &items, &opts).await? {
+                        One::Episode(one, series) => return Ok(((one, 0, None), Some(series))),
+                        other => matches!(other, One::NothingNext),
+                    };
+                    expand_items(&api, &uid, items, &opts, nothing_next).await.map(|all| (all, None))
                 }
             })
             .await;
@@ -115,7 +116,7 @@ impl Manager {
                 i.intercept = Some(true);
                 i.prefetch = None;
                 let last = i.queue.items().last().map(|q| q.playlist_item_id.clone());
-                i.filling = series.is_some().then_some(last).flatten().map(|last| Filling { last, wanted: None });
+                i.filling = series.is_some().then_some(last).flatten().map(|last| Filling { last, next: Vec::new(), wanted: None });
             }
             this.emit(PlaybackEvent::Queue);
             if let Some(series) = series {

@@ -458,6 +458,7 @@ impl Desk {
             PlaybackEvent::Error(key) => self.failed_for_good(key, false),
             // It changed nothing: what plays goes on.
             PlaybackEvent::RequestError(key) => self.failed_for_good(key, true),
+            PlaybackEvent::NotQueued { gone } => self.tell(PlayerEvent::Failed(self.tr(if *gone { "ItemGone" } else { "QueueFailed" }))),
             PlaybackEvent::AudioError(text) => self.tell(PlayerEvent::Failed(text.clone())),
             PlaybackEvent::Failed { reason, cause, convertible, server } => {
                 let current = self.ctx.playback.current_playlist_item_id();
@@ -481,7 +482,8 @@ impl Desk {
 
     /// What was clicked shows a sign when its items take a moment; a quick start would only flicker.
     fn loading(&self, on: bool) {
-        *self.sign.borrow_mut() = on.then(|| self.later(SIGN_AFTER, |d| d.show(|s| s.loading = Some(d.clicked.borrow().clone()))));
+        let id = self.clicked.borrow().clone();
+        *self.sign.borrow_mut() = on.then(|| self.later(SIGN_AFTER, |d| d.show(|s| s.loading = Some(id))));
         self.show(|s| s.loading = None);
     }
 

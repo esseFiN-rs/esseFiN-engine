@@ -2820,6 +2820,7 @@
   "Profile": "Profile",
   "Programs": "Programs",
   "Quality": "Quality",
+  "QueueFailed": "Couldn't add to the play queue.",
   "QueueRemoved": "Removed from the queue",
   "QuickConnect": "Quick Connect",
   "QuickConnectActivationSuccessful": "Successfully activated",

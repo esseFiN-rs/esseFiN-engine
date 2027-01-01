@@ -99,6 +99,8 @@ pub enum PlaybackEvent {
     /// A play request was refused before anything changed (no items, a placeholder, no player
     /// for the media type): what was playing keeps playing.
     RequestError(String),
+    /// Nothing could be put into the queue; `gone`: the server does not have the item any more.
+    NotQueued { gone: bool },
     /// A video is about to be negotiated (PlaybackInfo): the player can open at once with the
     /// item's artwork instead of the click looking dead until the stream is ready.
     Preparing(Box<BaseItemDto>),
@@ -332,8 +334,10 @@ struct Inner {
 /// An episode began before the others of its series were there.
 #[derive(Debug)]
 struct Filling {
-    /// The last entry of the queue it began with: those after it go behind it.
+    /// The last entry of the queue it began with: those after it go behind it, and behind what was
+    /// put `next` meanwhile.
     last: String,
+    next: Vec<String>,
     /// The next (true) or the previous one was asked for meanwhile, as [`Manager::ask`] counts.
     wanted: Option<(bool, u64)>,
 }
@@ -392,6 +396,8 @@ pub struct Manager {
     player: Core,
     deps: Rc<Deps>,
     reports: Arc<ReportQueue>,
+    /// What is put into the queue: one after the other, as it was asked for.
+    queueing: Rc<tokio::sync::Mutex<()>>,
 }
 
 fn now_ticks() -> i64 {
@@ -419,6 +425,7 @@ impl Manager {
             player,
             deps: Rc::new(deps),
             reports: Arc::default(),
+            queueing: Rc::default(),
         };
         let weak = pm.downgrade();
         pm.player.subscribe(move |ev| {
@@ -432,8 +439,8 @@ impl Manager {
     /// The manager again, as long as somebody has it.
     fn downgrade(&self) -> impl Fn() -> Option<Self> + 'static {
         let weak = Rc::downgrade(&self.inner);
-        let (player, deps, reports) = (self.player.clone(), self.deps.clone(), self.reports.clone());
-        move || Some(Self { inner: weak.upgrade()?, player: player.clone(), deps: deps.clone(), reports: reports.clone() })
+        let (player, deps, reports, queueing) = (self.player.clone(), self.deps.clone(), self.reports.clone(), self.queueing.clone());
+        move || Some(Self { inner: weak.upgrade()?, player: player.clone(), deps: deps.clone(), reports: reports.clone(), queueing: queueing.clone() })
     }
 
     /// Gives the manager the settings and the session. Called once.
@@ -493,6 +500,13 @@ impl Manager {
 
     pub fn is_playing(&self) -> bool {
         self.inner.borrow().now.is_some()
+    }
+
+    /// Something plays or is about to: also between two items, while the server is told of the one
+    /// that ended, and while a video that failed waits for an answer.
+    fn is_busy(&self) -> bool {
+        let i = self.inner.borrow();
+        i.now.is_some() || i.expanding || i.start.on || i.start.reporting > 0 || i.failure.is_some()
     }
 
     pub fn queue_items(&self) -> Vec<super::queue::QueueItem> {

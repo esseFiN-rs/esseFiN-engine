@@ -1,9 +1,13 @@
 //! The queue as somebody changes it, and the way through it (PLAY-031, PLAY-072…PLAY-081).
 
+use std::time::{Duration, Instant};
+
 use jellyfin_api::Client;
 use jellyfin_api::models::{BaseItemDto, MediaStreamType};
+use media_rules::problem::{LoadProblem, load_problem};
 use media_rules::tracks::is_own;
 use tokio::task::spawn_local;
+use tokio::time::sleep;
 
 use super::expand::{around, expand_items};
 use super::rules::matching_source_id;
@@ -11,26 +15,49 @@ use super::{Carried, Manager, NowPlaying, PlayOptions, PlaybackEvent, Removed, b
 use crate::video::queue::{RepeatMode, ShuffleMode};
 use crate::video::track_rules;
 
+/// So long the other episodes are waited for when one ended before they were there.
+const OTHERS_COME: Duration = Duration::from_secs(10);
+/// A stop is over by then.
+const STOPS_WITHIN: Duration = Duration::from_secs(10);
+const LOOK_AGAIN: Duration = Duration::from_millis(20);
+
 impl Manager {
-    /// Queue items next or last (PLAY-031).
+    /// Queue items next or last (PLAY-031). They play where nothing does and nothing is about to.
     pub fn queue(&self, items: Vec<BaseItemDto>, next: bool) {
-        if !self.is_playing() {
-            self.play(items, PlayOptions { fullscreen: true, ..Default::default() });
-            return;
+        let alone = PlayOptions { fullscreen: true, ..Default::default() };
+        if !self.is_busy() {
+            return self.play(items, alone);
         }
-        let this = self.clone();
+        let (this, asked) = (self.clone(), self.inner.borrow().asked);
         spawn_local(async move {
+            let _turn = this.queueing.lock().await;
             let Some(api) = (this.deps.api)() else { return };
             let uid = api.user_id().unwrap_or_default();
-            let opts = PlayOptions::default();
-            let expanded = bg(async move { expand_items(&api, &uid, items, &opts).await.map(|r| r.0) }).await.unwrap_or_default();
-            if expanded.is_empty() {
+            let (all, opts) = (items.clone(), alone.clone());
+            let expanded = match bg(async move { expand_items(&api, &uid, all, &opts, false).await.map(|r| r.0) }).await {
+                Ok(v) if !v.is_empty() => v,
+                Ok(_) => return this.emit(PlaybackEvent::NotQueued { gone: false }),
+                Err(e) => {
+                    log::warn!("queue: {e}");
+                    return this.emit(PlaybackEvent::NotQueued { gone: load_problem(&e) == LoadProblem::Gone });
+                }
+            };
+            this.settled().await;
+            if !this.is_busy() || this.inner.borrow().queue.current().is_none() {
+                // What they were to follow is over, or never came. (After a stop nothing plays.)
+                if this.is_last(asked) {
+                    this.play(items, alone);
+                }
                 return;
             }
             {
-                let mut i = this.inner.borrow_mut();
+                let mut guard = this.inner.borrow_mut();
+                let i = &mut *guard;
                 if next {
-                    i.queue.insert_next(expanded);
+                    let ids = i.queue.insert_next(expanded);
+                    if let Some(f) = i.filling.as_mut() {
+                        f.next.extend(ids);
+                    }
                 } else {
                     i.queue.append(expanded);
                 }
@@ -38,6 +65,36 @@ impl Manager {
             this.queue_changed();
             this.report_progress("playlistitemadd", true);
         });
+    }
+
+    /// Over when it is known which queue there is: a play that asks for its items brings another
+    /// one, and a stop takes the one there is away.
+    async fn settled(&self) {
+        let end = Instant::now() + STOPS_WITHIN;
+        let stops = || {
+            let i = self.inner.borrow();
+            !i.play_next_after_ended && (i.now.is_some() || i.start.reporting > 0)
+        };
+        while self.is_asking() || stops() && Instant::now() < end {
+            sleep(LOOK_AGAIN).await;
+        }
+    }
+
+    /// An episode ended before the others of its series were there: they are waited for. True when
+    /// they came, or do not come in time; false when somebody went on or left meanwhile.
+    pub(super) async fn others_come(&self) -> bool {
+        let at = || {
+            let i = self.inner.borrow();
+            (i.generation, i.queue.current_id().map(str::to_owned))
+        };
+        let (before, end) = (at(), Instant::now() + OTHERS_COME);
+        while self.inner.borrow().filling.is_some() && Instant::now() < end {
+            sleep(LOOK_AGAIN).await;
+            if at() != before {
+                return false;
+            }
+        }
+        true
     }
 
     /// The queue changed: drop an appended gapless entry and notify.
@@ -72,7 +129,7 @@ impl Manager {
                 let mut i = this.inner.borrow_mut();
                 // (Another queue by now has none, or its own.)
                 let Some(f) = i.filling.take_if(|f| f.last == last) else { return };
-                if before.is_empty() && after.is_empty() || !i.queue.put_around(&f.last, before, after) {
+                if before.is_empty() && after.is_empty() || !i.queue.put_around(&f.last, &f.next, before, after) {
                     return;
                 }
                 let asked = i.asked;

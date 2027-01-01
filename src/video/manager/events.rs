@@ -234,22 +234,26 @@ impl Manager {
         let settings = (self.deps.settings)();
         let generation = self.inner.borrow().generation;
         // (Not after the intros in front of the item.)
-        let stops_here = {
+        let stops = {
             let mut i = self.inner.borrow_mut();
             let main_comes = i.main_after_intros.as_ref().is_some_and(|m| {
                 i.queue.items().iter().position(|q| q.playlist_item_id == m.playlist_item_id) > i.queue.current_index()
             });
             let stops = eof && i.stop_after && !main_comes;
             i.stop_after &= !stops;
-            stops && i.queue.next_index().is_some()
+            stops
         };
-        let (next_index, next_is_video) = {
+        // (After a look at one line nothing follows: it would mark the next one as begun.)
+        let quiet = self.is_quiet();
+        let follows = || eof && !stops && !quiet && self.inner.borrow().play_next_after_ended;
+        let next = || self.inner.borrow().queue.next_index().filter(|_| follows());
+        // Whether that one begins by itself.
+        let goes_on = |next: Option<usize>| {
             let i = self.inner.borrow();
-            // (After a look at one line nothing follows: it would mark the next one as begun.)
-            let next = if i.play_next_after_ended && eof && !stops_here && !i.queue.is_quiet() { i.queue.next_index() } else { None };
-            let is_video = next.and_then(|n| i.queue.items().get(n)).is_some_and(|q| q.item.media_type == Some(MediaType::Video));
-            (next, is_video)
+            let item = next.and_then(|n| i.queue.items().get(n));
+            item.is_some_and(|q| settings.enable_next_episode_autoplay || q.item.media_type != Some(MediaType::Video))
         };
+        let next_index = next();
         let next_type = next_index.and_then(|n| {
             self.inner.borrow().queue.items().get(n).and_then(|q| q.item.media_type.as_ref().map(|m| m.as_str().to_string()))
         });
@@ -261,7 +265,8 @@ impl Manager {
                 .is_some_and(|q| i.prefetch.as_ref().is_some_and(|p| p.playlist_item_id == q.playlist_item_id));
             if matches { i.prefetch.take() } else { None }
         };
-        let advance = next_index.is_some() && (settings.enable_next_episode_autoplay || !next_is_video);
+        // The others of its series are still asked for: one of them may follow.
+        let waits = next_index.is_none() && follows() && self.inner.borrow().filling.is_some() && settings.enable_next_episode_autoplay;
         // (The report forgets what played: the next item takes its tracks and version.)
         let before = self.inner.borrow().now.clone();
         // The server says so too, a moment later or not at all without a websocket.
@@ -270,7 +275,7 @@ impl Manager {
             self.apply_user_data(&[seen]);
         }
         // (Leaving the player during the report drops the next item.)
-        self.inner.borrow_mut().start.on = advance;
+        self.inner.borrow_mut().start.on = waits || goes_on(next_index);
         if self.report_stopped(next_type).await {
             return;
         }
@@ -304,15 +309,20 @@ impl Manager {
         if is_superseded(generation, self.inner.borrow().generation, self.inner.borrow().queue.current().is_some()) {
             return;
         }
+        if waits && !self.others_come().await {
+            return;
+        }
+        // (By now something may have been added behind the last one.)
+        let next_index = next();
+        let advance = goes_on(next_index);
         self.inner.borrow_mut().start.on = false;
         self.drop_prefetch();
         self.emit(PlaybackEvent::Stopped { next: advance });
         if advance {
-            let next = self.inner.borrow().queue.next_index();
-            if let Some(id) = next.and_then(|n| self.queue_id(n)) {
+            if let Some(id) = next_index.and_then(|n| self.queue_id(n)) {
                 self.go_to(&id, 0, before);
             }
-        } else if next_index.is_none() && !stops_here {
+        } else if next_index.is_none() && !(stops && self.can_go_next()) {
             self.inner.borrow_mut().queue.clear();
             self.emit(PlaybackEvent::Queue);
         }

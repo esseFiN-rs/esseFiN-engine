@@ -13,6 +13,7 @@ mod lines;
 mod look;
 mod matching;
 mod memory;
+mod queueing;
 mod quick;
 mod settings;
 mod stage;

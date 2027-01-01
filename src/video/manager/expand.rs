@@ -15,12 +15,22 @@ const AROUND: usize = 100;
 
 const PLAYBACK_FIELDS: &[ItemFields] = &[ItemFields::Chapters, ItemFields::MediaSources, ItemFields::Trickplay];
 
-/// The one episode a start needs, with its further parts, and its series: it begins at once, while
-/// [`around`] asks for the others. None: the start is about something else.
-pub async fn one_episode(api: &Client, user_id: &str, items: &[BaseItemDto], opts: &PlayOptions) -> jellyfin_api::Result<Option<(Vec<BaseItemDto>, String)>> {
-    let [item] = items else { return Ok(None) };
+/// Whether a start is about one episode.
+pub enum One {
+    /// It is, with its further parts, and this is its series: it begins at once, while [`around`]
+    /// asks for the others.
+    Episode(Vec<BaseItemDto>, String),
+    /// A series in which nothing comes next: the server was asked.
+    NothingNext,
+    /// The start is about something else.
+    Other,
+}
+
+/// The one episode a start needs.
+pub async fn one_episode(api: &Client, user_id: &str, items: &[BaseItemDto], opts: &PlayOptions) -> jellyfin_api::Result<One> {
+    let [item] = items else { return Ok(One::Other) };
     if opts.shuffle || opts.start_index != 0 {
-        return Ok(None);
+        return Ok(One::Other);
     }
     let uid = Some(user_id.to_owned());
     let (one, series) = match (&item.r#type, &item.id, &item.series_id) {
@@ -40,12 +50,12 @@ pub async fn one_episode(api: &Client, user_id: &str, items: &[BaseItemDto], opt
             let params = GetNextUpParams { series_id: Some(id.clone()), user_id: uid, fields: Some(PLAYBACK_FIELDS.to_vec()), limit: Some(1), ..Default::default() };
             match api.get_next_up(&params).await?.items.and_then(|v| v.into_iter().next()) {
                 Some(one) => (one, id.clone()),
-                None => return Ok(None),
+                None => return Ok(One::NothingNext),
             }
         }
-        _ => return Ok(None),
+        _ => return Ok(One::Other),
     };
-    Ok(Some((with_parts(api, user_id, vec![one], 0, opts).await?, series)))
+    Ok(One::Episode(with_parts(api, user_id, vec![one], 0, opts).await?, series))
 }
 
 /// The episodes of a series before and after `id`.
@@ -76,11 +86,13 @@ pub async fn around(api: &Client, user_id: &str, series: &str, id: &str) -> jell
 }
 
 /// Expand an item list for playback (PLAY-017…PLAY-021). Returns (items, start index, media source override).
+/// `nothing_next`: it is a series, and the server has no next episode for it.
 pub async fn expand_items(
     api: &Client,
     user_id: &str,
     items: Vec<BaseItemDto>,
     opts: &PlayOptions,
+    nothing_next: bool,
 ) -> jellyfin_api::Result<(Vec<BaseItemDto>, usize, Option<String>)> {
     if items.len() != 1 {
         return Ok((items, opts.start_index, None));
@@ -168,7 +180,7 @@ pub async fn expand_items(
         K::Series | K::Season => {
             let series_id = if k == K::Series { id.clone() } else { item.series_id.clone().unwrap_or_default() };
             let mut start_item_id = None;
-            if !opts.shuffle && k == K::Series {
+            if !opts.shuffle && k == K::Series && !nothing_next {
                 let nu = api
                     .get_next_up(&GetNextUpParams { series_id: Some(series_id.clone()), user_id: uid.clone(), ..Default::default() })
                     .await?;
