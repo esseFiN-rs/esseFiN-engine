@@ -2,8 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use essefin_engine::video::player::{PlayOptions, PlayerEvent};
-use fake_server::film::Film;
+use essefin_engine::video::player::{Asks, PlayOptions, PlayerEvent};
+use fake_server::film::{Film, How};
 use fake_server::{Answer, Rule};
 use jellyfin_api::models::BaseItemDto;
 use serde_json::json;
@@ -117,6 +117,46 @@ fn what_is_added_while_something_begins_comes_after_it() {
         s.until("nothing", |p| !p.open && p.playing.is_none() && p.queue.items.is_empty()).await;
         sleep(LATE).await;
         assert!(!s.now().open && queued(s).is_empty());
+    });
+}
+
+#[test]
+fn who_leaves_while_the_last_one_ends_does_not_get_what_was_added() {
+    tell(async |s| {
+        let (film, next) = (s.film(1, 2).0, s.film(2, 60).0);
+        slow_report(s);
+        s.player.play(vec![film.clone()], PlayOptions::default());
+        s.plays(&film).await;
+        reported(s).await;
+        s.player.queue(vec![next], false);
+        s.until("both", |_| queued(s) == [1, 2]).await;
+        s.player.leave();
+        s.event("the end", |e| matches!(e, PlayerEvent::Stopped { .. })).await;
+        sleep(LATE).await;
+        let now = s.now();
+        assert!(!now.open && now.playing.is_none() && now.queue.items.is_empty(), "{now:?}");
+        assert_eq!(s.told("/Sessions/Playing").len(), 1);
+    });
+}
+
+#[test]
+fn a_failure_that_was_put_away_has_no_queue() {
+    tell(async |s| {
+        let ((broken, file), next) = (s.film(1, 60), s.film(2, 60).0);
+        file.answers(How::Refused);
+        s.source(1, &file, |v| v["SupportsTranscoding"] = false.into());
+        s.player.play(vec![broken], PlayOptions::default());
+        s.until("the question", |p| p.question.as_ref().is_some_and(|q| q.asks == Asks::TryAgain)).await;
+        // Something else cannot be played either, and its message takes the place of the question.
+        s.fake.rule(Rule { path: format!("/Items/{:032x}", 3), answer: Answer::Status(500), ..Default::default() });
+        let gone = BaseItemDto { id: Some(format!("{:032x}", 3)), media_sources: None, ..s.episode(4, 60) };
+        s.player.play(vec![gone], PlayOptions::default());
+        s.until("the message", |p| p.question.as_ref().is_some_and(|q| q.asks == Asks::Nothing)).await;
+        s.player.answer(s.now().question.unwrap().id, true);
+        s.until("nothing", |p| !p.open && p.question.is_none()).await;
+        s.player.queue(vec![next.clone()], false);
+        s.plays(&next).await;
+        assert_eq!(queued(s), [2]);
     });
 }
 

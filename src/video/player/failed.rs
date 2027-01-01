@@ -64,6 +64,8 @@ impl Desk {
             (Asks::Nothing, _) => {
                 if self.failed.over.get() && self.now().is_none() && !pb.is_starting() {
                     self.close();
+                    // (The message may have taken the place of a question about a video that failed.)
+                    pb.give_up();
                 }
             }
             (Asks::Convert, Some(f)) if yes => {

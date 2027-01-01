@@ -680,7 +680,8 @@ impl Desk {
         }
         self.close();
         let pb = &self.ctx.playback;
-        let video = pb.now_playing().is_some_and(|n| n.is_video()) && pb.is_fullscreen_playback();
+        // (Nothing: the last one has just ended, and something may have been added behind it.)
+        let video = pb.now_playing().is_none_or(|n| n.is_video() && pb.is_fullscreen_playback());
         if pb.is_resetting() || pb.is_asking() || pb.is_starting() || pb.last_failure().is_some() || video {
             pb.stop();
         }
