@@ -278,6 +278,12 @@ fn an_output_that_cannot_be_had_alone_is_shared() {
         core.inner.borrow_mut().devices = vec!["alsa/nothing-of-this-name".into()];
         until("the other way", || shared.get() == 1).await;
         until("the option", || !alone()).await;
+        // That did not help either: what comes next is tried as the user wants it.
+        for _ in 0..sound::SHARED_FROM + 5 {
+            sound_due(&core.inner, core.mpv());
+        }
+        until("the option again", alone).await;
+        assert_eq!(shared.get(), 1);
         // "Reset player" tries it again.
         core.rebuild_sound(&get);
         assert!(alone());

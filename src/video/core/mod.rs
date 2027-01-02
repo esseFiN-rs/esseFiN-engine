@@ -1491,6 +1491,10 @@ fn sound_due(inner: &Rc<RefCell<Inner>>, mpv: &Mpv) {
         }
         sound::Step::GiveUp => {
             log::warn!("sound: the output could not be opened");
+            // (Sharing did not help: a device that comes back is taken as the user wants it.)
+            if inner.borrow().applied.get("audio-exclusive").is_some_and(|v| v == "yes") {
+                let _ = mpv.command_async(0, &["set", "audio-exclusive", "yes"]);
+            }
             emit(inner, CoreEvent::SoundLost);
         }
         sound::Step::Wait => log::warn!("sound: no output and no sound device; waiting for one"),
