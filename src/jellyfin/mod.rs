@@ -1,6 +1,7 @@
 //! Everything that talks to a Jellyfin server.
 
 pub mod account;
+pub mod adding;
 pub mod cards;
 pub mod connection;
 pub mod details;

@@ -15,6 +15,7 @@
 //!
 //! The binary takes the same orders over HTTP (`control.rs`), for tests of the running app.
 
+mod adding;
 mod browse;
 mod control;
 mod data;
@@ -258,6 +259,7 @@ fn router(state: State) -> Router {
         .merge(subs::routes())
         .merge(study::routes())
         .merge(more::routes())
+        .merge(adding::routes())
         .merge(livetv::routes())
         .merge(groups::routes())
         .merge(control::routes())

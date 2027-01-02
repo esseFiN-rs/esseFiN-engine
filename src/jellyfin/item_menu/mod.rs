@@ -19,6 +19,7 @@ use tokio::time::timeout;
 
 pub use entries::{Action, Entry, Env, Options, PlaylistEntry, State, Timer, play_menu, sentence_case};
 
+use super::adding::{AddTo, Adding};
 use super::details::sections::{Section, Within};
 use super::items;
 use super::live::News;
@@ -110,7 +111,7 @@ pub async fn open_within(session: Arc<Session>, card: BaseItemDto, options: Opti
 }
 
 /// What the server says about the right to a playlist. None: it said nothing.
-fn right(answer: jellyfin_api::Result<jellyfin_api::models::PlaylistUserPermissions>) -> Option<bool> {
+pub(super) fn right(answer: jellyfin_api::Result<jellyfin_api::models::PlaylistUserPermissions>) -> Option<bool> {
     match answer {
         Ok(right) => Some(right.can_edit == Some(true)),
         // It does not find the playlist for those who only see it.
@@ -148,6 +149,18 @@ impl Options {
 impl Menu {
     pub fn is_empty(&self) -> bool {
         self.groups.is_empty()
+    }
+
+    /// For "Add to collection" and "Add to playlist", which are ready with [`Env::adds`]: what the
+    /// dialog is about. [`Menu::choose`] does nothing then.
+    pub fn adding(&self, action: Action) -> Option<Adding> {
+        let to = match action {
+            Action::AddToCollection => AddTo::Collection,
+            Action::AddToPlaylist => AddTo::Playlist,
+            _ => return None,
+        };
+        let ready = self.groups.iter().flatten().any(|e| e.action == action && e.state == State::Ready);
+        ready.then(|| Adding::of(self.session.clone(), to, vec![self.item.clone()], Vec::new()))
     }
 
     pub async fn choose(&self, action: Action) -> Chosen {
@@ -214,10 +227,10 @@ impl Menu {
                 let Some(collection) = &self.options.collection else { return Chosen::Nothing };
                 self.changed(s.client.remove_from_collection(collection, &[self.id()]).await)
             }
+            // ([`Menu::adding`] has them.)
+            Action::AddToCollection | Action::AddToPlaylist => Chosen::Nothing,
             // They come later, and their entries have said so.
-            Action::AddToCollection
-            | Action::AddToPlaylist
-            | Action::CancelTimer
+            Action::CancelTimer
             | Action::CancelSeriesTimer
             | Action::DownloadAll
             | Action::Download

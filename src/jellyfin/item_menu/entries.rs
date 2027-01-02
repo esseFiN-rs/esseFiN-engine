@@ -250,6 +250,8 @@ pub struct Env {
     pub discord: Option<bool>,
     /// This computer can share things.
     pub sharing: bool,
+    /// The program has the dialog for collections and playlists ([`Menu::adding`](super::Menu::adding)).
+    pub adds: bool,
 }
 
 /// What the session knows about the user and the item.
@@ -263,7 +265,7 @@ pub(super) struct Known<'a> {
 }
 
 /// The player can take it into its queue.
-fn can_queue(item: &BaseItemDto, playing: bool) -> bool {
+pub(crate) fn can_queue(item: &BaseItemDto, playing: bool) -> bool {
     playing && (is_music(item) || matches!(item.media_type, Some(MediaType::Audio | MediaType::Video)))
 }
 
@@ -453,7 +455,8 @@ pub(super) fn groups(item: &BaseItemDto, o: &Options, env: &Env, known: &Known) 
     let mut groups = vec![first, player, keep, change];
     groups.retain(|g| !g.is_empty());
     for entry in groups.iter_mut().flatten() {
-        entry.state = match entry.action.stage(item) {
+        let there = env.adds && matches!(entry.action, AddToCollection | AddToPlaylist);
+        entry.state = match entry.action.stage(item).filter(|_| !there) {
             Some(stage) => State::Later(stage),
             None if env.offline && !entry.action.works_offline() => State::NeedsServer,
             None => State::Ready,
@@ -556,6 +559,9 @@ mod tests {
         assert_eq!((of(Download), of(Edit), of(AddToPlaylist)), (State::Later(2), State::Later(5), State::Later(5)));
         assert_eq!((of(Resume), of(MarkPlayed), of(Delete), of(Refresh)), (State::Ready, State::Ready, State::NeedsServer, State::NeedsServer));
         assert_eq!(entry(&m, Delete).unwrap().aside(&|k, _| k.into()).as_deref(), Some("NeedsServer"));
+        // A program that has the dialog for it says so.
+        let adds = |offline| entry(&menu(&movie(), &Options::default(), &Env { adds: true, offline, ..Default::default() }), AddToPlaylist).unwrap().state;
+        assert_eq!((adds(false), adds(true)), (State::Ready, State::NeedsServer));
         let program = BaseItemDto { r#type: Some(K::Program), ..Default::default() };
         assert_eq!(entry(&menu(&program, &Options::default(), &Env::default()), Record).unwrap().state, State::Later(4));
     }

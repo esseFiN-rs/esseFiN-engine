@@ -131,10 +131,12 @@ impl State {
         let ids: &[u32] = match crate::number(folder) {
             PLAYLIST => &[LONG + 2, LONG + 4, LONG + 7, 100, SECOND_SEASON + 1],
             COLLECTION => &[101, 103, LONG_SERIES],
-            _ => return None,
+            _ => &[],
         };
-        self.extra(folder)?;
-        Some(ids.iter().filter_map(|n| self.item(&id(*n))).enumerate().map(|(i, mut v)| {
+        self.extra(folder).filter(|i| matches!(i["Type"].as_str(), Some("Playlist" | "BoxSet")))?;
+        let mut all: Vec<String> = ids.iter().map(|n| id(*n)).collect();
+        all.extend(self.added_to(folder).into_iter().filter(|new| !ids.iter().any(|n| id(*n) == *new)));
+        Some(all.iter().filter_map(|i| self.item(i)).enumerate().map(|(i, mut v)| {
             v["PlaylistItemId"] = format!("entry{i}").into();
             v
         }).collect())
@@ -194,7 +196,7 @@ pub(crate) fn routes() -> Router<State> {
                 Some(items) => page(items, &q).into_response(),
                 None => StatusCode::NOT_FOUND.into_response(),
             }
-        }))
+        }).post(crate::adding::to_playlist))
         .route("/Shows/Upcoming", get(upcoming))
         .route("/Movies/Recommendations", get(recommendations))
         .route("/Items/Suggestions", get(|Shared(s): Shared<State>, Query(q): Q| async move { page(s.items().into_iter().filter(|i| i["Type"] == "Movie").collect(), &q) }))
@@ -251,7 +253,7 @@ pub(crate) async fn items(Shared(s): Shared<State>, Query(q): Q) -> Json<Value> 
             _ => true,
         };
         // A search over everything has what is in the libraries, and no recordings.
-        let known = !ids.is_empty() || i["Recording"] != true && (types.contains(&kind_of) || matches!(kind_of, "Movie" | "Series" | "Episode"));
+        let known = !ids.is_empty() || parent.as_ref().is_some_and(|p| *p == id(13)) || i["Recording"] != true && (types.contains(&kind_of) || matches!(kind_of, "Movie" | "Series" | "Episode"));
         folder
             && known
             && (types.is_empty() || types.contains(&kind_of))

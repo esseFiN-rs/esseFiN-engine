@@ -28,6 +28,7 @@ use super::place::{Choices, PLAY, Place, Plan};
 use super::query::Page;
 use super::toolbar::{self, Buttons, Paging};
 use super::views::{self, TabView};
+use crate::jellyfin::adding::{AddTo, Adding};
 use crate::jellyfin::cards;
 use crate::jellyfin::events;
 use crate::jellyfin::live::News;
@@ -216,6 +217,12 @@ impl LibraryState {
 
     pub fn is_selected(&self, i: usize) -> bool {
         self.items.get(i).and_then(|item| item.id.as_deref()).is_some_and(|id| self.selection.is_selected(id))
+    }
+
+    /// [`LibraryState::nothing`] on a page that has the "+" of its [`Buttons`]: the text names it.
+    pub fn nothing_with_new(&self) -> Option<(&'static str, &'static str)> {
+        let named = |text| if text == "MessageNoCollectionsYet" && self.buttons.new_collection { "MessageNoCollectionsAvailable" } else { text };
+        self.nothing.map(|(title, text)| (title, named(text)))
     }
 
     /// True: something of it is shown here.
@@ -573,13 +580,20 @@ impl Library {
         });
     }
 
+    /// What is selected, for the dialog that adds it to a collection or a playlist. None: nothing of
+    /// it can be added, or this user may not. The selection stays: end it
+    /// ([`Library::stop_selecting`]) once it is done.
+    pub fn adding(&self, to: AddTo) -> Option<Adding> {
+        let (mut known, unread) = selected(&self.0.state.borrow());
+        known.retain(|i| to.takes(i));
+        let any = to.allowed(&self.0.session) && !(known.is_empty() && unread.is_empty());
+        any.then(|| Adding::of(self.0.session.clone(), to, known, unread))
+    }
+
     fn mark(&self, on: bool) {
         let inner = &self.0;
         let mut w = inner.work.lock();
-        let s = inner.state.borrow().clone();
-        let known: Vec<BaseItemDto> = s.items.iter().map(|(_, i)| i).filter(|i| i.id.as_deref().is_some_and(|id| s.selection.is_selected(id))).cloned().collect();
-        let there: HashSet<&str> = known.iter().filter_map(|i| i.id.as_deref()).collect();
-        let unread: Vec<String> = s.selection.ids().filter(|id| !there.contains(id)).map(str::to_owned).collect();
+        let (known, unread) = selected(&inner.state.borrow());
         let source = w.source.clone();
         inner.show(&mut w, |s| s.selection = Arc::default());
         drop(w);
@@ -974,6 +988,14 @@ impl LibraryState {
             self.total = (count < PIECE).then_some(len);
         }
     }
+}
+
+/// The items that are selected, and the ids of those that were not read yet.
+fn selected(s: &LibraryState) -> (Vec<BaseItemDto>, Vec<String>) {
+    let known: Vec<BaseItemDto> = s.items.iter().map(|(_, i)| i).filter(|i| i.id.as_deref().is_some_and(|id| s.selection.is_selected(id))).cloned().collect();
+    let there: HashSet<&str> = known.iter().filter_map(|i| i.id.as_deref()).collect();
+    let unread = s.selection.ids().filter(|id| !there.contains(id)).map(str::to_owned).collect();
+    (known, unread)
 }
 
 /// One time through what the page shows.
