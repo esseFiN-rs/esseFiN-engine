@@ -839,6 +839,28 @@ fn what_one_server_says_late_is_not_shown_for_another() {
     });
 }
 
+/// The page after a sign-out is there at once, and is filled by its own server only.
+#[test]
+fn what_one_server_says_late_is_not_shown_after_a_sign_out_from_another() {
+    run(async {
+        let (slow, mine) = (fake_server::start(0).await, fake_server::start(0).await);
+        answer(&slow, "/System/Info/Public", Answer::Json(json!({ "Id": "other", "ServerName": "Other", "Version": "10.11.0" })));
+        answer(&slow, "/Users/Public", Answer::Held);
+        answer(&mine, "/Users/Public", Answer::Never);
+        let home = Home::new();
+        home.signed_in_to(&mine.addr.to_string(), SERVER_ID);
+        let (s, mut watch) = home.open();
+        s.add_server(&slow.addr.to_string());
+        until_login(&mut watch).await;
+        s.choose_server(SERVER_ID);
+        until_signed_in(&mut watch).await;
+        s.sign_out();
+        slow.let_go();
+        let shown = until(&mut watch, "the page of the server", |s| matches!(s, State::Login { users, busy, .. } if !busy || !users.is_empty())).await;
+        assert!(matches!(shown, State::Login { users, .. } if users.is_empty()), "the users of the other one");
+    });
+}
+
 #[test]
 fn a_keychain_that_refuses_does_not_undo_the_sign_in() {
     struct Refuses;

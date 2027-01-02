@@ -35,8 +35,8 @@ impl Manager {
     }
 
     /// What was asked for last is taken back, if it has not come yet: its items are still asked for,
-    /// or its first picture is, also of one that failed and may be tried again. What plays goes on, and so do the way through its queue, another
-    /// stream of it, and what a group starts.
+    /// or its first picture is, also of one that failed and may be tried again. What plays goes on,
+    /// and so do the way through its queue, another stream of it, and what a group starts.
     pub fn take_back(&self) {
         let (asking, comes) = {
             let i = self.inner.borrow();

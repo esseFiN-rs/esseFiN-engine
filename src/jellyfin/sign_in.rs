@@ -341,6 +341,8 @@ impl SignIn {
             problem: None,
         };
         now.not_kept = None;
+        // (It may be another server than that of the last page, which may still have to say something.)
+        now.page += 1;
         self.next_turn(now, page);
         self.give_back(&session.client, Some(&session));
         self.ask(now, |s, turn| async move { s.login(turn, server).await });
