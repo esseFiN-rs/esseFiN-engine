@@ -711,9 +711,11 @@ fn what_is_queued_can_be_waited_for() {
     assert!(wait(&s, Duration::from_secs(5)).1 < SLOW, "nothing is left to do");
 
     fake.rule(Rule { path: "/Sessions/Logout".into(), delay: 2 * SLOW, ..Default::default() });
+    // (From before it: the server may be asked before anybody waits.)
+    let began = Instant::now();
     s.sign_out();
-    let (done, took) = wait(&s, Duration::from_secs(5));
-    assert!(done && took >= 2 * SLOW, "the server was told, too: {took:?}");
+    let (done, _) = wait(&s, Duration::from_secs(5));
+    assert!(done && began.elapsed() >= 2 * SLOW, "the server was told, too: {:?}", began.elapsed());
     assert_eq!((home.token(), count(&fake, "/Sessions/Logout")), (None, 1));
 
     // Not for ever.
