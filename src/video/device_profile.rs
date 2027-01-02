@@ -103,6 +103,9 @@ pub fn build(s: &ProfileSettings) -> DeviceProfile {
         (true, false) => "h264,h265,hevc,mpeg4,mpeg2video",
         (true, true) => "h265,hevc,h264,mpeg4,mpeg2video",
     };
+    // AV1 is offered only to those who chose it: a server that may not make it takes the next one.
+    let prefers_av1 = s.preferred_transcode_video_codec.as_deref().is_some_and(|c| c.eq_ignore_ascii_case("av1"));
+    let video_codecs = if prefers_av1 { format!("av1,{video_codecs}") } else { video_codecs.to_owned() };
     let mut audio_codecs = String::from("aac,mp3,ac3,opus,vorbis");
     if s.enable_dts {
         audio_codecs.push_str(",dts");
@@ -116,11 +119,11 @@ pub fn build(s: &ProfileSettings) -> DeviceProfile {
     }
     let vbr = s.disable_vbr_audio.then_some(false);
     let mut video_tp = TranscodingProfile {
-        container: Some(if s.prefer_fmp4 { "mp4" } else { "ts" }.into()),
+        container: Some(if s.prefer_fmp4 || prefers_av1 { "mp4" } else { "ts" }.into()),
         r#type: Some(DlnaProfileType::Video),
         protocol: Some(MediaStreamProtocol::Hls),
         audio_codec: Some(prefer_first(&audio_codecs, s.preferred_transcode_audio_codec.as_deref())),
-        video_codec: Some(prefer_first(video_codecs, s.preferred_transcode_video_codec.as_deref())),
+        video_codec: Some(prefer_first(&video_codecs, s.preferred_transcode_video_codec.as_deref())),
         max_audio_channels: Some(max_channels.to_string()),
         segment_length: s.limit_segment_length.then_some(1),
         enable_audio_vbr_encoding: vbr,
@@ -300,5 +303,20 @@ mod tests {
         assert_eq!(tp.audio_codec.as_deref(), Some("opus,aac,mp3,ac3,vorbis"));
         assert_eq!(tp.conditions.as_ref().unwrap()[0].value.as_deref(), Some("1280"));
         assert_eq!(p.codec_profiles.unwrap().len(), 1);
+    }
+
+    /// The server makes the first codec of the list that it may, and AV1 goes only into fMP4.
+    #[test]
+    fn av1_is_asked_for_when_it_is_preferred() {
+        let video = |s: ProfileSettings| build(&s).transcoding_profiles.unwrap().remove(1);
+        let av1 = || ProfileSettings { preferred_transcode_video_codec: Some("av1".into()), ..Default::default() };
+        let tp = video(av1());
+        assert_eq!(tp.video_codec.as_deref(), Some("av1,h264,mpeg4,mpeg2video"));
+        assert_eq!(tp.container.as_deref(), Some("mp4"));
+        let tp = video(ProfileSettings { allow_transcode_to_hevc: true, prefer_transcode_to_h265: true, ..av1() });
+        assert_eq!(tp.video_codec.as_deref(), Some("av1,h265,hevc,h264,mpeg4,mpeg2video"));
+        // Without that choice nothing is different.
+        let tp = video(ProfileSettings::default());
+        assert_eq!((tp.video_codec.as_deref(), tp.container.as_deref()), (Some("h264,mpeg4,mpeg2video"), Some("ts")));
     }
 }

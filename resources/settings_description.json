@@ -467,6 +467,7 @@
       {
         "value": "force_transcode_av1",
         "display_name": "Force Transcode AV1",
+        "help": "Have the server convert videos that are in AV1, for a computer that plays AV1 badly.\n\nTo have videos converted to AV1, choose it as the preferred transcode video codec.",
         "default": false
       },
       {
@@ -488,6 +489,7 @@
       {
         "value": "always_force_transcode",
         "display_name": "Always Force Transcode",
+        "help": "Have the server convert every video, also those that could be played as they are. It converts to the preferred transcode video codec, if the server allows that one.",
         "default": false
       },
       {
