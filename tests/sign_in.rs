@@ -742,6 +742,25 @@ fn a_sign_in_that_is_not_remembered_ends_with_the_program() {
     }
 }
 
+/// What is asked for after that is refused, which does not count as a sign-out by the server: what
+/// the user searched for and set stays.
+#[test]
+fn the_end_of_a_sign_in_that_is_not_remembered_takes_nothing_else_away() {
+    let home = Home::new();
+    let (fake, s, mut watch) = runtime::handle().block_on(at_the_door(&home));
+    s.password("demo", "", false);
+    let session = runtime::handle().block_on(until_signed_in(&mut watch));
+    recent::add(&session, "aurora");
+    session.account.change("t", |c| c.hide_played_in_latest = Some(false));
+    assert!(s.finish(Duration::from_secs(5)));
+    let saved = fake.seen().into_iter().filter(|r| r.method == "POST" && r.path == "/Users/Configuration").count();
+    assert_eq!((saved, count(&fake, "/Sessions/Logout")), (1, 1));
+    answer(&fake, "/Items", Answer::Status(401));
+    assert!(runtime::handle().block_on(session.client.get_items(&Default::default())).unwrap_err().is_unauthorized());
+    assert!(matches!(*watch.borrow(), State::SignedIn(_)));
+    assert_eq!(recent::list(&session), ["aurora"]);
+}
+
 #[test]
 fn a_sign_in_that_is_not_remembered_ends_when_another_server_is_chosen() {
     run(async {

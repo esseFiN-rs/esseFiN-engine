@@ -352,8 +352,10 @@ impl SignIn {
     /// something is not done yet.
     pub fn finish(&self, limit: Duration) -> bool {
         if let SignInState::SignedIn(session) = self.shown() {
-            self.forget_not_kept(&mut self.0.now.lock());
-            session.account.hurry();
+            // (The end of a session saves what waits with a token of its own.)
+            if !self.forget_not_kept(&mut self.0.now.lock()) {
+                session.account.hurry();
+            }
         }
         self.0.queued.wait(limit)
     }
@@ -387,13 +389,18 @@ impl SignIn {
     }
 
     /// Nobody can use the token of a session that is not remembered once it is over: the server is
-    /// told, once.
-    fn forget_not_kept(&self, now: &mut Now) {
+    /// told, once. True: it is told now.
+    fn forget_not_kept(&self, now: &mut Now) -> bool {
         if now.not_kept.take() == Some(now.turn)
             && let SignInState::SignedIn(session) = self.shown()
         {
+            // (What the pages still ask for is refused from now on. That is no sign-out by the
+            // server, which would forget what the user searched for.)
+            session.client.on_unauthorized(|| ());
             self.give_back(&session.client, Some(&session));
+            return true;
         }
+        false
     }
 
     /// None: a newer command has taken over, and nothing was done.
